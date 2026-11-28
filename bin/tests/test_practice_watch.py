@@ -1,6 +1,8 @@
 """Offline tests for bin/practice-watch."""
+import hashlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -161,6 +163,84 @@ class ReaderText(unittest.TestCase):
             out = Path(directory) / "transcript.md"
             with self.assertRaisesRegex(RuntimeError, "no transcript"):
                 watch.reader_text("https://read.readwise.io/read/right", out)
+
+
+class Transcribe(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.out = self.root / "transcript.txt"
+        self.url = "https://www.youtube.com/watch?v=-NFMsM2y0Vk"
+        self.model = b"fixture weights"
+        self.model_path = self.root / "practice-watch" / "models" / "ggml-base.en-q5_1.bin"
+        self.enterContext(patch.dict(watch.os.environ, {"XDG_CACHE_HOME": str(self.root)}))
+        self.enterContext(patch.object(watch, "MODEL_SHA256", hashlib.sha256(self.model).hexdigest()))
+        self.enterContext(patch.object(watch.shutil, "which", return_value=None))
+
+    def run_cli(self, *options):
+        with patch.object(watch.sys, "argv",
+                          ["practice-watch", "transcribe", self.url, "--out", str(self.out), *options]):
+            watch.main()
+
+    def test_transcribes_clipped_audio_and_reuses_verified_model(self):
+        # WHY: the WAV input must contain at most ten minutes and the clean transcript
+        # must join segments before the next minute, even past the one-hour mark.
+        # catches: ignore the clip, emit raw offsets, or redownload on every run.
+        work_dirs = []
+
+        def run(command, **kwargs):
+            if command[2].endswith("#yt-dlp"):
+                self.assertEqual(command[2], "github:NixOS/nixpkgs/nixos-unstable#yt-dlp")
+                self.assertEqual(command[command.index("-f") + 1], "ba")
+                self.assertEqual(command[-1], self.url)
+                audio = Path(command[command.index("-o") + 1]).with_name("audio.webm")
+                audio.write_bytes(b"downloaded audio")
+                work_dirs.append(audio.parent)
+            elif command[2].endswith("#ffmpeg-headless"):
+                if len(work_dirs) == 1:
+                    self.assertEqual(command[command.index("-t") + 1], "600")
+                else:
+                    self.assertNotIn("-t", command)
+                self.assertEqual(Path(command[command.index("-i") + 1]).read_bytes(), b"downloaded audio")
+                Path(command[-1]).write_bytes(b"converted audio")
+            else:
+                self.assertEqual(command[2], "nixpkgs#whisper-cpp")
+                self.assertEqual(Path(command[command.index("--file") + 1]).read_bytes(), b"converted audio")
+                self.assertEqual(Path(command[command.index("--model") + 1]).read_bytes(), self.model)
+                prefix = command[command.index("--output-file") + 1]
+                # Starts 59.99 seconds apart, then 60 seconds apart.
+                segments = [(2000, " First line.   "), (61990, "Second line."),
+                            (62000, "Next minute.")]
+                if len(work_dirs) == 2:
+                    segments.append((3664000, "Past an hour."))
+                Path(prefix + ".json").write_text(json.dumps({"transcription": [
+                    {"offsets": {"from": start}, "text": line} for start, line in segments
+                ]}))
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        with patch.object(watch.subprocess, "run", side_effect=run), \
+                patch.object(watch.urllib.request, "urlopen", side_effect=[io.BytesIO(self.model)]) as download:
+            opening = "[00:02] First line. Second line.\n\n[01:02] Next minute.\n"
+            self.run_cli("--max-minutes", "10")
+            self.assertEqual(self.out.read_text(), opening)
+            self.run_cli()
+            self.assertEqual(self.out.read_text(), opening + "\n[61:04] Past an hour.\n")
+        download.assert_called_once()
+        self.assertEqual(self.model_path.read_bytes(), self.model)
+        self.assertEqual(len(work_dirs), 2)
+        self.assertFalse(any(directory.exists() for directory in work_dirs))
+
+    def test_bad_model_download_preserves_existing_transcript(self):
+        # WHY: a failed verification must neither publish weights nor replace prior output.
+        # catches: cache unverified bytes or clear output before running the pipeline.
+        self.out.write_text("previous transcript")
+        with patch.object(watch.urllib.request, "urlopen",
+                          return_value=io.BytesIO(b"truncated")), \
+                patch.object(watch.subprocess, "run") as run:
+            with self.assertRaisesRegex(SystemExit, "checksum mismatch"):
+                self.run_cli()
+        run.assert_not_called()
+        self.assertEqual(self.out.read_text(), "previous transcript")
+        self.assertEqual(list(self.model_path.parent.iterdir()), [])
 
 
 if __name__ == "__main__":

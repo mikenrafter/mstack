@@ -34,6 +34,12 @@ INBOX = REPO / "research" / "practice-watch" / "inbox"
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state")) / "practice-watch"
 ATOM = "{http://www.w3.org/2005/Atom}"
 USER_AGENT = "practice-watch/1 (+personal feed reader)"
+MODEL_NAME = "ggml-base.en-q5_1.bin"
+MODEL_URL = (
+    "https://huggingface.co/ggerganov/whisper.cpp/resolve/"
+    f"fb5ed9369c26eaf08392504d8446da431e0fffb9/{MODEL_NAME}"
+)
+MODEL_SHA256 = "4baf70dd0d7c4247ba2b81fafd9c01005ac77c2f9ef064e00dcf195d0e2fdd2f"
 
 
 def http_get(url, timeout=30):
@@ -256,6 +262,92 @@ def reader_text(url, out):
     return document_id
 
 
+def model_checksum(path):
+    with path.open("rb") as weights:
+        return hashlib.file_digest(weights, "sha256").hexdigest()
+
+
+def transcription_model():
+    """Return verified weights, downloading into a private file before publishing."""
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    model = cache / "practice-watch" / "models" / MODEL_NAME
+    if model.is_file() and model_checksum(model) == MODEL_SHA256:
+        return model
+    model.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=model.parent) as directory:
+        pending = Path(directory) / MODEL_NAME
+        request = urllib.request.Request(MODEL_URL, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(request, timeout=60) as response, pending.open("wb") as weights:
+            shutil.copyfileobj(response, weights)
+        if model_checksum(pending) != MODEL_SHA256:
+            raise RuntimeError(f"Whisper model {MODEL_NAME}: checksum mismatch")
+        pending.replace(model)
+    return model
+
+
+def run_transcription_tool(program, package, *args):
+    executable = shutil.which(program)
+    command = [executable] if executable else ["nix", "run", package, "--"]
+    result = subprocess.run([*command, *args], capture_output=True, text=True, errors="replace")
+    if result.returncode:
+        reason = result.stderr.strip()[-1000:] or f"exit {result.returncode}"
+        raise RuntimeError(f"{program}: {reason}")
+
+
+def clean_transcript(path):
+    """Turn whisper-cli JSON segments into paragraphs marked about once a minute."""
+    paragraphs = []
+    previous_start = None
+    try:
+        for segment in json.loads(path.read_text(encoding="utf-8"))["transcription"]:
+            line = " ".join(segment["text"].split())
+            if not line:
+                continue
+            start = segment["offsets"]["from"]
+            if previous_start is None or start - previous_start >= 60_000:
+                minutes, seconds = divmod(start // 1000, 60)
+                paragraphs.append([f"[{minutes:02d}:{seconds:02d}]"])
+                previous_start = start
+            paragraphs[-1].append(line)
+    except (FileNotFoundError, ValueError, KeyError, TypeError, AttributeError) as error:
+        raise RuntimeError(f"whisper-cli: invalid transcript output ({error})") from error
+    if not paragraphs:
+        raise RuntimeError("whisper-cli: no transcript text")
+    return "\n\n".join(" ".join(paragraph) for paragraph in paragraphs) + "\n"
+
+
+def transcribe(url, out, max_minutes):
+    """Download audio, transcribe English on CPU, and replace out on success."""
+    if urlsplit(url).scheme not in ("http", "https"):
+        raise ValueError("transcribe requires an HTTP or HTTPS media URL")
+    model = transcription_model()
+    with tempfile.TemporaryDirectory(prefix=".practice-watch-", dir=out.parent) as directory:
+        work = Path(directory).resolve()
+        run_transcription_tool(
+            "yt-dlp", "github:NixOS/nixpkgs/nixos-unstable#yt-dlp",
+            "--ignore-config", "--no-update", "--no-playlist", "--quiet", "-f", "ba",
+            "-o", str(work / "audio.%(ext)s"), "--", url,
+        )
+        audio = list(work.glob("audio.*"))
+        if len(audio) != 1:
+            raise RuntimeError("yt-dlp: expected one downloaded audio file")
+        wave = str(work / "speech.wav")
+        duration = ["-t", str(max_minutes * 60)] if max_minutes is not None else []
+        run_transcription_tool(
+            "ffmpeg", "nixpkgs#ffmpeg-headless", "-nostdin", "-v", "error", "-i", str(audio[0]),
+            *duration, "-vn", "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", wave,
+        )
+        result = work / "speech"
+        run_transcription_tool(
+            "whisper-cli", "nixpkgs#whisper-cpp",
+            "--no-gpu", "--language", "en", "--model", str(model.resolve()), "--file", wave,
+            "--output-json", "--output-file", str(result),
+        )
+        cleaned = work / "transcript.txt"
+        cleaned.write_text(clean_transcript(result.with_suffix(".json")), encoding="utf-8")
+        cleaned.replace(out)
+
+
 def load_sources():
     try:
         return tomllib.loads(SOURCES.read_text())["person"]
@@ -349,15 +441,24 @@ def main():
     read = sub.add_parser("reader-text", help="write full Markdown for a Reader document")
     read.add_argument("url", help="source URL or Reader document URL")
     read.add_argument("--out", type=Path, required=True)
+    speech = sub.add_parser("transcribe", help="download audio and transcribe it locally in English")
+    speech.add_argument("url", help="media URL supported by yt-dlp")
+    speech.add_argument("--out", type=Path, required=True)
+    speech.add_argument("--max-minutes", type=int, help="transcribe only the first N minutes")
     args = parser.parse_args()
+    if args.command == "transcribe" and args.max_minutes is not None and args.max_minutes < 1:
+        speech.error("--max-minutes must be positive")
     if args.command == "fetch":
         fetch(args)
         return
     try:
         if args.command == "reader-save":
             print(save_to_reader(args.url, args.person))
-        else:
+        elif args.command == "reader-text":
             print(reader_text(args.url, args.out))
+        else:
+            transcribe(args.url, args.out, args.max_minutes)
+            print(args.out)
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         sys.exit(f"practice-watch: {error}")
 
