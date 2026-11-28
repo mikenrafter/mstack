@@ -44,6 +44,7 @@ why = "pstack / poteto-mode at Cursor: comment-sicko, verification skills, decis
 sources = [
   { kind = "github_repo", url = "cursor/plugins", path = "pstack" },
   { kind = "github_repo", url = "poteto/verification-skill-example" },
+  { kind = "youtube", url = "https://www.youtube.com/feeds/videos.xml?channel_id=UCLKPca3kwwd-B59HNr-_lvA", include = ["Lauren Tan"], notes = "added 2026-11-20 by practice-watch: AI Engineer channel carried her AIE CODE 2026 talk" },
   { kind = "social", url = "https://x.com/potetotes", notes = "Handle unverified" },
 ]
 
@@ -91,6 +92,7 @@ sources = [
   { kind = "github_repo", url = "humanlayer/humanlayer", path = ".claude" },
   { kind = "github_repo", url = "ai-that-works/ai-that-works", notes = "Weekly episode notes and code" },
   { kind = "youtube", url = "https://www.youtube.com/feeds/videos.xml?channel_id=UCt9WqM6o0y5YGqQm1nffFWQ", notes = "Boundary channel; hosts AI That Works" },
+  { kind = "youtube", url = "https://www.youtube.com/feeds/videos.xml?channel_id=UCLKPca3kwwd-B59HNr-_lvA", include = ["Horthy", "Dex "], notes = "added 2026-11-20 by practice-watch: AI Engineer channel carried his AIE CODE 2026 talk" },
 ]
 
 [[person]]
@@ -101,6 +103,8 @@ sources = [
   { kind = "feed", url = "https://lucumr.pocoo.org/feed.atom" },
   { kind = "youtube", url = "https://www.youtube.com/feeds/videos.xml?channel_id=UC-mexo-76-J1MlQM8NkWCYw" },
   { kind = "github_repo", url = "mitsuhiko/agent-stuff" },
+  { kind = "github_repo", url = "earendil-works/psh", notes = "added 2026-11-20 by practice-watch: new agent shell repo (created 2026-11-08); AGENTS.md, work/issues and decisions.md show how he runs agents" },
+  { kind = "youtube", url = "https://www.youtube.com/feeds/videos.xml?channel_id=UCLKPca3kwwd-B59HNr-_lvA", include = ["Ronacher", "Armin"], notes = "added 2026-11-20 by practice-watch: AI Engineer channel carried his AIE CODE 2026 talk" },
 ]
 
 
