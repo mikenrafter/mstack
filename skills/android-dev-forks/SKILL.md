@@ -12,7 +12,14 @@ version name plus `-dev`, the launcher label `:<App>`, and its own launcher
 icon. For example, `com.example.app.dev` labelled `:Example` gets its own app
 data and launcher entry beside the official app (owner, 2026-11-28). Keep the dev application ID and signing key
 stable across builds, and keep `versionCode` from going backward so builds
-can update in place. Project rules add their own build flags and checks.
+can update in place. An app already installed under another key keeps that
+key until the owner agrees to a reinstall, which loses its data.
+
+The dev APK the owner gets is a **profile build**: optimised and minified
+like release (R8 on, `profileable`, not debuggable), but with the dev ID,
+label, icon and the debug signing config (owner, 2026-11-28). Flutter apps
+use `--profile`. Native apps get a `profile` build type made with
+`initWith(release)`. Keep the plain `debug` build for local work. Project rules add their own build flags and checks.
 
 ## Configure the fork
 
@@ -23,12 +30,16 @@ Use `${applicationId}` in manifest authorities where possible. Update any
 generated resource such as `provider_authority` that holds a hard-coded ID.
 
 **Launcher icon.** The dev icon must be told apart from the official one
-at a glance. If upstream ships a debug icon (AntennaPod does, under
-`src/debug/res`), use it. Otherwise make one the first time: adjust the
-official icon (for example a tint shift, a corner badge or a stripe across
-the foreground layer) in the debug source set, for every density and the
-adaptive layers, in the fork-only commit. After that, reuse it unchanged in
-every build; never redraw it.
+at a glance, including under a circular mask and as a themed (monochrome)
+icon. If upstream ships a debug icon (AntennaPod does, under `src/debug/res`)
+that passes both, use it. Otherwise make one the first time, in the debug
+and profile source sets and the fork-only commit. Change the glyph itself,
+inside the adaptive icon's safe zone, in the foreground and the monochrome
+layers alike: for example draw the glyph hollow, or set a small, bold mark
+(such as `</>`) into the glyph. Colour changes vanish in monochrome, and
+corner badges and edge stripes are cut off by round masks; don't use them.
+Check a circle, a squircle and the themed icon before shipping. After that,
+reuse the icon unchanged in every build; never redraw it.
 
 Merge the relevant example into the app module. It assumes the manifest
 uses `android:label="${appLabel}"` and `@string/app_name` is the existing
@@ -78,12 +89,17 @@ signing explicitly on its fork-only release variant.
 
 ## Build and verify
 
-Build on Boat with the [boat skill](../boat/SKILL.md). Sign every dev APK
-with the owner's debug key at `~/.android/debug.keystore` on `nixed`. Its
+Build on Boat with the [boat skill](../boat/SKILL.md). **The expected key**
+is the one the installed app was signed with; read it from the newest
+delivered APK or the project's build ledger before signing anything, and
+sign with it. Only an app that has never been installed, or one the owner
+has agreed to reinstall, gets the owner's debug key at
+`~/.android/debug.keystore` on `nixed`. Its
 certificate SHA-256 starts with `F1:5F:E9:49`. The owner has approved copying
 that keystore into an owned Boat sandbox. Set its mode to `600` and point the
-variant's debug signing config at that file. If the owner's key is missing or
-the sandbox has a different key, provision the owner's key before building.
+variant's debug signing config at that file. If the expected key is missing
+or the sandbox has a different key, provision the expected key before
+building; if it cannot be found, stop and ask the owner.
 
 Run the Android SDK build tools against the finished APK. Run `keytool`
 against the trusted keystore on `nixed` or its verified copy.
@@ -96,7 +112,7 @@ keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugke
 
 Check that badging reports the exact expected application ID, version name,
 and launcher label. Require successful signature verification and
-compare the full signer certificate SHA-256 to the owner's certificate,
+compare the full signer certificate SHA-256 to the expected key's certificate,
 ignoring case and colon separators. If either check fails, fix the build and
 verify the new APK before sending it.
 
@@ -104,6 +120,17 @@ verify the new APK before sending it.
 
 The owner installs the APK. Never install it anywhere, including with `adb`.
 Keep a copy of the verified APK and its `.sha256` file in `<repo>.research/files/`.
+
+Every file sent to the phone belongs to one of three folders: `fork` (a dev
+build of someone else's app), `source` (an app built from the owner's own
+source) and `other` (anything else). Taildrop cannot create folders, so until
+there is a folder route, prefix the file name with the folder and a dash
+(`fork-example-dev-1a2b3c4d.apk`).
+
+**Label or icon change only.** When a profile APK of the current code is on
+disk, patch the label and icon into it (apktool decode, edit, build, zipalign,
+re-sign with the same key) instead of rebuilding, and commit the same change
+to the source. Rebuild when no such APK exists.
 Run these commands from that directory with `apk_name` set to the APK's file name.
 
 ```sh
