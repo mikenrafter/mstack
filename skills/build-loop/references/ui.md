@@ -98,7 +98,9 @@ Screenshot pairs (mock-up | build), same viewport: <dir>
 ## Gate before the owner sees it
 
 A UI handoff (screenshots, iteration build, APK) is blocked until a fidelity pass has run. A
-different model from the author compares the screenshot pairs against the mock-up and the
-inheritance table, and writes `fidelity-review.md`. It ranks differences by how much the owner
+reviewer from the allowed list (SKILL.md §2), not the author's model, and never Sol, which lacks UX
+judgement (`quirks.md`), compares the screenshot pairs against the mock-up and the inheritance
+table, and writes `fidelity-review.md` (owner, 2026-11-28). Neon writes nothing, so it answers in
+chat and the orchestrator saves the file. It ranks differences by how much the owner
 would notice. Fix the top ones before the owner looks. The orchestrator compares at least one pair
 itself, and never forwards screenshots it hasn't compared.

@@ -33,6 +33,9 @@ the local host, which filled `/` on nixed (2026-11-19).
   `nix-store --gc` and resume, never restart.
 - Evidence: own use, 2026-11-19 (usagewindow).
 
+**Lacks UX judgement.** It cannot judge whether a screen serves its purpose (owner, 2026-11-28).
+- Orchestrator: never use it as the UI fidelity reviewer (`ui.md`, gate) or to judge a mock-up.
+
 **Never writes the press release.** This is a role rule, not a quirk (`front.md` §1b).
 
 **Version 6.2 returns HTTP 400 here.** Use 6.1 until a probe succeeds.
