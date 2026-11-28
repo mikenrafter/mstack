@@ -123,9 +123,9 @@ Keep a copy of the verified APK and its `.sha256` file in `<repo>.research/files
 
 Every file sent to the phone belongs to one of three folders: `fork` (a dev
 build of someone else's app), `source` (an app built from the owner's own
-source) and `other` (anything else). Taildrop cannot create folders, so until
-there is a folder route, prefix the file name with the folder and a dash
-(`fork-example-dev-1a2b3c4d.apk`).
+source) and `other` (anything else). The owner keeps these folders on the
+phone and files each delivery by hand, so name the file plainly
+(`example-dev-1a2b3c4d.apk`) and give its folder in the delivery message.
 
 **Label or icon change only.** When a profile APK of the current code is on
 disk, patch the label and icon into it (apktool decode, edit, build, zipalign,
@@ -140,4 +140,4 @@ tailscale file cp "$apk_name" pixel-9a:
 
 Use the owner's personal profile `pixel-9a` only. The work profile
 `google-pixel-9a-work` has no Taildrop. After the transfer succeeds, report
-the file name and APK SHA-256 in chat.
+the file name, its folder and the APK SHA-256 in chat.
