@@ -1,8 +1,13 @@
-"""Feed parsing for bin/practice-watch, run offline."""
+"""Offline tests for bin/practice-watch."""
 import importlib.machinery
 import importlib.util
+import json
 from pathlib import Path
+import subprocess
+import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parent.parent / "practice-watch"
 loader = importlib.machinery.SourceFileLoader("practice_watch", str(SCRIPT))
@@ -35,6 +40,127 @@ class ParseFeed(unittest.TestCase):
 
     def test_unparseable_date_is_empty_not_an_error(self):
         self.assertEqual(watch.iso_utc("sometime last week"), "")
+
+
+class Fetch(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.state = root / "state"
+        self.inbox = root / "inbox"
+        self.enterContext(patch.multiple(watch, STATE=self.state, INBOX=self.inbox))
+
+    def fetch(self, urls, processes, *, captions=True, to_reader=False):
+        feeds = {f"https://example.com/{slug}": url for slug, url in zip(("first", "second"), urls)}
+        people = [{"slug": feed.rsplit("/", 1)[-1], "sources": [{"kind": "youtube", "url": feed}]}
+                  for feed in feeds]
+
+        def get_feed(url):
+            link = feeds[url].replace("&", "&amp;")
+            return ATOM.replace(b"https://www.youtube.com/watch?v=abc", link.encode()).replace(
+                b"<published>2026-11-18T17:01:17+00:00</published>", b"")
+
+        with patch.object(watch, "load_sources", return_value=people), \
+                patch.object(watch, "http_get", side_effect=get_feed), \
+                patch.object(watch.shutil, "which", return_value="yt-dlp"), \
+                patch.object(watch.subprocess, "run", side_effect=processes) as calls:
+            watch.fetch(SimpleNamespace(
+                days=3, person=None, dry_run=False, captions=captions, to_reader=to_reader,
+            ))
+        [record] = self.inbox.glob("*.json")
+        return json.loads(record.read_text()), calls
+
+    def test_youtube_url_forms_find_the_exact_caption_file(self):
+        # WHY: the URL need not end in an equals sign and the video ID.
+        # catches: use the last query value or accept a filename with a longer ID.
+        def download(command, **kwargs):
+            directory = Path(command[command.index("-o") + 1]).parent
+            for name in ("abc.en.vtt", "abc-other.en.vtt"):
+                (directory / name).write_text("WEBVTT\n")
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        for url in (
+            "https://www.youtube.com/watch?v=abc&list=xyz",
+            "https://www.youtube.com/shorts/abc?si=xyz",
+            "https://youtu.be/abc?t=5",
+            "https://www.youtube.com/live/abc",
+        ):
+            with self.subTest(url=url), tempfile.TemporaryDirectory() as directory:
+                with patch.object(watch.subprocess, "run", side_effect=download):
+                    path = watch.fetch_captions(url, Path(directory))
+                self.assertEqual(Path(path).name, "abc.en.vtt")
+
+    def test_caption_failure_is_recorded_even_on_successful_exit_without_a_file(self):
+        # WHY: both 429s and successful yt-dlp exits without subtitles looked unreadable and error-free.
+        # catches: silently return None, or log failures only on nonzero exit.
+        url = "https://www.youtube.com/watch?v=abc"
+        cases = [
+            (subprocess.CompletedProcess([], 1, "", "x" * 500 + "HTTP Error 429"), "HTTP Error 429"),
+            (subprocess.CompletedProcess([], 0, "", "no English subtitles"), "no English subtitles"),
+            (subprocess.TimeoutExpired([], 300, stderr=b"connection stalled"), "connection stalled"),
+        ]
+        for process, stderr_tail in cases:
+            with self.subTest(stderr_tail=stderr_tail):
+                self.state.joinpath("seen.json").unlink(missing_ok=True)
+                record, _ = self.fetch([url], [process])
+                self.assertIsNone(record["items"][0]["captions"])
+                [failure] = record["failures"]
+                self.assertEqual((failure["person"], failure["url"], failure["stage"]),
+                                 ("first", url, "captions"))
+                self.assertTrue(failure["error"].endswith(stderr_tail))
+                self.assertLess(len(failure["error"]), 400)
+
+    def test_duplicate_feed_items_are_saved_once_and_reader_errors_reach_inbox(self):
+        # WHY: a shared feed used to cause duplicate items and Reader errors were discarded.
+        # catches: check only disk-backed seen IDs, or serialize before saving to Reader.
+        url = "https://www.youtube.com/watch?v=abc"
+        record, calls = self.fetch([url, url], [
+            subprocess.CompletedProcess([], 1, "", "Reader unavailable"),
+            subprocess.CompletedProcess([], 1, "", "Reader unavailable"),
+        ], captions=False, to_reader=True)
+        self.assertEqual([item["person"] for item in record["items"]], ["first"])
+        calls.assert_called_once()
+        [command] = calls.call_args.args
+        self.assertEqual(json.loads(command[command.index("--tags") + 1]),
+                         ["practice-watch", "pw-first", "Automaton"])
+        self.assertEqual(record["failures"], [{
+            "person": "first", "url": url, "stage": "reader-save", "error": "Reader unavailable",
+        }])
+
+
+class ReaderText(unittest.TestCase):
+    def test_reader_text_resolves_source_url_and_reads_full_details(self):
+        # WHY: search snippets and the Reader permalink are not the source transcript.
+        # catches: read a list result's content or select the first document across pages.
+        responses = [
+            {"results": [{"id": "wrong", "source_url": "https://youtu.be/xyz"}],
+             "nextPageCursor": "next"},
+            {"results": [{"id": "right", "source_url": "https://youtu.be/abc",
+                          "url": "https://read.readwise.io/read/right"}]},
+            {"id": "right", "category": "video", "content": "# Transcript\n\nStart.\n\nThe end."},
+        ]
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(watch.subprocess, "run", side_effect=[
+                    subprocess.CompletedProcess([], 0, json.dumps(response), "")
+                    for response in responses
+                ]) as calls:
+            out = Path(directory) / "transcript.md"
+            self.assertEqual(watch.reader_text("https://www.youtube.com/watch?v=abc", out), "right")
+            self.assertEqual(out.read_text(), "# Transcript\n\nStart.\n\nThe end.")
+        self.assertEqual(calls.call_args_list[1].args[0][-2:], ["--page-cursor", "next"])
+        self.assertEqual(calls.call_args_list[2].args[0][-3:],
+                         ["reader-get-document-details", "--document-id", "right"])
+
+    def test_reader_placeholder_is_not_a_transcript(self):
+        # WHY: a real video details response contained a subtitle error in its content field.
+        # catches: accept any nonempty Markdown as a successful transcript.
+        response = {"category": "video",
+                    "content": "Unfortunately, Youtube does not provide subtitles for this video\n\n"}
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(watch.subprocess, "run", return_value=
+                             subprocess.CompletedProcess([], 0, json.dumps(response), "")):
+            out = Path(directory) / "transcript.md"
+            with self.assertRaisesRegex(RuntimeError, "no transcript"):
+                watch.reader_text("https://read.readwise.io/read/right", out)
 
 
 if __name__ == "__main__":

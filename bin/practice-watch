@@ -18,10 +18,13 @@ from email.utils import parsedate_to_datetime
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
+from urllib.parse import parse_qs, urlsplit
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -139,25 +142,118 @@ def poll_github_repo(source, since):
     return items
 
 
+def youtube_id(url):
+    """Extract a video ID from a YouTube URL, or return None."""
+    parsed = urlsplit(url)
+    path = parsed.path.strip("/").split("/")
+    host = parsed.hostname or ""
+    if host == "youtu.be":
+        candidate = path[0]
+    elif host == "youtube.com" or host.endswith(".youtube.com"):
+        if path == ["watch"]:
+            candidate = parse_qs(parsed.query).get("v", [""])[0]
+        else:
+            candidate = path[1] if len(path) == 2 and path[0] in ("shorts", "live") else ""
+    else:
+        return None
+    return candidate if re.fullmatch(r"[A-Za-z0-9_-]+", candidate) else None
+
+
 def fetch_captions(video_url, out_dir):
-    """Save English captions next to the inbox; return the path or None."""
+    """Save English captions in state. Raise on download errors or missing captions."""
+    video_id = youtube_id(video_url)
+    if video_id is None:
+        raise RuntimeError("yt-dlp: unsupported YouTube video URL")
     yt_dlp = shutil.which("yt-dlp")
     command = [yt_dlp] if yt_dlp else ["nix", "run", "nixpkgs#yt-dlp", "--"]
     out_dir.mkdir(parents=True, exist_ok=True)
-    result = subprocess.run(
-        [*command, "--no-update", "--quiet", "--no-warnings", "--skip-download",
-         "--write-auto-subs", "--write-subs", "--sub-langs", "en", "--sub-format", "vtt",
-         "-o", str(out_dir / "%(id)s.%(ext)s"), video_url],
-        capture_output=True, text=True, timeout=300)
-    found = sorted(out_dir.glob(f"{video_url.rsplit('=', 1)[-1]}*.vtt"))
-    return str(found[0]) if result.returncode == 0 and found else None
+    name = f"{video_id}.en.vtt"
+    with tempfile.TemporaryDirectory(dir=out_dir) as directory:
+        work = Path(directory)
+        try:
+            result = subprocess.run(
+                [*command, "--no-update", "--quiet", "--no-playlist", "--skip-download",
+                 "--write-auto-subs", "--write-subs", "--sub-langs", "en", "--sub-format", "vtt",
+                 "-o", str(work / "%(id)s.%(ext)s"), "--", video_url],
+                capture_output=True, text=True, timeout=300)
+        except subprocess.TimeoutExpired as error:
+            stderr = (error.stderr or b"")[-300:].decode(errors="replace").strip()
+            raise RuntimeError("yt-dlp: timed out" + (f"\n{stderr}" if stderr else "")) from error
+        downloaded = work / name
+        if result.returncode or not downloaded.is_file() or not downloaded.stat().st_size:
+            reason = (f"exit {result.returncode}" if result.returncode
+                      else "no English captions file")
+            stderr = result.stderr.strip()[-300:]
+            raise RuntimeError(f"yt-dlp: {reason}" + (f"\n{stderr}" if stderr else ""))
+        return str(downloaded.replace(out_dir / name))
 
 
-def save_to_reader(item, person):
-    tags = json.dumps(["practice-watch", f"pw-{person['slug']}"])
-    subprocess.run(["readwise", "reader-create-document", "--url", item["url"],
-                    "--tags", tags, "--location", "later"],
-                   capture_output=True, text=True, timeout=60)
+def readwise_json(command, *args):
+    result = subprocess.run(["readwise", "--json", command, *args],
+                            capture_output=True, text=True, timeout=60)
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip()[-300:] or f"{command}: exit {result.returncode}")
+    try:
+        payload = json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        raise RuntimeError(f"{command}: Readwise returned invalid JSON") from error
+    if not isinstance(payload, dict):
+        raise RuntimeError(f"{command}: unexpected Readwise response")
+    if payload.get("error"):
+        raise RuntimeError(f"{command}: {str(payload['error'])[-300:]}")
+    return payload
+
+
+def save_to_reader(url, slug):
+    """Ask Reader to scrape a URL. Return its document ID or raise on failure."""
+    tags = json.dumps(["practice-watch", f"pw-{slug}", "Automaton"])
+    document = readwise_json("reader-create-document", "--url", url, "--tags", tags)
+    if not document.get("id"):
+        raise RuntimeError("reader-create-document: Reader returned no document ID")
+    return document["id"]
+
+
+def reader_document_id(url):
+    parsed = urlsplit(url)
+    if parsed.hostname == "read.readwise.io":
+        match = re.fullmatch(r"/read/([a-zA-Z0-9]+)/?", parsed.path)
+        if match:
+            return match[1]
+
+    video_id = youtube_id(url)
+    fields = json.dumps(["source_url", "url"])
+    for tags in (["--tag", '["practice-watch"]'], []):
+        query = ["--limit", "100", "--response-fields", fields, *tags]
+        while True:
+            page = readwise_json("reader-list-documents", *query)
+            documents = page.get("results")
+            if not isinstance(documents, list):
+                raise RuntimeError("reader-list-documents: Readwise returned no document list")
+            for document in documents:
+                source_url = document.get("source_url") or ""
+                if url in (source_url, document.get("url")) or (
+                    video_id and youtube_id(source_url) == video_id
+                ):
+                    return document["id"]
+            cursor = page.get("nextPageCursor")
+            if not cursor:
+                break
+            query = ["--limit", "100", "--response-fields", fields, *tags,
+                     "--page-cursor", cursor]
+    raise RuntimeError(f"no Reader document for {url}. Save the URL with reader-save first.")
+
+
+def reader_text(url, out):
+    """Write the full Reader Markdown. Return its document ID or raise if unavailable."""
+    document_id = reader_document_id(url)
+    document = readwise_json("reader-get-document-details", "--document-id", document_id)
+    content = document.get("content")
+    unavailable = "unfortunately, youtube does not provide subtitles for this video"
+    if not isinstance(content, str) or content.strip().casefold() in ("", unavailable):
+        missing = "transcript" if document.get("category") == "video" else "full text"
+        raise RuntimeError(f"Reader document {document_id} has no {missing} yet for {url}")
+    out.write_text(content, encoding="utf-8")
+    return document_id
 
 
 def load_sources():
@@ -194,7 +290,8 @@ def fetch(args):
                 else:
                     items = poll_feed(source)
             except Exception as error:  # one dead feed must not stop the run
-                failures.append({"person": person["slug"], "url": source["url"], "error": str(error)[:300]})
+                failures.append({"person": person["slug"], "url": source["url"],
+                                 "kind": kind, "error": str(error)[:300]})
                 continue
             excluded = source.get("exclude", [])
             included = source.get("include", [])
@@ -205,9 +302,22 @@ def fetch(args):
                     continue
                 if item["id"] in seen or (item["published"] and item["published"] < since):
                     continue
-                item["person"] = person["slug"]
-                if kind == "youtube" and args.captions:
-                    item["captions"] = fetch_captions(item["url"], captions_dir)
+                seen.add(item["id"])
+                slug = item["person"] = person["slug"]
+                url = item["url"]
+                if kind == "youtube" and args.captions and not args.dry_run:
+                    try:
+                        item["captions"] = fetch_captions(url, captions_dir)
+                    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+                        item["captions"] = None
+                        failures.append({"person": slug, "url": url, "stage": "captions",
+                                         "error": str(error)})
+                if args.to_reader and not args.dry_run and kind in ("youtube", "feed", "page"):
+                    try:
+                        save_to_reader(url, slug)
+                    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+                        failures.append({"person": slug, "url": url, "stage": "reader-save",
+                                         "error": str(error)})
                 new.append(item)
     record = {"fetched": today, "since": since, "items": new, "failures": failures}
     if args.dry_run:
@@ -219,14 +329,9 @@ def fetch(args):
     out.write_text(json.dumps(record, indent=2) + "\n")
     # ↳ CLAIM(seen-once)
     STATE.mkdir(parents=True, exist_ok=True)
-    seen_path.write_text(json.dumps(sorted(seen | {item["id"] for item in new})))
+    seen_path.write_text(json.dumps(sorted(seen)))
     hashes_path.write_text(json.dumps(page_hashes, indent=2))
-    if args.to_reader:
-        by_slug = {person["slug"]: person for person in people}
-        for item in new:
-            if item["kind"] in ("youtube", "feed"):
-                save_to_reader(item, by_slug[item["person"]])
-    print(f"{len(new)} new items, {len(failures)} failed sources -> {out}")
+    print(f"{len(new)} new items, {len(failures)} failures -> {out}")
 
 
 def main():
@@ -236,10 +341,25 @@ def main():
     run.add_argument("--days", type=int, default=14, help="ignore items older than this (default 14)")
     run.add_argument("--person", action="append", help="only this slug (repeatable)")
     run.add_argument("--captions", action="store_true", help="download YouTube captions for new videos")
-    run.add_argument("--to-reader", action="store_true", help="save new videos and posts to Readwise Reader, tagged practice-watch")
+    run.add_argument("--to-reader", action="store_true", help="save new videos, posts and pages to Reader")
     run.add_argument("--dry-run", action="store_true", help="print the inbox record; save nothing")
+    save = sub.add_parser("reader-save", help="save a URL to Reader with the practice-watch tags")
+    save.add_argument("url")
+    save.add_argument("--person", required=True, help="person slug for the pw-SLUG tag")
+    read = sub.add_parser("reader-text", help="write full Markdown for a Reader document")
+    read.add_argument("url", help="source URL or Reader document URL")
+    read.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    fetch(args)
+    if args.command == "fetch":
+        fetch(args)
+        return
+    try:
+        if args.command == "reader-save":
+            print(save_to_reader(args.url, args.person))
+        else:
+            print(reader_text(args.url, args.out))
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+        sys.exit(f"practice-watch: {error}")
 
 
 if __name__ == "__main__":
