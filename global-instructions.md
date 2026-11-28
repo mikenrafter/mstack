@@ -78,3 +78,4 @@ that file; a local edit here is overwritten on the next apply.
   in parentheses.
 - Taildrop files to the owner's Pixel 9a personal profile (`pixel-9a`), never
   `google-pixel-9a-work`. The work profile does not have Taildrop enabled.
+- Use the `android-dev-forks` skill for every Android fork and every APK for the owner's phone (owner, 2026-11-28).
