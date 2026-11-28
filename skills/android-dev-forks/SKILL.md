@@ -8,19 +8,27 @@ description: >-
 # Android dev builds for forks
 
 Give the fork's dev build the official application ID plus `.dev`, the
-version name plus `-dev`, and the launcher label `<App> Dev`. For example,
-`com.example.app.dev` and `Example Dev` get their own app data and launcher
-entry beside the official app. Keep the dev application ID and signing key
+version name plus `-dev`, the launcher label `:<App>`, and its own launcher
+icon. For example, `com.example.app.dev` labelled `:Example` gets its own app
+data and launcher entry beside the official app (owner, 2026-11-28). Keep the dev application ID and signing key
 stable across builds, and keep `versionCode` from going backward so builds
 can update in place. Project rules add their own build flags and checks.
 
 ## Configure the fork
 
 Replace any upstream debug suffix and label, such as `.debug` and `Example
-Debug`. Keep the changes in one fork-only commit off upstream PR branches.
+Debug`, with `.dev` and `:Example`. Keep the changes in one fork-only commit off upstream PR branches.
 Check provider authorities and other places that embed the application ID.
 Use `${applicationId}` in manifest authorities where possible. Update any
 generated resource such as `provider_authority` that holds a hard-coded ID.
+
+**Launcher icon.** The dev icon must be told apart from the official one
+at a glance. If upstream ships a debug icon (AntennaPod does, under
+`src/debug/res`), use it. Otherwise make one the first time: adjust the
+official icon (for example a tint shift, a corner badge or a stripe across
+the foreground layer) in the debug source set, for every density and the
+adaptive layers, in the fork-only commit. After that, reuse it unchanged in
+every build; never redraw it.
 
 Merge the relevant example into the app module. It assumes the manifest
 uses `android:label="${appLabel}"` and `@string/app_name` is the existing
@@ -38,7 +46,7 @@ android {
         getByName("debug") {
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
-            manifestPlaceholders["appLabel"] = "Example Dev"
+            manifestPlaceholders["appLabel"] = ":Example"
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -56,7 +64,7 @@ android {
         debug {
             applicationIdSuffix ".dev"
             versionNameSuffix "-dev"
-            manifestPlaceholders["appLabel"] = "Example Dev"
+            manifestPlaceholders["appLabel"] = ":Example"
             signingConfig signingConfigs.debug
         }
     }
