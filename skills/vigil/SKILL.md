@@ -325,6 +325,10 @@ See build-loop's `references/budget.md`, B5.
 three, every time (owner, 2026-11-27). A final message alone is not going cold, whatever a tool's
 `next` text says.
 
+A keepalive that returns with nothing left in flight is the signal to go cold, in that turn. Open
+questions to the owner do not keep a session warm: post them, then go cold; the owner may be away,
+and only you can write the BabelTele summary (owner, 2026-11-29).
+
 There is always a session to keep warm while work is in flight. The only cold
 path is going from working or waiting to done. vigil never wakes or revives a
 session, so when the work is done (or you are told to end the session), call the

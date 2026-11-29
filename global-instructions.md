@@ -68,6 +68,9 @@ that file; a local edit here is overwritten on the next apply.
   the holds (vigil `cold`), queue ONE `/compact` to your own thread carrying a BabelTele summary of the
   session (vigil skill, "Going cold"), then end the turn. A final message alone, however complete, is
   not going cold. This holds even when a tool's own `next` text says only to post a summary.
+  A keepalive that returns with nothing in flight (no subagent, background command or wait) means go
+  cold in that same turn, even while questions to the owner stay open: they are answered after the
+  compaction, never by waiting warm (owner, 2026-11-29).
 - vigil notices are one-time announcements from the owner. Claude Code and
   Codex get them from a hook. In a harness without hooks (Antigravity / Neon),
   call the vigil MCP `notices` tool once at the start of a session.
