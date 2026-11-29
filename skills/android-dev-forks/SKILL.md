@@ -128,6 +128,14 @@ verify the new APK before sending it.
 The owner installs the APK. Never install it anywhere, including with `adb`.
 Keep a copy of the verified APK and its `.sha256` file in `<repo>.research/files/`.
 
+List the app's permissions in the first delivery message. On later deliveries,
+list only permissions the build adds or changes. When applicable, call out
+GrapheneOS's per-app Network and Sensors permissions. The owner can turn
+Network off in the install confirmation dialog, and the app sees a loss of
+connectivity when Network is off. GrapheneOS notifies the owner when the app
+tries to use a sensor that the Sensors permission blocks.
+[GrapheneOS permission toggles](https://grapheneos.org/features#network-permission-toggle)
+
 Every file sent to the phone belongs to one of three folders: `fork` (a dev
 build of someone else's app), `source` (an app built from the owner's own
 source) and `other` (anything else). The owner keeps these folders on the
