@@ -72,7 +72,8 @@ file and run `ui-brief-check <brief.md>` before delegating; it exits 1 until the
 | Prior pilot / landed feature | pilot/day-timeline @ c6b764aae | annotations, list, day row |
 
 ## Fidelity check
-Screenshot pairs (mock-up | build), same viewport: <dir>
+Screenshot pairs (mock-up | build), same viewport, one per mock-up state: <dir>
+Allowed runtime environments: <named emulators or devices>
 ```
 
 - **Mock-up:** the signed-off version, never an earlier one. Read its CSS for sizes and colours.
@@ -81,6 +82,11 @@ Screenshot pairs (mock-up | build), same viewport: <dir>
   | grep -i pilot`, and `git log --all -i --grep=<feature>` for each control the mock-up shows
   (chart, toggle, list row, editor). Name each one, or write `none found: <what you searched>`.
 - **Take from it:** the concrete widgets, painters or styles to reuse.
+
+Require a running build screenshot from an emulator or device for every
+mock-up state. Name the permitted environments in the brief. A Boat
+emulator is separate from the owner's device and may be listed when the
+owner reserves installation on their own device.
 
 ## Implementer duties
 
