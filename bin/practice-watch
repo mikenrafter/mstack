@@ -254,9 +254,14 @@ def reader_text(url, out):
     document_id = reader_document_id(url)
     document = readwise_json("reader-get-document-details", "--document-id", document_id)
     content = document.get("content")
-    unavailable = "unfortunately, youtube does not provide subtitles for this video"
-    if not isinstance(content, str) or content.strip().casefold() in ("", unavailable):
-        missing = "transcript" if document.get("category") == "video" else "full text"
+    unavailable = (
+        "unfortunately, youtube does not provide subtitles for this video",
+        "transcript unavailable",
+    )
+    is_video = document.get("category") == "video" or youtube_id(url) is not None
+    normalized = content.strip().casefold().rstrip(".") if isinstance(content, str) else ""
+    if not normalized or (is_video and normalized in unavailable):
+        missing = "transcript" if is_video else "full text"
         raise RuntimeError(f"Reader document {document_id} has no {missing} yet for {url}")
     out.write_text(content, encoding="utf-8")
     return document_id
@@ -316,7 +321,7 @@ def clean_transcript(path):
     return "\n\n".join(" ".join(paragraph) for paragraph in paragraphs) + "\n"
 
 
-def transcribe(url, out, max_minutes):
+def transcribe(url, out, max_minutes=None):
     """Download audio, transcribe English on CPU, and replace out on success."""
     if urlsplit(url).scheme not in ("http", "https"):
         raise ValueError("transcribe requires an HTTP or HTTPS media URL")
@@ -346,6 +351,18 @@ def transcribe(url, out, max_minutes):
         cleaned = work / "transcript.txt"
         cleaned.write_text(clean_transcript(result.with_suffix(".json")), encoding="utf-8")
         cleaned.replace(out)
+
+
+def video_fallback(url, out):
+    failures = []
+    for stage, retrieve in (("reader-text", reader_text), ("transcribe", transcribe)):
+        try:
+            retrieve(url, out)
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+            failures.append({"url": url, "stage": stage, "error": str(error)})
+        else:
+            return {"route": stage, "failures": failures}
+    return {"route": None, "failures": failures}
 
 
 def load_sources():
@@ -441,6 +458,9 @@ def main():
     read = sub.add_parser("reader-text", help="write full Markdown for a Reader document")
     read.add_argument("url", help="source URL or Reader document URL")
     read.add_argument("--out", type=Path, required=True)
+    fallback = sub.add_parser("video-fallback", help="try Reader, then local transcription, and report failures as JSON")
+    fallback.add_argument("url", help="original video URL")
+    fallback.add_argument("--out", type=Path, required=True)
     speech = sub.add_parser("transcribe", help="download audio and transcribe it locally in English")
     speech.add_argument("url", help="media URL supported by yt-dlp")
     speech.add_argument("--out", type=Path, required=True)
@@ -450,6 +470,12 @@ def main():
         speech.error("--max-minutes must be positive")
     if args.command == "fetch":
         fetch(args)
+        return
+    if args.command == "video-fallback":
+        report = video_fallback(args.url, args.out)
+        print(json.dumps(report))
+        if report["route"] is None:
+            sys.exit(1)
         return
     try:
         if args.command == "reader-save":

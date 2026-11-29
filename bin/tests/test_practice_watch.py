@@ -76,20 +76,21 @@ class Fetch(unittest.TestCase):
         # catches: use the last query value or accept a filename with a longer ID.
         def download(command, **kwargs):
             directory = Path(command[command.index("-o") + 1]).parent
-            for name in ("abc.en.vtt", "abc-other.en.vtt"):
+            for name in ("abc.en.vtt", "abc-other.en.vtt", "AbC_def-123.en.vtt"):
                 (directory / name).write_text("WEBVTT\n")
             return subprocess.CompletedProcess(command, 0, "", "")
 
         for url in (
             "https://www.youtube.com/watch?v=abc&list=xyz",
-            "https://www.youtube.com/shorts/abc?si=xyz",
+            "https://www.youtube.com/shorts/AbC_def-123?v=abc",
             "https://youtu.be/abc?t=5",
             "https://www.youtube.com/live/abc",
         ):
             with self.subTest(url=url), tempfile.TemporaryDirectory() as directory:
                 with patch.object(watch.subprocess, "run", side_effect=download):
                     path = watch.fetch_captions(url, Path(directory))
-                self.assertEqual(Path(path).name, "abc.en.vtt")
+                expected_id = "AbC_def-123" if "/shorts/" in url else "abc"
+                self.assertEqual(Path(path).name, f"{expected_id}.en.vtt")
 
     def test_caption_failure_is_recorded_even_on_successful_exit_without_a_file(self):
         # WHY: both 429s and successful yt-dlp exits without subtitles looked unreadable and error-free.
@@ -152,17 +153,34 @@ class ReaderText(unittest.TestCase):
         self.assertEqual(calls.call_args_list[2].args[0][-3:],
                          ["reader-get-document-details", "--document-id", "right"])
 
-    def test_reader_placeholder_is_not_a_transcript(self):
-        # WHY: a real video details response contained a subtitle error in its content field.
-        # catches: accept any nonempty Markdown as a successful transcript.
-        response = {"category": "video",
-                    "content": "Unfortunately, Youtube does not provide subtitles for this video\n\n"}
-        with tempfile.TemporaryDirectory() as directory, \
-                patch.object(watch.subprocess, "run", return_value=
-                             subprocess.CompletedProcess([], 0, json.dumps(response), "")):
-            out = Path(directory) / "transcript.md"
-            with self.assertRaisesRegex(RuntimeError, "no transcript"):
-                watch.reader_text("https://read.readwise.io/read/right", out)
+    def test_reader_placeholder_falls_through_and_records_failure(self):
+        # A Reader notice must not stop the local fallback or disappear from its report.
+        url = "https://www.youtube.com/shorts/AbC_def-123"
+        for notice in ("Unfortunately, Youtube does not provide subtitles for this video",
+                       "Transcript unavailable."):
+            with self.subTest(notice=notice), tempfile.TemporaryDirectory() as directory:
+                response = {"category": "video", "content": notice}
+                out = Path(directory) / "transcript.txt"
+
+                def local(video_url, destination):
+                    self.assertFalse(destination.exists())
+                    destination.write_text("Locally recovered transcript.")
+
+                responses = [{"results": [{"id": "right", "source_url": url}]}, response]
+                with patch.object(watch.subprocess, "run", side_effect=[
+                        subprocess.CompletedProcess([], 0, json.dumps(payload), "")
+                        for payload in responses
+                ]), patch.object(watch, "transcribe", side_effect=local) as transcribe, \
+                        patch("sys.argv", ["practice-watch", "video-fallback", url, "--out", str(out)]), \
+                        patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                    watch.main()
+                transcribe.assert_called_once_with(url, out)
+                report = json.loads(stdout.getvalue())
+                self.assertEqual(report["route"], "transcribe")
+                [failure] = report["failures"]
+                self.assertEqual((failure["url"], failure["stage"]), (url, "reader-text"))
+                self.assertIn("no transcript", failure["error"])
+                self.assertEqual(out.read_text(), "Locally recovered transcript.")
 
 
 class Transcribe(unittest.TestCase):

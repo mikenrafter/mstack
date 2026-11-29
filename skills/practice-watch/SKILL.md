@@ -22,12 +22,12 @@ what, if anything, the owner should change.
    these routes in order and stop at the first usable transcript.
    - **Captions.** Clean the VTT in `captions`. Drop repeated rolling lines,
      rejoin split text and keep timestamps about once a minute.
-   - **Reader.** If the URL is unsaved, run
-     `bin/practice-watch reader-save URL --person SLUG`. Then run
-     `bin/practice-watch reader-text URL --out FILE`. A subtitle notice
-     without a transcript counts as a failure.
-   - **Local transcription.** Run `bin/practice-watch transcribe URL --out FILE`
-     and read the file. On a shared low-RAM host, follow `low-ram-hosts`.
+   - **Reader, then local transcription.** If captions fail and the video
+     is unsaved, try `bin/practice-watch reader-save URL --person SLUG`.
+     Then run `bin/practice-watch video-fallback URL --out FILE` with the
+     original video URL. Follow `low-ram-hosts` on a shared low-RAM host.
+     Read the file if the JSON reports a route. Add its `failures` entries
+     to **Failures** even when the local transcript recovers the video.
    Mark a video unread only if all three fail. Name each route tried and
    its result under **Failures** when reporting a failure. For a post or
    page that fails to load, including a page in inbox failures, try Reader
