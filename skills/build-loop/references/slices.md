@@ -32,7 +32,9 @@ does not count.
 ## The slice loop
 
 A slice is 2 to 4 tests, plus the pinned mutants they must kill (below), for one small piece of
-behaviour.
+behaviour. Confirm each slice's scope with the owner before red starts. Put scope the owner
+adds during a slice into the next slice's red work unless the owner says it is needed in the
+current slice.
 
 1. Red writes slice 1 and runs `tq slice check 1` (below). Once it passes, green starts slice 1.
 2. While green works on slice N, red writes slice N+1.
