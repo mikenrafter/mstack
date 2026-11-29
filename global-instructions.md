@@ -76,6 +76,7 @@ that file; a local edit here is overwritten on the next apply.
   `[from: orchestrator (<model>, thread <id>) · to: <role> · not the owner]` (owner, 2026-11-26).
 - Clock times for the owner: Mountain time (America/Denver) first, then UTC
   in parentheses.
+- Use the `asking-for-secrets` skill when asking the owner for credentials.
 - Taildrop files to the owner's Pixel 9a personal profile (`pixel-9a`), never
   `google-pixel-9a-work`. The work profile does not have Taildrop enabled.
 - Use the `android-dev-forks` skill for every Android fork and every APK for the owner's phone (owner, 2026-11-28).
