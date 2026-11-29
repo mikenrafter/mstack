@@ -54,7 +54,7 @@ that file; a local edit here is overwritten on the next apply.
   Show every visual in a pair, both collapsed (owner, 2026-11-27; mock-ups,
   rendered docs, diagrams, any page): (1) `html_render` the page inline, wrapped in
   its own `<details>` with the size script from build-loop `references/ui.md`; and
-  (2) in the reply, a Markdown `<details>` whose `<summary>` names it and its
+  (2) as the very first thing in the reply, a Markdown `<details>` whose `<summary>` names it and its
   version, holding the full-page PNG from `html_preview` (saved next to the HTML)
   and a link to the HTML file by absolute path. Never only one of the two: the
   owner's app cannot reach a file without the inline render or a link, and only
@@ -91,7 +91,8 @@ that file; a local edit here is overwritten on the next apply.
   `🟢 Q-n` (a default already applies). Put any default on a `> ` quote line. When a question refers to
   something earlier in the reply, mark its main noun with one contextual emoji in both places (`🧪 Test`
   in the question and at the passage it points to). Ask each question once, when new; don't repeat open
-  questions at the end of later replies. No emoji anywhere else.
+  questions at the end of later replies. Question blocks come last in the reply; nothing follows
+  them (owner, 2026-11-29). No emoji anywhere else.
 - Taildrop files to the owner's Pixel 9a personal profile (`pixel-9a`), never
   `google-pixel-9a-work`. The work profile does not have Taildrop enabled.
 - Use the `android-dev-forks` skill for every Android fork and every APK for the owner's phone (owner, 2026-11-28).
