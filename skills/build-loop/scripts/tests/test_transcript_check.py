@@ -388,6 +388,27 @@ class OwnerDecisions(unittest.TestCase):
 
 
 class NoHold(unittest.TestCase):
+    def test_t3_child_thread_notices_finish_only_the_matching_delegates(self):
+        # Real T3 notices carry a child thread after the title, before the terminal status.
+        t = Transcript()
+        t.owner("go")
+        _, first = t.delegate("codex", title="first (with parentheses)")
+        _, second = t.delegate("codex", title="second")
+        for task, operation in ((first, "enqueue"), (second, "dequeue")):
+            t.add({"type": "queue-operation", "operation": operation, "content":
+                   f"Delegated task {task} (title (nested)) in child thread thread:{task} [completed]:\nreport"})
+        pending = t.say()
+        t.owner()
+        t.owner(f"Delegated task {second} (title) in child thread thread:{second} [completed]:\nreport")
+        t.say()
+        t.owner()
+        findings, assumed = check(t)
+        [finding] = [f for f in findings if f.rule == "NO-HOLD"]
+        self.assertEqual(finding.line, pending)
+        self.assertIn("'second'", finding.reason)
+        self.assertNotIn("'first (with parentheses)'", finding.reason)
+        self.assertEqual(assumed, 0)
+
     def test_an_owner_message_after_a_tool_result_does_not_end_the_turn(self):
         """WHY: S1, queued owner steering after a launch result arrives while the assistant is still working.
         catches: treating every owner message as a turn end and flagging the launch itself."""

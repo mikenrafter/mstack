@@ -20,7 +20,7 @@ that file; a local edit here is overwritten on the next apply.
   globally and finish the job (owner, 2026-11-21): edit in mstack, commit there,
   then install through nix-scout: build `agent-integration` with
   `--override-input mstack path:/home/mini/Documents/repos/mstack`, then
-  `nix-scout switch agent-integration` with the same override. Check the
+  `nix-scout switch agent-integration -- --override-input mstack path:/home/mini/Documents/repos/mstack`. Check the
   installed copy under `~/.claude/skills` matches the commit. "Install" (or
   "update", "apply") includes publishing (owner, 2026-11-26): run `publish-scan`
   and scrub, push mstack, then update the published scout locks

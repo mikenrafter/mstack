@@ -35,7 +35,8 @@ How a launch finishes (read off real transcripts):
   Agent, background   a <task-notification> naming its agentId or tool-use id, as a
                       user message, a queued_command attachment, or (earliest, when the
                       task really ended) a queue-operation enqueue record.
-  delegate_task       a "Delegated task <taskId> (...) [status]:" message.
+  delegate_task       a "Delegated task <taskId> (...) [status]:" message, optionally
+                      with "in child thread <threadId>" before the status.
   Also TaskStop / task_cancel naming it.
 When no completion announcement exists anywhere in the file, CAP treats the launch
 as finished at the next owner message and counts it under "assumed_finished".
@@ -141,7 +142,8 @@ def completion_keys(text):
             continue
         keys.update(re.findall(r"<tool-use-id>(.*?)</tool-use-id>", block))
         keys.update(re.findall(r"<task-id>(.*?)</task-id>", block))
-    for task, status in re.findall(r"^Delegated task (\S+) \(.*?\) \[(\w+)\]:", text, re.M):
+    for task, status in re.findall(
+            r"^Delegated task (\S+) \([^\n]*?\)(?: in child thread \S+)? \[(\w+)\]:", text, re.M):
         if status.lower() in DONE_STATES:
             keys.add(task)
     return keys
