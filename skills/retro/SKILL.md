@@ -89,6 +89,15 @@ after round caps and step-backs, heard through Theo) and Theo's council (scores 
 `reviewer-profiles.json`. It feeds the mistake-gravity and HITL-comms scores (`build-loop`
 `roles.md` §2b).
 
+### Owner decisions
+
+List the owner's decisions in scope, including scope, priorities, approvals,
+standing rules, mid-run additions, and reversals. Estimate what each cost
+or saved in owner turns, wall time, rework, and budget across Claude, Codex,
+Neon, and Boat. Explain why and mark estimates and unknowns. Rank the
+largest costs and savings. Propose changes the owner or agents could make,
+such as batching requests or adding an acceptance test to a new standing rule.
+
 ## 4. Route each cause
 
 Checks first. Prose rules did not survive compaction in the owner's own data
@@ -110,7 +119,8 @@ A repo with no check covering a repeated family is itself a finding.
 
 Write `<project>.research/retro/<date>.md`: families ranked by cost (rounds,
 tokens, owner time), each with evidence (session ids, PR comment links,
-counts), cause, and the proposed fix. End with a **Cores** part
+counts), cause, and the proposed fix. Include **Owner decisions**, with ranked
+costs and savings, their causes, and proposed changes. End with a **Cores** part
 (`legible-cores`, "Cores part"). Propose; do not apply. The owner picks
 what to do. Issues, PRs and upstream reports need approval
 (`no-unsolicited-upstream`). After the owner decides, record the outcome and
