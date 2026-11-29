@@ -33,11 +33,11 @@ generated resource such as `provider_authority` that holds a hard-coded ID.
 at a glance, including under a circular mask and as a themed (monochrome)
 icon. If upstream ships a debug icon (AntennaPod does, under `src/debug/res`)
 that passes both, use it. Otherwise make one the first time, in the debug
-and profile source sets and the fork-only commit. Change the glyph itself,
-inside the adaptive icon's safe zone, in the foreground and the monochrome
-layers alike: for example draw the glyph hollow, or set a small, bold mark
-(such as `</>`) into the glyph. Colour changes vanish in monochrome, and
-corner badges and edge stripes are cut off by round masks; don't use them.
+and profile source sets and the fork-only commit. Replace one element of
+the official glyph with a bold terminal prompt (`>_`) in both the foreground
+and monochrome layers, inside the adaptive icon's safe zone. Use an outline
+or simplified glyph if no element can be swapped cleanly. Skip tints, corner
+badges and edge stripes.
 Show the 48 px icon, the circular and squircle masks, and the themed
 monochrome icon together in the first icon review. After approval,
 reuse the icon unchanged in every build; never redraw it.
