@@ -38,7 +38,8 @@ inside the adaptive icon's safe zone, in the foreground and the monochrome
 layers alike: for example draw the glyph hollow, or set a small, bold mark
 (such as `</>`) into the glyph. Colour changes vanish in monochrome, and
 corner badges and edge stripes are cut off by round masks; don't use them.
-Check a circle, a squircle and the themed icon before shipping. After that,
+Show the 48 px icon, the circular and squircle masks, and the themed
+monochrome icon together in the first icon review. After approval,
 reuse the icon unchanged in every build; never redraw it.
 
 Merge the relevant example into the app module. It assumes the manifest
