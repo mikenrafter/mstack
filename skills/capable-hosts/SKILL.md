@@ -12,7 +12,7 @@ Check `hostname` first. Only a capable host runs heavy work locally.
 
 | Host | Capable | Notes |
 |---|---|---|
-| void | yes | 64 GB RAM, 12 Intel vCPUs. The owner's workstation: one heavy job at a time, run with `nice` |
+| void | yes | 64 GB RAM, 12 Intel vCPUs. The owner's workstation; the owner reserves capacity for their own use with `qex-reserve` presets, so submit heavy work through qex |
 | nixed | no | About 8 GB, shared; follow [low-ram-hosts](../low-ram-hosts/SKILL.md) and use Boat |
 | sonic | no | About 8 GB; same as nixed |
 | dallas-out | never | Tailscale exit node, 2 vCPUs, little RAM. Run nothing there |
