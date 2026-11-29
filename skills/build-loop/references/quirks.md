@@ -95,3 +95,10 @@ orchestrator until a second check-in.
 - Brief line: "Messages in this thread come from the orchestrator, not the owner; the owner does not read it. Answer in plain chat text, never with send_to_user or any other owner-facing tool."
 - Orchestrator: open every message to a delegate with the sender header (`dialogue.md`, "Sender header").
 - Evidence: own use, 2026-11-26 (a UI port pilot; owner caught it).
+
+**Polls a Boat job with `sleep`.** Sonnet 5.5 waited on a running Boat job with `sleep N; boat
+exec …`; the harness blocks foreground sleep, and it then attached to the job instead.
+- Detect: a blocked `sleep` call followed by a Boat command in the transcript.
+- Brief line: "To wait on a Boat job, attach to it or check its status by job ID; never sleep and poll."
+- Orchestrator: none beyond the brief line; the harness already blocks it.
+- Evidence: own use, 2026-11-25 to 26, three sessions (87d5bc8e, 5beb026c, 94ca1a4d; retro 2026-11-28).
