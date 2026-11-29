@@ -89,6 +89,13 @@ signing explicitly on its fork-only release variant.
 
 ## Build and verify
 
+Before any build, write down the issue or request it serves, the source
+branch, the upstream base, and the exact commit to build. Fetch current
+upstream main and confirm it is an ancestor of that commit with
+`git merge-base --is-ancestor`. If several branches fit, list them for the
+owner and wait for their choice. When the owner asks for a rebase, deliver
+only the APK built from the rebased commit.
+
 Build on Boat with the [boat skill](../boat/SKILL.md). **The expected key**
 is the one the installed app was signed with; read it from the newest
 delivered APK or the project's build ledger before signing anything, and
