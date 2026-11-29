@@ -68,6 +68,11 @@ example `| python3 -c 'import json,sys; d=json.loads(sys.stdin.readline()); prin
 
 ## Rules
 
+- **Recover the existing run.** If attachment or command access drops, use
+  the saved job or run ID to reattach or check its status before starting
+  a replacement. Run follow-up reads in the build's sandbox and checkout.
+  Pass the same project shell to the wrapper on follow-up calls.
+
 - **Secrets stay put.** Never copy keys, tokens or signing keystores into a
   sandbox, and never print them, unless the user said so for that sandbox.
   `holdsCreatorLogins` in `info` shows whether account logins are on it; a
