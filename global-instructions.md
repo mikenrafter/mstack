@@ -62,6 +62,8 @@ that file; a local edit here is overwritten on the next apply.
   inline tool; the `preview_*` browser tools are not a substitute. Every page for T3
   keeps about 6rem of space at the bottom so the last card clears T3's mobile
   navigation.
+- When the owner asks to keep the session warm, restart the background `vigil keepalive`
+  each time it returns until the owner asks to go cold.
 - Going cold always means compacting (owner, 2026-11-27, after it was skipped more than once): cancel
   the holds (vigil `cold`), queue ONE `/compact` to your own thread carrying a BabelTele summary of the
   session (vigil skill, "Going cold"), then end the turn. A final message alone, however complete, is
