@@ -39,7 +39,8 @@ done < <(git ls-tree -r -z --name-only "$ref")
 if [ -n "$base" ]; then
   for c in $(git rev-list "$base..$ref"); do
     git log -1 --format='%an <%ae>%n%cn <%ce>%n%B' "$c" | scan "commit $(git rev-parse --short "$c") message"
-    git show --format= --no-color "$c" | grep -E '^\+' | grep -vE '^\+\+\+ ' | scan "commit $(git rev-parse --short "$c") diff"
+    # CLAIM(history-without-additions): an empty diff selection succeeds [test_publish_scan.py].
+    git show --format= --no-color "$c" | sed -n '/^+++ /d; /^+/p' | scan "commit $(git rev-parse --short "$c") diff" # ↳ CLAIM(history-without-additions)
   done
 fi
 [ -s "$flag" ] && exit 1; exit 0
