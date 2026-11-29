@@ -77,6 +77,12 @@ that file; a local edit here is overwritten on the next apply.
 - Clock times for the owner: Mountain time (America/Denver) first, then UTC
   in parentheses.
 - Use the `asking-for-secrets` skill when asking the owner for credentials.
+- Before starting a pass over several items (builds, deliveries, a batch of fixes), ask the owner once
+  "anything else for this pass?" and fold the answer in, so late additions don't cost extra rounds
+  (owner, 2026-11-28).
+- When the owner gives a new standing rule, propose one concrete test it must pass (for example "the dev
+  icon still looks different as a monochrome circle") and confirm it before codifying the rule
+  (owner, 2026-11-28).
 - Taildrop files to the owner's Pixel 9a personal profile (`pixel-9a`), never
   `google-pixel-9a-work`. The work profile does not have Taildrop enabled.
 - Use the `android-dev-forks` skill for every Android fork and every APK for the owner's phone (owner, 2026-11-28).
