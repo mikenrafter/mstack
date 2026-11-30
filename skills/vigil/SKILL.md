@@ -326,9 +326,11 @@ three, every time (owner, 2026-11-27). A final message alone is not going cold, 
 `next` text says.
 
 A keepalive that returns with nothing left in flight is the signal to go cold — but pad it first
-(owner, 2026-11-30). Keep the session warm for one grace window of **min(30 min, TTL − 5 min)**, where
-TTL is the remaining lifetime of any live resource the warm session still depends on (a Boat sandbox's
-TTL most often); when nothing time-boxed binds, the pad is the full 30 min. Mechanically: add an
+(owner, 2026-11-30). Keep the session warm for one grace window of **min(30 min, W − margin)**, where W is THIS provider
+session's cache/keepalive window (vigil's keepalive `cache.ttl`) and margin leaves a cushion. For
+**Claude** W ≈ 1 h, so the pad is the full **30 min** (margin 5 min, but 30 dominates). For **Codex**
+or **Antigravity** (Gemini Neon) W ≈ 3–5 min, and the margin is just **1 min**: a 5-min window → a
+4-min pad, a 3-min window → a 2-min pad. Mechanically: add an
 `until:<now + pad>` item to the session hold (label `cold-pad`) and keep the one background
 `vigil keepalive --session --orchestrator` running. If the owner writes during the pad, drop the pad
 (`hold done <hold> cold-pad`) and resume work. If the pad's `until` fires with still nothing in flight

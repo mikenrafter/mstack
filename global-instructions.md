@@ -70,9 +70,9 @@ that file; a local edit here is overwritten on the next apply.
   not going cold. This holds even when a tool's own `next` text says only to post a summary.
   A keepalive that returns with nothing in flight (no subagent, background command or wait) is the
   signal to go cold, but pad it first (owner, 2026-11-30): keep the session warm one more grace window
-  of min(30 min, TTL − 5 min) — TTL being the remaining lifetime of any live resource the warm session
-  still depends on (a Boat sandbox's TTL most often), and the full 30 min when nothing time-boxed binds
-  — in case the owner comes back. If the owner writes during the pad, drop it and resume. If the pad
+  of min(30 min, W − margin), where W is this provider session's cache/keepalive window — ~1 h for
+  Claude (so 30 min, margin 5 min), ~3–5 min for Codex/Antigravity (margin just 1 min, e.g. a 5-min
+  window → 4-min pad) — in case the owner comes back. If the owner writes during the pad, drop it and resume. If the pad
   elapses with still nothing in flight and no new owner message, go cold then: cancel, queue the
   /compact, end the turn. Open questions never keep a session warm beyond the pad: they are answered
   after the compaction, never by waiting warm (owner, 2026-11-29).
