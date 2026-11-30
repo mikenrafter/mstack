@@ -98,7 +98,10 @@ that file; a local edit here is overwritten on the next apply.
     open question through it so it appears in the owner's **Needs you** inbox.
     Ask each question once. Include any default in the question and proceed
     with that default if unanswered. If there is no safe default, pause only
-    the work that needs the answer.
+    the work that needs the answer. If `ask_status` reports that the owner
+    dismissed a question with a stated default, treat that as approval of the
+    default and continue without asking again. A dismissal without a default
+    closes the question without an answer.
   - **When `ask_async` is unavailable** (owner, 2026-11-29), put each open question
     in its own Markdown `<details open>` block. Do not use HTML renders or AskUserQuestion.
     Its `<summary>` holds one dot and
