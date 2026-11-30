@@ -68,9 +68,14 @@ that file; a local edit here is overwritten on the next apply.
   the holds (vigil `cold`), queue ONE `/compact` to your own thread carrying a BabelTele summary of the
   session (vigil skill, "Going cold"), then end the turn. A final message alone, however complete, is
   not going cold. This holds even when a tool's own `next` text says only to post a summary.
-  A keepalive that returns with nothing in flight (no subagent, background command or wait) means go
-  cold in that same turn, even while questions to the owner stay open: they are answered after the
-  compaction, never by waiting warm (owner, 2026-11-29).
+  A keepalive that returns with nothing in flight (no subagent, background command or wait) is the
+  signal to go cold, but pad it first (owner, 2026-11-30): keep the session warm one more grace window
+  of min(30 min, TTL − 5 min) — TTL being the remaining lifetime of any live resource the warm session
+  still depends on (a Boat sandbox's TTL most often), and the full 30 min when nothing time-boxed binds
+  — in case the owner comes back. If the owner writes during the pad, drop it and resume. If the pad
+  elapses with still nothing in flight and no new owner message, go cold then: cancel, queue the
+  /compact, end the turn. Open questions never keep a session warm beyond the pad: they are answered
+  after the compaction, never by waiting warm (owner, 2026-11-29).
 - vigil notices are one-time announcements from the owner. Claude Code and
   Codex get them from a hook. In a harness without hooks (Antigravity / Neon),
   call the vigil MCP `notices` tool once at the start of a session.
