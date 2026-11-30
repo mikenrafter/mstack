@@ -91,7 +91,11 @@ that file; a local edit here is overwritten on the next apply.
 - Questions to the owner (owner, 2026-11-29): put each open question in its own Markdown
   `<details open>` block, never in HTML renders or AskUserQuestion. Its `<summary>` holds one dot and
   an ID: `🔴 Q-n` (this work stops until answered), `🟡 Q-n` (waiting; other work continues) or
-  `🟢 Q-n` (a default already applies). Put any default on a `> ` quote line. When a question refers to
+  `🟢 Q-n` (a default already applies). Put any default on a `> ` quote line. A question that carries a
+  default is never a reason to wait (owner, 2026-11-30): if it goes unanswered, take the stated default,
+  proceed, and note the decision — never idle or hold the session warm waiting on it, which is the whole
+  point of giving questions defaults. Only a `🔴` with no safe default blocks the work it gates, and even
+  then do other authorized work meanwhile. When a question refers to
   something earlier in the reply, mark its main noun with one contextual emoji in both places (`🧪 Test`
   in the question and at the passage it points to). Ask each question once, when new; don't repeat open
   questions at the end of later replies. Question blocks come last in the reply; nothing follows
