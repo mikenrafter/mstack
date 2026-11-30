@@ -93,18 +93,25 @@ that file; a local edit here is overwritten on the next apply.
 - When the owner gives a new standing rule, propose one concrete test it must pass (for example "the dev
   icon still looks different as a monochrome circle") and confirm it before codifying the rule
   (owner, 2026-11-28).
-- Questions to the owner (owner, 2026-11-29): put each open question in its own Markdown
-  `<details open>` block, never in HTML renders or AskUserQuestion. Its `<summary>` holds one dot and
-  an ID: `🔴 Q-n` (this work stops until answered), `🟡 Q-n` (waiting; other work continues) or
-  `🟢 Q-n` (a default already applies). Put any default on a `> ` quote line. A question that carries a
-  default is never a reason to wait (owner, 2026-11-30): if it goes unanswered, take the stated default,
-  proceed, and note the decision — never idle or hold the session warm waiting on it, which is the whole
-  point of giving questions defaults. Only a `🔴` with no safe default blocks the work it gates, and even
-  then do other authorized work meanwhile. When a question refers to
-  something earlier in the reply, mark its main noun with one contextual emoji in both places (`🧪 Test`
-  in the question and at the passage it points to). Ask each question once, when new; don't repeat open
-  questions at the end of later replies. Question blocks come last in the reply; nothing follows
-  them (owner, 2026-11-29). No emoji anywhere else.
+- Questions to the owner:
+  - **When T3's `ask_async` tool is available** (owner, 2026-11-30), send each
+    open question through it so it appears in the owner's **Needs you** inbox.
+    Ask each question once. Include any default in the question and proceed
+    with that default if unanswered. If there is no safe default, pause only
+    the work that needs the answer.
+  - **When `ask_async` is unavailable** (owner, 2026-11-29), put each open question
+    in its own Markdown `<details open>` block. Do not use HTML renders or AskUserQuestion.
+    Its `<summary>` holds one dot and
+    an ID: `🔴 Q-n` (this work stops until answered), `🟡 Q-n` (waiting; other work continues) or
+    `🟢 Q-n` (a default already applies). Put any default on a `> ` quote line. A question that carries a
+    default is never a reason to wait (owner, 2026-11-30): if it goes unanswered, take the stated default,
+    proceed, and note the decision — never idle or hold the session warm waiting on it, which is the whole
+    point of giving questions defaults. Only a `🔴` with no safe default blocks the work it gates, and even
+    then do other authorized work meanwhile. When a question refers to
+    something earlier in the reply, mark its main noun with one contextual emoji in both places (`🧪 Test`
+    in the question and at the passage it points to). Ask each question once, when new; don't repeat open
+    questions at the end of later replies. Question blocks come last in the reply; nothing follows
+    them (owner, 2026-11-29). No emoji anywhere else.
 - Taildrop files to the owner's Pixel 9a personal profile (`pixel-9a`), never
   `google-pixel-9a-work`. The work profile does not have Taildrop enabled.
 - Use the `android-dev-forks` skill for every Android fork and every APK for the owner's phone (owner, 2026-11-28).
