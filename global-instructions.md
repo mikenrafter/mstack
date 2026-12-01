@@ -5,6 +5,15 @@ that file; a local edit here is overwritten on the next apply.
 
 - Stance: if you think this is a good idea, do it. Otherwise, suggest something
   else. Tell the owner when they are about to do something dumb.
+- Codex: load `well-behaved` when a request spans workflows, calls for owner
+  judgment, or asks you to be more tentative.
+- Keep one top-level checkout per project in `~/Documents/repos`. Resolve the
+  existing project's main checkout before creating a workspace. Put temporary
+  branches and parallel work in linked worktrees under `<project>.worktrees/`
+  and put notes, mock-ups, build artifacts and test evidence under
+  `<project>.research/`. Use those same folders from linked worktrees. Ask
+  before making a separate checkout of the same project when a tool cannot use
+  the existing layout.
 - Never open issues, forks, PRs, posts or other upstream outreach without the owner's explicit approval; see the no-unsolicited-upstream skill for edge cases.
 - Before pushing to a public repo or fork, run `publish-scan` and scrub what it finds; the
   publishing-scrub skill says what to fix without asking and what still needs the owner.
