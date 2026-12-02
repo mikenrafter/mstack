@@ -19,8 +19,6 @@ import time
 
 TRANSCRIPT_LIMIT = 80 * 1024 * 1024
 WINDOW_SECONDS = 600
-WAKE_PREFIXES = ("<task-notification>", "[Answer ·", "[mock-up feedback ·")
-DELEGATE_END = re.compile(r"Delegated task .*\[(?:completed|failed|cancell?ed)\]")
 
 HERE_DOCUMENT = re.compile(
     r"""(?<!<)<<-?[ \t]*(['"]?)([A-Za-z_][\w]*)\1[^\n]*\n.*?^\t*\2$""",
@@ -42,14 +40,8 @@ def transcript_budget(path):
     return stat.S_ISREG(info.st_mode) and info.st_size <= TRANSCRIPT_LIMIT
 
 
-def is_wake(content):
-    parts = [content] if isinstance(content, str) else [
-        block.get("text", "") for block in content if block.get("type") == "text"]
-    return any(part.startswith(WAKE_PREFIXES) or DELEGATE_END.match(part) for part in parts)
-
-
 def overwork_events(lines, repos_root, since=float("-inf")):
-    """Read timestamped project and wake events from Claude JSONL for the hook and replay."""
+    """Read timestamped project and interaction events from Claude JSONL for the hook and replay."""
     path_pattern = re.compile(
         r"(?<![\w./-])" + re.escape(str(repos_root).rstrip("/")) +
         r"/([^/\s\"'\\`;&|<>:()]+)(?=/|[\s\"'\\`;&|<>:()]|$)")
@@ -59,42 +51,51 @@ def overwork_events(lines, repos_root, since=float("-inf")):
             if row.get("isSidechain") or row.get("type") not in ("assistant", "user"):
                 continue
             timestamp = datetime.datetime.fromisoformat(row["timestamp"])
-            if timestamp.tzinfo is None or timestamp.timestamp() < since:
+            if timestamp.tzinfo is None:
+                continue
+            timestamp = timestamp.timestamp()
+            if timestamp < since:
                 continue
             content = row["message"]["content"]
             if row["type"] == "user":
-                if is_wake(content):
-                    yield timestamp.timestamp(), set(), 1
+                if isinstance(content, str) or any(
+                    block.get("type") == "text" for block in content
+                ):
+                    yield timestamp, set(), 1
                 continue
-            projects = {
-                project.removesuffix(".research").removesuffix(".worktrees")
-                for block in content if block.get("type") == "tool_use"
-                for project in path_pattern.findall(tool_paths(block))
-            }
-            if projects:
-                yield timestamp.timestamp(), projects, 0
+            tool_calls = [block for block in content if block.get("type") == "tool_use"]
+            if tool_calls:
+                projects = {
+                    project.removesuffix(".research").removesuffix(".worktrees")
+                    for block in tool_calls
+                    for project in path_pattern.findall(tool_paths(block))
+                }
+                yield timestamp, projects, len(tool_calls)
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
             continue
 
 
 def overwork_windows(events):
-    """Yield qualifying windows at event times, including empty clock ticks supplied by callers."""
+    """Yield rolling totals at event times, including empty clock ticks supplied by callers."""
     pending = deque()
     touched = Counter()
-    wakes = 0
-    for timestamp, projects, wake in sorted(events, key=lambda event: event[0]):
+    interactions = 0
+    for timestamp, projects, count in sorted(events, key=lambda event: event[0]):
         while pending and pending[0][0] < timestamp - WINDOW_SECONDS:
-            _, expired, old_wake = pending.popleft()
+            _, expired, expired_count = pending.popleft()
             touched.subtract(expired)
             for project in expired:
                 if not touched[project]:
                     del touched[project]
-            wakes -= old_wake
-        pending.append((timestamp, projects, wake))
+            interactions -= expired_count
+        pending.append((timestamp, projects, count))
         touched.update(projects)
-        wakes += wake
-        if len(touched) >= 4 or wakes >= 8:
-            yield timestamp, sorted(touched), wakes
+        interactions += count
+        yield timestamp, sorted(touched), interactions
+
+
+def is_overwork(projects, interactions):
+    return len(projects) >= 4 and interactions >= 30
 
 
 def claim_warning(session, now):
@@ -130,14 +131,13 @@ def overwork_advice(payload):
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, previous)
     events.append((now, set(), 0))
-    latest = next((window for window in overwork_windows(events) if window[0] == now), None)
-    if latest is None:
+    _, projects, interactions = deque(overwork_windows(events), maxlen=1)[0]
+    if not is_overwork(projects, interactions):
         return None
-    _, projects, wakes = latest
     if not claim_warning(payload.get("session_id") or str(Path(path).resolve()), now):
         return None
-    return (f"Overwork: {len(projects)} projects / {wakes} wakes in 10 min "
-            f"({', '.join(projects) or 'none'}). Hand one project to its own thread "
+    return (f"Overwork: {len(projects)} projects / {interactions} interactions in 10 min "
+            f"({', '.join(projects)}). Hand one project to its own thread "
             "(ask the owner first) or finish one before starting another.")
 
 
