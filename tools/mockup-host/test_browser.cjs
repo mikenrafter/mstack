@@ -334,7 +334,8 @@ test("scrolling past halfway sends once and Done sends only later feedback", asy
   // why: the agent can start with the first batch and gets only new work at Done.
   // catches: sending early, sending every time halfway is crossed, or repeating acknowledged notes.
   await withHost(async (page, app, preview) => {
-    await mountTelemetry(page, app, '<button id="target">Target</button><div style="height:2200px"></div>');
+    await mountTelemetry(page, app, '<button id="target">Target</button><input id="unchanged" type="checkbox"><div style="height:2200px"></div>');
+    await preview.locator("#unchanged").check();
     await app.getByRole("button", { name: "Feedback" }).tap();
     await leaveNote(app, preview.locator("#target"), "First note.");
     assert.equal(await page.evaluate(() => window.accepted.length), 0);
@@ -356,6 +357,7 @@ test("scrolling past halfway sends once and Done sends only later feedback", asy
     const last = await page.evaluate(() => window.accepted.at(-1));
     assert.match(last, /Later note\./);
     assert.doesNotMatch(last, /First note\./);
+    assert.equal(JSON.parse(last.split("\n").at(-1)).items["#unchanged"], undefined);
   });
 });
 
@@ -364,9 +366,9 @@ test("a non-scrolling page sends only when half its named items have been touche
   // catches: counting repeated touches or an unnamed item toward the threshold.
   await withHost(async (page, app, preview) => {
     await mountTelemetry(page, app,
-      '<button>Unnamed</button>' + ["A", "B", "C", "D"].map(name =>
+      '<span>Unnamed</span>' + ["A", "B", "C", "D"].map(name =>
         '<button data-name="' + name + '">' + name + '</button>').join(""));
-    await preview.getByRole("button", { name: "Unnamed" }).tap();
+    await preview.getByText("Unnamed", { exact: true }).tap();
     await preview.locator('[data-name="A"]').tap();
     await preview.locator('[data-name="A"]').tap();
     await waitForContext(page, state => state.items?.A);
@@ -376,7 +378,7 @@ test("a non-scrolling page sends only when half its named items have been touche
     const [message] = await page.evaluate(() => window.accepted);
     assert.match(message, /halfway/i);
     const items = JSON.parse(message.split("\n").at(-1)).items;
-    assert.deepEqual(Object.keys(items).filter(key => items[key].named), ["A", "B"]);
+    assert.deepEqual(Object.keys(items), ["A", "B"]);
   });
 });
 
@@ -388,6 +390,7 @@ test("oversized item state evicts older entries and preserves notes", async () =
       Array.from({ length: 30 }, (_, index) => '<input id="item-' + index + '">').join(""));
     await app.getByRole("button", { name: "Feedback" }).tap();
     await leaveNote(app, preview.locator("#target"), "Keep this note.");
+    await waitForContext(page, state => state.items["#target"]?.hasNote === true);
     await app.getByRole("button", { name: "Hide notes" }).tap();
     await preview.locator("input").evaluateAll(inputs => {
       for (const input of inputs) {
@@ -478,7 +481,7 @@ test("scroll saves are throttled and back flushes the latest position silently",
     await waitForContext(page, state => state.scroll?.current > 0);
     const count = await page.evaluate(() => window.contexts.length);
     const first = await app.locator("html").evaluate(() => window.lastFraction);
-    await preview.locator("body").evaluate(() => scrollTo(0, 400));
+    await preview.locator("body").evaluate(() => scrollTo(0, 1100));
     const frame = await (await page.locator("#app").elementHandle()).contentFrame();
     await frame.waitForFunction(fraction => window.lastFraction > fraction, first);
     const latest = await app.locator("html").evaluate(() => window.lastFraction);
@@ -488,5 +491,37 @@ test("scroll saves are throttled and back flushes the latest position silently",
       window.contexts.at(-1).structuredContent.scroll.current === fraction, latest);
     assert.equal(await page.evaluate(() => window.contexts.length), count + 1);
     assert.equal(await page.evaluate(() => window.accepted.length), 0);
+  });
+});
+
+test("a hidden-overflow page waits for the selected note before asking halfway", async () => {
+  await withHost(async (page, app, preview) => {
+    await mountTelemetry(page, app,
+      '<style>html,body{overflow:hidden}</style><button data-name="A">A</button>' +
+      '<button data-name="B">B</button><div style="height:2200px"></div>');
+    await app.getByRole("button", { name: "Feedback" }).tap();
+    await preview.locator('[data-name="A"]').tap();
+    await app.locator("#note").fill("Include this note.");
+    assert.equal(await page.evaluate(() => window.accepted.length), 0);
+    await app.getByRole("button", { name: "Add note" }).tap();
+    await page.waitForFunction(() => window.accepted.length === 1);
+    assert.match(await page.evaluate(() => window.accepted[0]), /Include this note/);
+  });
+});
+
+test("an opaque remount leaves prior context alone during passive scrolling", async () => {
+  await withHost(async (page, app, preview) => {
+    const html = '<button id="target">Target</button><div style="height:2200px"></div>';
+    await mountTelemetry(page, app, html);
+    await app.getByRole("button", { name: "Feedback" }).tap();
+    await leaveNote(app, preview.locator("#target"), "Keep prior feedback.");
+    await waitForContext(page, state => state.notes[0]?.text === "Keep prior feedback.");
+    const count = await page.evaluate(() => window.contexts.length);
+    await mountTelemetry(page, app, html);
+    await preview.locator("body").evaluate(() => scrollTo(0, 200));
+    await page.evaluate(() => window.teardown());
+    await page.waitForFunction(() => window.calls.some(call => call.id === "teardown" && call.result));
+    assert.equal(await page.evaluate(() => window.contexts.length), count);
+    assert.equal(await page.evaluate(() => window.durableContext.structuredContent.notes[0]?.text), "Keep prior feedback.");
   });
 });
