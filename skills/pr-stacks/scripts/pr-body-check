@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""Check the PR body structure described in pr-stacks §5."""
+
+import argparse
+from dataclasses import dataclass, field
+from pathlib import Path
+import re
+from urllib.parse import urlsplit
+
+DETAIL_TAG = re.compile(
+    r"<details\b([^>]*)>|</details\s*>|<summary\b[^>]*>(.*?)</summary\s*>",
+    re.IGNORECASE | re.DOTALL,
+)
+ATX = re.compile(r"^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$")
+BOLD = re.compile(r"^\s*(\*\*|__)(.+?)\1[:.]?[ \t]*(.*)$")
+CHECKBOX = re.compile(r"^[ \t]*(?:[-+*]|\d+[.)])[ \t]+\[[ xX]\][ \t]+(.+?)[ \t]*$", re.MULTILINE)
+LINK = re.compile(
+    r"""\]\(\s*<?([^\s<>]+?)>?(?=\s|\))|<(https?://[^\s<>]+)>"""
+    r"""|\b(?:src|href)\s*=\s*["']([^"']+)["']"""
+    r"""|\[\^?[^\]\n]+\]:\s*<?([^\s<>]+)>?"""
+    r"""|(https://github\.com/user-attachments/[^\s<>\])]+)""",
+    re.IGNORECASE,
+)
+MEDIA_SUFFIXES = {".png", ".gif", ".jpg", ".jpeg", ".webp", ".mp4", ".webm"}
+
+
+def name(label):
+    return " ".join(label.strip().strip("*_").rstrip(".:").strip("*_").casefold().split())
+
+
+def visible(markdown):
+    markdown = re.sub(r"<!--.*?(?:-->|\Z)", "", markdown, flags=re.DOTALL)
+    fence = None
+    for line in markdown.splitlines(keepends=True):
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)", line)
+        if fence:
+            if marker and marker[1].startswith(fence) and not marker[2].strip():
+                fence = None
+        elif marker:
+            fence = marker[1]
+        else:
+            yield line
+
+
+@dataclass
+class Details:
+    start: int = 0
+    end: int = 0
+    label: str = ""
+    expanded: bool = False
+    children: list = field(default_factory=list)
+
+
+def read_details(markdown):
+    root = Details()
+    stack = [root]
+    headings = []
+    for tag in DETAIL_TAG.finditer(markdown):
+        if tag[1] is not None:
+            expanded = bool(re.search(r"(?:^|\s)open(?:\s|=|$)", tag[1], re.IGNORECASE))
+            child = Details(start=tag.start(), expanded=expanded)
+            stack[-1].children.append(child)
+            stack.append(child)
+        elif tag[2] is not None:
+            label = tag[2].strip()
+            headings.append((tag.start(), label))
+            if len(stack) > 1 and not stack[-1].label:
+                stack[-1].label = label
+        elif len(stack) > 1:
+            stack.pop().end = tag.end()
+    return root.children, headings
+
+
+def read_headings(markdown):
+    headings = []
+    previous = ""
+    offset = 0
+    for line in markdown.splitlines(keepends=True):
+        heading = ATX.match(line)
+        bold = BOLD.match(line.rstrip("\n"))
+        if heading:
+            headings.append((offset, heading[1], ""))
+        elif bold:
+            headings.append((offset, bold[2], bold[3]))
+        elif previous.strip() and re.fullmatch(r" {0,3}(?:=+|-+)\s*", line):
+            headings.append((offset - len(previous), previous.strip(), ""))
+        previous = line
+        offset += len(line)
+    return headings
+
+
+def collapsed(details):
+    return details.end and not details.expanded
+
+
+def section_name(label):
+    return name(re.sub(r"\s+\([^()]*\)\s*$", "", label))
+
+
+def has_total(markdown):
+    table = False
+    previous_row = False
+    for line in markdown.splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        row = len(cells) >= 2
+        if row and previous_row and all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells):
+            table = True
+        elif not row:
+            table = False
+        elif table and name(cells[0]) == "total":
+            return True
+        previous_row = row
+    return False
+
+
+def has_media(markdown):
+    for match in LINK.finditer(markdown):
+        target = next(group for group in match.groups() if group is not None)
+        try:
+            url = urlsplit(target)
+        except ValueError:
+            continue
+        if (Path(url.path).suffix.casefold() in MEDIA_SUFFIXES
+                or (url.hostname == "github.com" and url.path.startswith("/user-attachments/"))):
+            return True
+    return False
+
+
+def check_body(body, *, ui, draft, provenance):
+    markdown = "".join(visible(body))
+    details, summaries = read_details(markdown)
+    open_markdown = markdown
+    for section in reversed(details):
+        end = section.end or len(markdown)
+        open_markdown = open_markdown[:section.start] + "\n" + open_markdown[end:]
+
+    if draft:
+        first_line = next(iter(body.splitlines()), "")
+        if not re.search(r"\bdraft\b.*\b(?:because|while|until|pending|awaiting|for|to|blocked|waiting)\b\s+\w",
+                         first_line, re.IGNORECASE):
+            yield "First line needs a draft reason."
+
+    for label, choices, description in (
+        ("Door", "one-way|two-way", "one-way or two-way"),
+        ("Blast radius", "none|ui|data|api|auth|build", "a category"),
+    ):
+        if not re.search(rf"^[ \t]*{label}:[ \t]*(?:{choices})[ \t]+\([ \t]*[^\s()][^\n]*\)[ \t]*$",
+                         open_markdown, re.IGNORECASE | re.MULTILINE):
+            yield f"{label} needs {description} and a gloss."
+
+    headings = read_headings(open_markdown)
+    for label in ("What it does", "How we got here", "Why this door", "Known limits"):
+        for index, (start, heading, lead) in enumerate(headings):
+            if name(heading) == label.casefold():
+                break
+        else:
+            yield f"Missing {label}."
+            continue
+        if label == "What it does":
+            end = headings[index + 1][0] if index + 1 < len(headings) else len(open_markdown)
+            _, _, remainder = open_markdown[start:end].partition("\n")
+            text = f"{lead}\n{remainder}"
+            paragraphs = re.split(r"\n[ \t]*\n", text.strip())
+            explicit_why = index + 1 < len(headings) and name(headings[index + 1][1]) == "why"
+            if len(paragraphs) < 2 and not explicit_why and not re.search(r"\bbecause\b", text, re.IGNORECASE):
+                yield "What it does needs a why."
+
+    required = ["Review check", "Journey", "Change size", "Tests"]
+    if ui:
+        required.insert(0, "Media")
+    if provenance:
+        required.append("Provenance")
+
+    positions = []
+    for label in required:
+        matches = [section for section in details
+                   if collapsed(section) and section_name(section.label) == label.casefold()]
+        if not matches:
+            yield f"Missing collapsed {label}."
+            continue
+        positions.append(matches[0].start)
+        if label == "Review check":
+            questions = matches[0].children
+            if len(questions) != 10:
+                yield "Review check needs exactly 10 questions."
+            else:
+                for number, question in enumerate(questions, 1):
+                    children = [name(part.label) for part in question.children if collapsed(part)]
+                    if (not collapsed(question) or not question.label
+                            or children.count("hint") != 1 or children.count("answer") != 1):
+                        yield f"Review check question {number} needs Hint and Answer siblings."
+        elif label == "Change size" and not has_total(markdown[matches[0].start:matches[0].end]):
+            yield "Change size needs a table with a total row."
+        elif label == "Media" and not any(has_media(markdown[item.start:item.end]) for item in matches):
+            yield "Media needs an image or video link."
+    if positions != sorted(positions):
+        yield "Collapsed sections are out of order."
+
+
+def template_items(markdown):
+    markdown = "".join(visible(markdown))
+    _, summaries = read_details(markdown)
+    items = [(offset, "heading", label) for offset, label, _ in read_headings(markdown)]
+    items.extend((offset, "heading", label) for offset, label in summaries)
+    items.extend((match.start(), "checkbox", match[1])
+                 for match in CHECKBOX.finditer(markdown))
+    return [(kind, label) for _, kind, label in sorted(items)]
+
+
+def check_templates(body, repo):
+    present = {(kind, name(label)) for kind, label in template_items(body)}
+    templates = [
+        repo / ".github/PULL_REQUEST_TEMPLATE.md",
+        *sorted((repo / ".github/PULL_REQUEST_TEMPLATE").glob("*.md")),
+        repo / "docs/pull_request_template.md",
+        repo / "PULL_REQUEST_TEMPLATE.md",
+    ]
+    for template in templates:
+        if template.is_file():
+            for kind, label in template_items(template.read_text(encoding="utf-8")):
+                key = kind, name(label)
+                if key not in present:
+                    yield f"Template {kind} missing: {label}"
+                    present.add(key)
+
+
+def mentions_ai(repo):
+    return any(
+        re.search(r"\b(?:AI|artificial intelligence)\b", guide.read_text(encoding="utf-8"), re.IGNORECASE)
+        for guide in repo.iterdir()
+        if guide.is_file() and guide.name.casefold() in {"contributing", "contributing.md", "contributing.rst"}
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("body", type=Path)
+    parser.add_argument("--repo", type=Path, default=Path.cwd(), help="project directory (default: current directory)")
+    parser.add_argument("--ui", action="store_true", help="require Media for a UI change")
+    parser.add_argument("--draft", action="store_true", help="require a draft reason on the first line")
+    parser.add_argument("--provenance", action="store_true", help="require Provenance")
+    args = parser.parse_args()
+    try:
+        body = args.body.read_text(encoding="utf-8")
+        errors = list(check_body(body, ui=args.ui, draft=args.draft,
+                                 provenance=args.provenance or mentions_ai(args.repo)))
+        errors.extend(check_templates(body, args.repo))
+    except (OSError, UnicodeError) as error:
+        parser.exit(1, f"{error}\n")
+    print("\n".join(errors) if errors else "ok")
+    return bool(errors)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

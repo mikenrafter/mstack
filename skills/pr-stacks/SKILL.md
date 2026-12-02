@@ -227,6 +227,8 @@ Collapsed (`<details>`), in this order:
     with the reviewer model in full, its verdict and scores
     (`build-loop` `references/handoff.md`).
 
+Before the body goes to the owner or upstream, run `scripts/pr-body-check BODY.md --repo DIR` and fix every finding. Pass `--ui` for UI changes, `--draft` for drafts, and `--provenance` when the repo requires it and CONTRIBUTING does not mention AI.
+
 When the PR head changes, refresh the change size, the test counts, and
 each Review check Hint link and Answer.
 
