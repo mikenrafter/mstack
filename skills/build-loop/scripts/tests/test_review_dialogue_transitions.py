@@ -27,7 +27,8 @@ class DialogueTransitions(DialogueCase):
         self.ok(ledger.rnd("s1", CLEAN_PASS))
         for command in ("new-approach", "hardening", "cull"):
             with self.subTest(command=command):
-                args = ("--reply", ledger.file("cull.txt", "KEEP: none")) if command == "cull" else ()
+                args = {"cull": ("--reply", ledger.file("cull.txt", "KEEP: none")),
+                        "new-approach": ("--mechanism", "regex parsing of Rust")}.get(command, ())
                 self.refused_unchanged(ledger, lambda: ledger.call(command, *args),
                                        "argu" if command != "cull" else "cull")
                 self.assertEqual(ledger.head(), "ARGUE")

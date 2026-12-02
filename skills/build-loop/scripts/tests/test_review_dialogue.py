@@ -181,7 +181,7 @@ class ReviewArguments(DialogueCase):
         ledger = self.fable_round(BELOW)
         self.ok(ledger.exchange(1))
         self.ok(ledger.exchange(2))
-        self.ok(ledger.call("new-approach"))
+        self.ok(ledger.call("new-approach", "--mechanism", "regex parsing of Rust"))
         self.ok(ledger.rnd("s4", CHANGES))
         self.ok(ledger.exchange(1))
         self.assertEqual(ledger.head(), "ARGUE")
@@ -210,7 +210,7 @@ class ReviewArguments(DialogueCase):
         ledger = self.fable_round(BELOW)
         self.ok(ledger.exchange(1))
         self.ok(ledger.exchange(2))
-        self.ok(ledger.call("new-approach"))
+        self.ok(ledger.call("new-approach", "--mechanism", "regex parsing of Rust"))
         self.done_round(ledger, "s4", count=1)  # BELOW without CHANGES is clean for old round-four rule.
         self.ok(ledger.rnd("s5", BELOW, "opus", "sonnet"))
         self.assertEqual(ledger.head(), "ARGUE")

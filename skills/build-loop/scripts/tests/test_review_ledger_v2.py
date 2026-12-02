@@ -210,7 +210,7 @@ class Reviewer(unittest.TestCase):
         L.two_below()
         L.rnd_ok("sha3", BELOW, "fable", "sonnet")
         self.assertEqual(L.head(), "STEP-BACK")
-        L.run("new-approach")
+        L.run("new-approach", "--mechanism", "regex parsing of Rust")
         out4 = L.nxt()  # the 4th round
         self.assertTrue(out4.startswith("ROUND"), out4)
         self.assertIn("reviewer: sol, opus or neon", out4)
@@ -433,7 +433,7 @@ class LegacySchedule(unittest.TestCase):
         L.rnd_ok("sha2", BELOW, "sol", None)
         L.rnd_ok("sha3", CHANGES, "sol", None)
         self.assertEqual(L.head(), "STEP-BACK")
-        L.run("new-approach")
+        L.run("new-approach", "--mechanism", "regex parsing of Rust")
         L.rnd_ok("sha4", OTHER_SHOULD, "sol", None)
         self.assertEqual(L.head(), "ROUND")
 
@@ -491,7 +491,7 @@ class Argue(unittest.TestCase):
         M = ledger(self)
         M.two_below()
         M.rnd_ok("sha3", BELOW, "fable", "sonnet")
-        M.run("new-approach")
+        M.run("new-approach", "--mechanism", "regex parsing of Rust")
         M.rnd_ok("sha4", APPROVE_WITH_SHOULD, "sol", "sonnet", pending=True)
         self.assertEqual(M.head(), "ARGUE")
 
@@ -650,7 +650,7 @@ class Argue(unittest.TestCase):
         L.argue(2)
         L.run("outcome", "S1", "fixed")
         self.assertEqual(L.head(), "STEP-BACK")
-        L.run("new-approach")
+        L.run("new-approach", "--mechanism", "regex parsing of Rust")
         L.rnd_ok("sha4", OTHER_SHOULD, "sol", "sonnet", pending=True)
         self.assertEqual(L.head(), "ARGUE")
         L.argue(1)
@@ -705,7 +705,7 @@ class Pass(unittest.TestCase):
                 L = ledger(self)
                 L.two_below()
                 L.rnd_ok("sha3", BELOW, "fable", "sonnet")
-                L.run("new-approach")
+                L.run("new-approach", "--mechanism", "regex parsing of Rust")
                 if passing_round == 4:
                     L.rnd_ok("sha4", MIXED_NITS, "sol", "sonnet")
                 else:
@@ -989,7 +989,7 @@ class FableBold(unittest.TestCase):
         self.assertNotIn("Fuck me up, fam", L.run("brief"))  # round 2
         L.rnd_ok("sha2", BELOW, "opus", "sol")
         L.rnd_ok("sha3", BELOW, "fable", "sonnet")
-        L.run("new-approach")
+        L.run("new-approach", "--mechanism", "regex parsing of Rust")
         self.assertNotIn("Fuck me up, fam", L.run("brief"))  # round 4
 
     def test_pivot_check_ignores_reviewer_case(self):
@@ -1001,6 +1001,38 @@ class FableBold(unittest.TestCase):
         out = L.run("brief")
         self.assertIn("What should I pivot to instead", out)
         self.assertTrue(out.startswith(BOLD))
+
+
+class StepBackNamesTheMechanism(unittest.TestCase):
+    """Owner, 2026-12-02: tq's step-back narrowed a gate while 7 of 12 findings came from regex Rust parsing."""
+
+    def test_step_back_brief_asks_for_the_mechanism_first(self):
+        # why: a pivot chosen before naming what produced the dominant family treats symptoms.
+        # catches: a pivot brief that asks only "what should I pivot to"
+        L = ledger(self)
+        L.two_below()
+        L.rnd_ok("sha3", BELOW, "fable", "sonnet")
+        brief = L.run("brief")
+        self.assertIn("MECHANISM:", brief)
+        self.assertLess(brief.index("MECHANISM:"), brief.index("What should I pivot to instead"))
+
+    def test_new_approach_refuses_without_a_mechanism_and_records_it(self):
+        # why: the mechanism must be on record before the approach changes, not left in prose.
+        # catches: new-approach accepting an empty or missing mechanism, or not storing it
+        L = ledger(self)
+        L.two_below()
+        L.rnd_ok("sha3", BELOW, "fable", "sonnet")
+        before = L.data()
+        code, _, _ = L.call("new-approach")
+        self.assertNotEqual(code, 0)
+        code, _, err = L.call("new-approach", "--mechanism", "  ")
+        self.assertNotEqual(code, 0)
+        self.assertIn("mechanism", err.lower())
+        self.assertEqual(L.data(), before)
+        L.run("new-approach", "--mechanism", "Rust read with regular expressions, not a parser")
+        self.assertEqual([m["text"] for m in L.data()["mechanisms"]],
+                         ["Rust read with regular expressions, not a parser"])
+        self.assertEqual(L.data()["mechanisms"][0]["approach"], before["approach"])
 
 
 class BriefAndCheckpointText(unittest.TestCase):

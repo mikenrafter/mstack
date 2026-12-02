@@ -101,7 +101,7 @@ class Pilot(unittest.TestCase):
         L = self.ledger()
         L.rnd_ok("s1", "SCORE: 4/10", "sol")
         L.rnd_ok("s2", "SCORE: 4/10", "fable")
-        L.run("new-approach")
+        L.run("new-approach", "--mechanism", "regex parsing of Rust")
         for number, reviewer in ((3, "sol"), (4, "opus"), (5, "sol")):
             self.assertIn("reviewer: sol, opus or neon", L.nxt())
             L.rnd_ok(f"s{number}", "SCORE: 4/10", reviewer)
