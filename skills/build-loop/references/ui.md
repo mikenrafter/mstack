@@ -110,3 +110,29 @@ table, and writes `fidelity-review.md` (owner, 2026-11-28). Neon writes nothing,
 chat and the orchestrator saves the file. It ranks differences by how much the owner
 would notice. Fix the top ones before the owner looks. The orchestrator compares at least one pair
 itself, and never forwards screenshots it hasn't compared.
+
+## Sol UI harness (trial, owner 2026-12-02)
+
+Sol gets technical details right and loses the mock-up's direction. Its review-automata renderer
+matched 1 of 20 v1.23 states after many owner rounds, and it once copied the mock-up byte for byte.
+Without this harness, "looks good, build it" does not work with Sol. These five parts make it work;
+use all five for any UI build Sol implements (and they help any model):
+
+1. **Detail ledger.** Before a UI slice starts, extract every state, piece of copy, landmark style
+   and interaction from the signed-off mock-up by program (drive its states, read computed styles
+   and `innerText`), one row each, into the T3 work queue. A brief's slices are built from ledger rows.
+2. **Look gate.** Each acceptance drive also runs on the mock-up in the same browser. At each state
+   compare computed font, colour, background, border, radius, padding, gap, shadow, position and rect
+   for the landmarks, diagram node boxes and edge dash patterns, and the `innerText`. Colours and
+   enums exact, lengths ±1px, rects ±2px. One `intended-deltas.json` lists every allowed difference
+   with its source; nothing else may differ. This gate lives in red.
+3. **No byte copy.** A metamorphic test varies the data (reorder, rename, add an item) and asserts the
+   page follows. A copied or fixture-bundled page fails it.
+4. **Rows per slice.** Each slice names its ledger rows and hands back a screenshot pair per row.
+5. **No open rows.** The implementer cannot hand back while any row is neither done (with its pair)
+   nor deferred with the orchestrator's agreement.
+
+A non-Sol reviewer still runs the fidelity pass (above). Trial and its bar: Sol, given only "build
+mock-up X" plus the harness, passes the look gate and the fidelity pass finds at most 3 glance-level
+differences within 2 fix rounds. First trial: review-automata app slice 06 (Sol) against slice 07
+(Sonnet), judged blind by Neon; results in `mstack.research/unified-fields/runs/sol-ui-trial/`.
