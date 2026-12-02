@@ -126,6 +126,49 @@ sources = [
   { kind = "feed", url = "https://www.hillelwayne.com/index.xml" },
 ]
 
+[[person]]
+name = "Steve Klabnik (Rue)"
+slug = "steveklabnik"
+why = "Rue's design notes and compiler changes for deciding what to try once Rue tags a release"
+sources = [
+  { kind = "github_repo", url = "rue-language/rue", notes = "added 2026-12-02 by owner request: follow commits and PRs, including language proposals in docs/designs and docs/spec" },
+  { kind = "feed", url = "https://steveklabnik.com/feed.xml", notes = "added 2026-12-02 by owner request: follow Klabnik's writing on language design and working with coding agents" },
+]
+
+[[person]]
+name = "Bret Taylor (finiteloop)"
+slug = "finiteloop"
+why = "Truss uses contracts to check agent-written code, a fit for testing small CLIs and libraries"
+sources = [
+  { kind = "github_repo", url = "finiteloop/truss", notes = "added 2026-12-02 by owner request: follow contracts and compiler checks for agent-written code" },
+]
+
+[[person]]
+name = "Marquis (The Mettle Project)"
+slug = "mettle"
+why = "Mettle's compiler checks and proof reports show what a toolchain can verify and explain"
+sources = [
+  { kind = "github_repo", url = "The-Mettle-Project/Mettle", notes = "added 2026-12-02 by owner request: follow programmable compiler rules and checks on their rewrites" },
+]
+
+[[person]]
+name = "Victor Taelin (Bend)"
+slug = "bend"
+why = "Bend checks proofs of generated code and gives agents concrete failures to fix"
+sources = [
+  { kind = "github_repo", url = "bendlang/bend", notes = "added 2026-12-02 by owner request: follow proof checks and how they report mistakes in generated code" },
+]
+
+[[person]]
+name = "Rhai project"
+slug = "rhai"
+why = "Rhai shows how a Rust host can expose narrowly scoped scripting for workflow rules"
+sources = [
+  { kind = "github_repo", url = "rhaiscript/rhai", notes = "added 2026-12-02 by owner request: follow implementation changes and design decisions in PRs" },
+  { kind = "feed", url = "https://github.com/rhaiscript/rhai/releases.atom", notes = "added 2026-12-02 by owner request: follow release notes for changes to the scripting interface" },
+  { kind = "feed", url = "https://github.com/rhaiscript/rhai/discussions.atom", notes = "added 2026-12-02 by owner request: follow proposals and tradeoffs discussed outside PRs" },
+]
+
 # On file, not polled. Turn on by setting enabled = true.
 
 [[person]]
