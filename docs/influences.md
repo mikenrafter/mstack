@@ -248,6 +248,8 @@ Difficulty is a relation, not a property of a task. When everything stays inside
 
 > I intuitively have this understanding already but other people may not have such a realization and additionally the formalization of such a concept perhaps will provide useful insight
 
+> This absence of interrogation mirrors rather closely the flow state.
+
 *Quotes from the source*
 
 > The central thesis of this paper is that difficulty is not a noun but a relation.
@@ -395,6 +397,58 @@ Close to how I work, with one difference: I promote a rule into code earlier tha
 > Because the lints are custom, we write the error messages to inject remediation instructions into agent context.
 
 > A recurring "doc-gardening" agent scans for stale or obsolete documentation that does not reflect the real code behavior and opens fix-up pull requests.
+
+</details>
+
+<details><summary><b>Model Downgrade Testing Hardens Agent Skills, James Phoenix</b>: a skill is hardened when a weaker model can follow it</summary>
+
+**James Phoenix: ["Model Downgrade Testing Hardens Agent Skills"](https://understandingdata.com/posts/model-downgrade-testing-hardens-agent-skills/) and ["Monte Carlo Quality Assurance"](https://understandingdata.com/posts/monte-carlo-quality-assurance/) (2026)**
+
+A skill is hardened when a weaker model can follow it: a strong model writes it, a weaker one attempts it, and failures expose instruction defects until the instructions carry the intelligence or you hit a capability floor. The companion post treats repeated hardening passes as sampling many reasoning paths. This is the teaching test behind the mastery section of the README, with a weaker model as the student.
+
+*From my notes*
+
+> This is an interesting take on the bitter lesson. It simultaneously acknowledges that models will get better but also recognizes that cheap models are here to stay. We should let the cheap ones do what they're good at.
+
+*Quotes from the source*
+
+> Soldier-proofing is not about dumbing down your skills. It's about making the instructions carry the intelligence instead of relying on the model to supply it. The model should execute, not interpret.
+
+> When a small model fails, the failure mode is loud. It gets stuck, produces obviously wrong output, or halts entirely. The failure points straight at the problem in your instructions.
+
+> Capability gap: The model genuinely can't do this. Accept a higher model floor.
+
+> Each run is not identical. The model generates different internal reasoning chains, attends to different parts of the code, and applies different heuristics. This variance is the source of the technique's power.
+
+</details>
+
+<details><summary><b>Skill Transfer, Yifan Lan, Hanyu Wang, Lu Lin and Jinghui Chen</b>: each task has an intelligence floor</summary>
+
+**Yifan Lan, Hanyu Wang, Lu Lin and Jinghui Chen: ["Skill Transfer: Adapting Agent Skills from Strong to Weak Agents"](https://arxiv.org/abs/2611.18624) (2026)**
+
+The same skill can lift a strong model a lot and barely help a weak one, so a skill written for one model is not a skill for every model. The paper adapts the skill's text to the weaker agent. That is a floor on how much intelligence a skill can carry, measured on skills far simpler than the compiled abstractions Flyxion describes.
+
+</details>
+
+<details><summary><b>Building Pi, Gergely Orosz with Mario Zechner and Armin Ronacher</b>: keep the friction that makes people stop and think</summary>
+
+**Gergely Orosz with Mario Zechner and Armin Ronacher: ["Building Pi, and what makes self-modifying software so fascinating"](https://newsletter.pragmaticengineer.com/p/building-pi-and-what-makes-self-modifying) (The Pragmatic Engineer, 2026)**
+
+Some friction is worth keeping because it makes people stop and think, and agents feel none of the pain that makes people fix a bad structure. AI removes good and bad friction alike, so the work is to remove only the bad kind.
+
+*From my notes*
+
+> There is good friction and bad friction... AI can remove both... You should endeavor to remove only one. Good friction is that which makes you learn and grow. Bad friction is repetitive tasks that you don't gain anything but carpal tunnel from.
+
+> I bet this can be improved on
+
+*Quotes from the source*
+
+> Frictionless shipping can actually be harmful. Armin notes that some friction is desirable; for example, multi-reviewer approvals on critical services, SLO gates (different gates based on the service level objective offered), and migration checklists. The good thing about friction is that it makes humans stop and think.
+
+> Agents refactor less because they feel no "pain." Humans rewrite bad interfaces because maintaining them hurts, whereas agents will obliviously churn out and extend a terrible structure, ad infinitum.
+
+> Once devs confirm that an AI agent can produce acceptable code, they start to review its output less often, even though agents can – and do! – produce slop.
 
 </details>
 
@@ -731,6 +785,22 @@ My most annotated book. Expertise is built, and what limits it is not hours but 
 > But in the great majority of careers, and in the advanced stages of all of them, there is no published curriculum, no syllabus of materials that must be studied and mastered.
 
 > Most organizations are terrible at applying the principles of great performance.
+
+</details>
+
+<details><summary><b>Does Practicing on an AI Actually Work?, Mike Kentz</b>: friction bots rehearse the hard part, with feedback</summary>
+
+**Mike Kentz: ["Does Practicing on an AI Actually Work?"](https://mikekentz.substack.com/p/does-practicing-on-an-ai-actually) and ["Make Them Teach It"](https://mikekentz.substack.com/p/make-them-teach-it) (2026)**
+
+Friction bots: chatbots that play a difficult colleague or a struggling student, so people rehearse the hard part of a skill in a safe place. In the counseling study he reviews, practice with feedback improved skills while practice alone did not, and a negotiation study saw feedback beat practice alone. It is deliberate practice, built as a tool.
+
+*Quotes from the source*
+
+> Just last week, faculty at Portland Community College engaged with a friction bot that presents one of two difficult colleagues. One is the type to agree to everything but never actually execute the plan. Another is the type who disagrees with everything.
+
+> The realism of these experiences at a minimum provides a space for rehearsal of difficult conversations. It's "a safe place to fall on your face."
+
+> Human-human "simulations" are great! We shouldn't abandon them. But what LLM's may introduce is a way to scale the practice.
 
 </details>
 
