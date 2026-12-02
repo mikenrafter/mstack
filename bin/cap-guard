@@ -1,14 +1,144 @@
 #!/usr/bin/env python3
 """W49 PreToolUse pilot: warn about the Claude cap; block only by owner opt-in."""
+from collections import Counter, deque
+import datetime
+import fcntl
+import hashlib
 import importlib.machinery
 import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import stat
 import subprocess
 import sys
+import time
+
+
+TRANSCRIPT_LIMIT = 80 * 1024 * 1024
+WINDOW_SECONDS = 600
+WAKE_PREFIXES = ("<task-notification>", "[Answer ·", "[mock-up feedback ·")
+DELEGATE_END = re.compile(r"Delegated task .*\[(?:completed|failed|cancell?ed)\]")
+
+HERE_DOCUMENT = re.compile(
+    r"""(?<!<)<<-?[ \t]*(['"]?)([A-Za-z_][\w]*)\1[^\n]*\n.*?^\t*\2$""",
+    re.MULTILINE | re.DOTALL,
+)
+
+
+def tool_paths(block):
+    arguments = block.get("input")
+    if isinstance(arguments, dict) and isinstance(arguments.get("command"), str):
+        command = HERE_DOCUMENT.sub(lambda match: match[0].split("\n", 1)[0],
+                                    arguments["command"])
+        arguments = {**arguments, "command": command}
+    return json.dumps(arguments, ensure_ascii=False)
+
+
+def transcript_budget(path):
+    info = os.stat(path)
+    return stat.S_ISREG(info.st_mode) and info.st_size <= TRANSCRIPT_LIMIT
+
+
+def is_wake(content):
+    parts = [content] if isinstance(content, str) else [
+        block.get("text", "") for block in content if block.get("type") == "text"]
+    return any(part.startswith(WAKE_PREFIXES) or DELEGATE_END.match(part) for part in parts)
+
+
+def overwork_events(lines, repos_root, since=float("-inf")):
+    """Read timestamped project and wake events from Claude JSONL for the hook and replay."""
+    path_pattern = re.compile(
+        r"(?<![\w./-])" + re.escape(str(repos_root).rstrip("/")) +
+        r"/([^/\s\"'\\`;&|<>:()]+)(?=/|[\s\"'\\`;&|<>:()]|$)")
+    for line in lines:
+        try:
+            row = json.loads(line)
+            if row.get("isSidechain") or row.get("type") not in ("assistant", "user"):
+                continue
+            timestamp = datetime.datetime.fromisoformat(row["timestamp"])
+            if timestamp.tzinfo is None or timestamp.timestamp() < since:
+                continue
+            content = row["message"]["content"]
+            if row["type"] == "user":
+                if is_wake(content):
+                    yield timestamp.timestamp(), set(), 1
+                continue
+            projects = {
+                project.removesuffix(".research").removesuffix(".worktrees")
+                for block in content if block.get("type") == "tool_use"
+                for project in path_pattern.findall(tool_paths(block))
+            }
+            if projects:
+                yield timestamp.timestamp(), projects, 0
+        except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+            continue
+
+
+def overwork_windows(events):
+    """Yield qualifying windows at event times, including empty clock ticks supplied by callers."""
+    pending = deque()
+    touched = Counter()
+    wakes = 0
+    for timestamp, projects, wake in sorted(events, key=lambda event: event[0]):
+        while pending and pending[0][0] < timestamp - WINDOW_SECONDS:
+            _, expired, old_wake = pending.popleft()
+            touched.subtract(expired)
+            for project in expired:
+                if not touched[project]:
+                    del touched[project]
+            wakes -= old_wake
+        pending.append((timestamp, projects, wake))
+        touched.update(projects)
+        wakes += wake
+        if len(touched) >= 4 or wakes >= 8:
+            yield timestamp, sorted(touched), wakes
+
+
+def claim_warning(session, now):
+    state_root = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    state = state_root / "build-loop" / "cap-guard"
+    state.mkdir(parents=True, exist_ok=True)
+    key = hashlib.sha256(session.encode()).hexdigest()
+    with (state / key).open("a+", encoding="ascii") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        stream.seek(0)
+        last = stream.read().strip()
+        if last and now - float(last) < WINDOW_SECONDS:
+            return False
+        stream.seek(0)
+        stream.truncate()
+        stream.write(str(now))
+        return True
+
+
+def overwork_advice(payload):
+    path = payload["transcript_path"]
+    if not transcript_budget(path):
+        return None
+    repos_root = Path(os.environ.get("OVERWORK_REPOS_ROOT") or Path.home() / "Documents/repos")
+    now = time.time()
+    previous = signal.signal(signal.SIGALRM, scan_timeout)
+    signal.setitimer(signal.ITIMER_REAL, 3)
+    try:
+        with open(path, encoding="utf-8") as transcript:
+            events = [event for event in overwork_events(transcript, repos_root, now - WINDOW_SECONDS)
+                      if event[0] <= now]
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+    events.append((now, set(), 0))
+    latest = next((window for window in overwork_windows(events) if window[0] == now), None)
+    if latest is None:
+        return None
+    _, projects, wakes = latest
+    if not claim_warning(payload.get("session_id") or str(Path(path).resolve()), now):
+        return None
+    return (f"Overwork: {len(projects)} projects / {wakes} wakes in 10 min "
+            f"({', '.join(projects) or 'none'}). Hand one project to its own thread "
+            "(ask the owner first) or finish one before starting another.")
 
 
 def load_checker():
@@ -40,8 +170,7 @@ def scan_timeout(signum, frame):
 
 def unfinished(checker, payload, reviewer):
     path = payload["transcript_path"]
-    info = os.stat(path)
-    if not stat.S_ISREG(info.st_mode) or info.st_size > 80 * 1024 * 1024:
+    if not transcript_budget(path):
         return []
     previous = signal.signal(signal.SIGALRM, scan_timeout)
     signal.setitimer(signal.ITIMER_REAL, 3)
@@ -92,7 +221,21 @@ def advice(payload):
 
 def main():
     try:
-        output = advice(json.load(sys.stdin))
+        payload = json.load(sys.stdin)
+        try:
+            output = advice(payload)
+        except Exception:
+            output = None
+        try:
+            warning = overwork_advice(payload)
+        except Exception:
+            warning = None
+        if warning:
+            if output is None:
+                output = {"hookSpecificOutput": {
+                    "hookEventName": "PreToolUse", "additionalContext": warning}}
+            else:
+                output["hookSpecificOutput"]["additionalContext"] += "\n" + warning
         if output is not None:
             print(json.dumps(output))
     except Exception:
