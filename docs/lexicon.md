@@ -16,7 +16,7 @@ Terms used across mstack whose meaning an agent cannot guess from the word. When
 
 **Orchestrator, implementer, reviewer.** The build-loop roles (`skills/build-loop`). The orchestrator writes specs, prompts and mock-ups, verifies, commits and talks to the owner; it writes little code. Implementers write red tests and green code. Reviewers score fix rounds.
 
-**Opus, Sonnet, Sol, Neon.** Agents by model: Opus is the Claude orchestrator; Sonnet is a Claude implementer; Sol is the Codex (OpenAI) agent, used as implementer and reviewer; Neon is Gemini through Antigravity, used as a reviewer and for legibility reads.
+**Opus, Sonnet, Fable, Sol, Neon.** Agents by model: Opus is the Claude orchestrator; Sonnet is a Claude implementer; Fable is the Claude ship-decision reviewer; Sol is the Codex (OpenAI) agent, used as implementer and reviewer; Neon is Gemini through Antigravity, used as a reviewer and for legibility reads.
 
 **Red and green.** In a slice, red writes failing tests from the agreed behavior, and green writes the code that makes them pass.
 
@@ -38,7 +38,7 @@ Terms used across mstack whose meaning an agent cannot guess from the word. When
 
 ## Marker key
 
-Long docs (the build-loop sections, `docs/`, research notes) may carry a small marker beside a passage, from this key only (owner, 2026-12-02). A marker sits beside the words, never instead of them, at most about one every four paragraphs. README prose and replies to the owner carry none. `bin/tests/test_marker_key.py` fails on any emoji in `docs/` that is not in the key.
+Long docs in `docs/` and `research/` may carry a small marker beside a passage, from this key only (owner, 2026-12-02). A marker sits beside the words, never instead of them, at most about one every four paragraphs. README prose and replies to the owner carry none. `bin/tests/test_marker_key.py` fails on any emoji in `docs/` or `research/` that is not in the key.
 
 | Marker | Means |
 |---|---|

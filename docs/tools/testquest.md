@@ -10,7 +10,7 @@ Agents write many tests that pass whatever the code does, because a green test l
 
 1. Red, the model that writes tests before the code, writes each slice's tests. Each test names the wrong code it should catch in a `# catches:` comment, with a patch that applies that fault.
 2. `tq slice check` gates red's tests. Each changed test must pass lint and must fail on an assertion, not on an error, with the fault applied.
-3. Green writes the code, with red working one slice ahead.
+3. Green writes the code, with red working up to two slices ahead.
 4. `tq mutants check` replays the pinned faults against green's code. Every named fault must fail its test, and at least one must change real logic rather than delete a button.
 5. `tq lint` can run on changed tests at any point. Gating rules fail the build; advisory rules only point things out. Both are listed below.
 

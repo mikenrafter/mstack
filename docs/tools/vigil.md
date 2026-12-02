@@ -28,4 +28,4 @@ The judge is a small model and makes mistakes, so I use a fixed rule when one is
 
 ## Repository
 
-[github.com/mikenrafter/vigil](https://github.com/mikenrafter/vigil). My agent instructions are in [the vigil skill](../../skills/vigil/SKILL.md).
+[github.com/mikenrafter/vigil](https://github.com/mikenrafter/vigil). My agent instructions are in **[the vigil skill](../../skills/vigil/SKILL.md)**.

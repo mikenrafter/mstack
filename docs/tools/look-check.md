@@ -26,4 +26,4 @@ The check needs a running build and a way to capture screenshots. The brief name
 
 ## Where it lives
 
-The rules are in [the UI reference](../../skills/build-loop/references/ui.md). The script is [ui-brief-check](../../skills/build-loop/scripts/ui-brief-check).
+The rules are in *[the UI reference](../../skills/build-loop/references/ui.md)*. The script is [ui-brief-check](../../skills/build-loop/scripts/ui-brief-check).

@@ -17,8 +17,8 @@ The working vocabulary:
 
 The first experiment pairs a conditional test with an independent check that it really reaches the
 state it claims to test, and that it catches a broken guarantee there. Test Quest's `# reaches:`
-notes and hidden tests are the first small pieces of this. The same six traits also describe how a
-model behaves under challenge; see the field tags in
-[quirks.md](../skills/build-loop/references/quirks.md).
+notes and hidden tests are the first small pieces of this. A parallel six-trait field (concession, evidence,
+scope, stopping, delivery, conversation) describes how a model behaves under challenge; see the
+field tags in *[quirks.md](../skills/build-loop/references/quirks.md)*.
 
 Status: design notes are private while the idea settles. This page will grow as experiments land.

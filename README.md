@@ -16,7 +16,7 @@ Four ideas run through everything here. **Polymathy**: I read widely, in educati
 
 This is how my agents build a feature, from my first message to a merged pull request (**[build-loop](skills/build-loop/SKILL.md)**). Everything else in mstack, the skills, the tools and the research, serves some part of it, so it is the quickest way into the rest. One orchestrator plans, briefs the other models and brings me only the decisions that are mine. Other models write the tests, the code and the reviews, and programs decide whatever a program can.
 
-A feature goes through up to four stages: a mock-up I approve first, a pilot that tries the idea on a few cases, a structural stage that builds it properly in small slices, and hardening before a release. A0 is the idea underneath; A1 to A9 each open one part, with its own diagram.
+A feature goes through up to four stages: a mock-up I approve first, a pilot that tries the idea on a few cases, a structural stage that builds it properly in small slices, and hardening before a release. A0 is the idea underneath; A1 to A8 each open one part with its own diagram, and A9 lists the tools and limits.
 
 <details><summary><a id="a0"></a><b>A0 · Legible cores: the idea under the loop</b></summary>
 
@@ -60,7 +60,7 @@ Each column is one participant, with me on the left, then the models, then the t
 
 The orchestrator's job is to keep the work moving without me. I describe what I want; it scopes it, draws a mock-up, and gets an estimate from [agentpace](https://github.com/mikenrafter/agentpace): a likely time and a late-case time, read from how long similar runs really took. I approve the mock-up and the estimate together, and from then on I am free. Questions arrive in my inbox with a default answer, so none of them stops the work.
 
-The orchestrator is Claude Opus unless my Claude budget runs out; then Sol takes over. Sol is a weak orchestrator today, and making it a better one is work in progress: the **[well-behaved](skills/well-behaved/SKILL.md)** skill and the trait tags in *[quirks.md](skills/build-loop/references/quirks.md)* are where that work shows so far. Neon's legibility notes and my changes both go into the next version of the mock-up, until I approve one.
+The orchestrator is Claude Opus unless my Claude budget runs out; then Sol (OpenAI Codex) takes over. Sol is a weak orchestrator today, and making it a better one is work in progress: the **[well-behaved](skills/well-behaved/SKILL.md)** skill and the trait tags in *[quirks.md](skills/build-loop/references/quirks.md)* are where that work shows so far. Neon (Google Gemini, through Antigravity) reads each mock-up for legibility, and its notes and my changes both go into the next version until I approve one.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/build-loop/a1-dark.svg"><img alt="A1 · Orchestrator: diagram" src="docs/build-loop/a1-light.svg"></picture>
 
@@ -68,7 +68,7 @@ The orchestrator is Claude Opus unless my Claude budget runs out; then Sol takes
 |---|
 | **[build-loop](skills/build-loop/SKILL.md)**, [agentpace](https://github.com/mikenrafter/agentpace), **[vigil](skills/vigil/SKILL.md)**, **[question-everything](skills/question-everything/SKILL.md)**, **[workset-walkthrough](skills/workset-walkthrough/SKILL.md)** |
 | **Influences** |
-| *[Simon et al. on attention as the scarce resource](docs/influences.md)*, and [Cutler](https://github.com/johnpcutler)'s warning that effort proxies mislead, which is why estimates come from measured runs and not from guesses |
+| [Herbert Simon](https://en.wikipedia.org/wiki/Herbert_A._Simon) et al. on attention as the scarce resource (*[notes](docs/influences.md)*), and [Cutler](https://github.com/johnpcutler)'s warning that effort proxies mislead, which is why estimates come from measured runs and not from guesses |
 
 <details><summary><b>A1.1 · Why one orchestrator and many workers</b></summary>
 
@@ -88,7 +88,7 @@ Before a spec, the agent interviews me on states, edges and precedence, with a r
 
 Pilots come first. As I put it to the agents: "launch things as pilots first, because then we're able to gather more data and that data is able to inform implementations that are correct the first time." A pilot covers a few cases, sits behind a switch I can flip on my phone, and is scored only on the three or four areas we agree before it starts. Anything else a reviewer finds goes on a list for hardening.
 
-A pilot skips the slice loop. One run writes all the tests, one run writes all the code, and only the tests the change touches are run. I get a build to try as soon as those pass, and the scored review follows my feedback. Fable, the strongest reviewer, sees every pilot at round 2, even when round 1 passed, because a pilot is where a wrong approach is cheapest to drop.
+A pilot skips the slice loop. One run writes all the tests, one run writes all the code, and only the tests the change touches are run. I get a build to try as soon as those pass, and the scored review follows my feedback. Fable, the strongest reviewer (a Claude model), sees every pilot at round 2, even when round 1 passed, because a pilot is where a wrong approach is cheapest to drop.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/build-loop/a2-dark.svg"><img alt="A2 · Pilot: diagram" src="docs/build-loop/a2-light.svg"></picture>
 
@@ -114,7 +114,7 @@ Red and green each keep one thread for the whole feature, because the decisions 
 
 <details><summary><b>A3.2 · Why small slices</b></summary>
 
-*[Dan Luu](https://github.com/danluu)* found that agents told to use test-driven development wrote more tests but weaker ones, missing the hard cases, and [Yossi Kreinin](https://github.com/yosefk)'s explanation was that tests written before the code know less about what will be hard. So red never runs far ahead: it reads each finished slice before writing the next one, and writes tests from the code while it waits. Green's thread runs for the whole feature beside red's, one slice at a time.
+[Dan Luu](https://github.com/danluu) found that agents told to use test-driven development wrote more tests but weaker ones, missing the hard cases, and [Yossi Kreinin](https://github.com/yosefk)'s explanation was that tests written before the code know less about what will be hard. So red never runs far ahead: it reads each finished slice before writing the next one, and writes tests from the code while it waits. Green's thread runs for the whole feature beside red's, one slice at a time.
 
 Agents also make many basic logic mistakes in the tests themselves: checks that can never fail, expected values copied from the code under test, assertions hidden in branches that never run. That is why *[Test Quest](docs/tools/testquest.md)* referees every handoff.
 
@@ -134,7 +134,7 @@ Tests from the code (white-box tests) come in two waves. While red waits for gre
 
 <details><summary><b>A3.4 · Tests as fields (work in progress)</b></summary>
 
-Underneath sits an idea I'm still working out: tests as a description of how a system responds when its conditions change, not of one state at one moment (*[tests as fields, work in progress](research/24-tests-as-fields.md)*). The `# reaches:` notes and the hidden tests are the first small pieces of it.
+Underneath sits an idea I'm still working out: tests as a description of how a system responds when its conditions change, not of one state at one moment (*[tests as fields, work in progress](research/24-tests-as-fields.md)*). The `# reaches:` notes (which prove a conditional test's trigger actually runs) and the hidden tests are the first small pieces of it.
 
 </details>
 
@@ -152,7 +152,7 @@ The ladder caps the rounds. Rounds 1 and 2 rotate between model makers, and a pa
 |---|
 | **[build-loop](skills/build-loop/SKILL.md)** (*[review.md](skills/build-loop/references/review.md)*, *[review-v2.md](skills/build-loop/references/review-v2.md)*, *[bars.md](skills/build-loop/references/bars.md)*), **[technical-excellence](skills/technical-excellence/SKILL.md)** |
 | **Influences** |
-| *[Coleman on assigned stances in deliberation](docs/influences.md)*, Anthropic's "many independent catches", and [Pennarun](https://github.com/apenwarr)'s point that a review comment which keeps coming back should become a check |
+| [John Coleman](https://www.fire.org/about-us/our-team/john-coleman) on assigned stances in deliberation (*[notes](docs/influences.md)*), Anthropic's ["many independent catches"](https://alignment.anthropic.com/2025/bumpers/), and [Pennarun](https://github.com/apenwarr)'s point that a review comment which keeps coming back should become a check |
 
 <details><summary><b>A4.1 · Bars that move with the stage</b></summary>
 
@@ -160,7 +160,7 @@ One of my tools spent eight review rounds on concurrency races no real user woul
 
 ![Review bars by stage for an example feature](docs/review-bars.svg)
 
-A pilot is scored only on the three or four areas I agree to up front. The structural stage peaks on architecture, because it gets expensive to change after that. Hardening raises concurrency, durability and performance. The chart is an example feature that writes the user's data.
+A pilot is scored only on the three or four areas I agree to up front (the others sit at the floor of 6 in the chart below). The structural stage peaks on architecture, because it gets expensive to change after that. Hardening raises concurrency, durability and performance. The chart is an example feature that writes the user's data.
 
 | Concern | Pilot | Structural | Hardening |
 |---|---|---|---|
@@ -197,7 +197,7 @@ After the pull request opens, review bots comment on each push. Their own labels
 
 <details><summary><b>A5.1 · Pull requests written to be reviewed</b></summary>
 
-The pull request itself is written to be reviewed. Large changes go out as a stack of pull requests under a size limit, each body tells the journey (mock-ups, my decisions, the dead ends), and every pull request ends with a short quiz so I know I understood it. A review tool that makes diffs easier to read is in the works and not public yet.
+The pull request itself is written to be reviewed. Large changes go out as a stack of pull requests under a size limit, with a ten-question check ([A5.2](#a5)) and a journey record ([A5.3](#a5)). A review tool that makes diffs easier to read is in the works and not public yet.
 
 </details>
 
@@ -219,7 +219,7 @@ Each feature keeps its mock-up versions, pilots, my decisions and its dead ends,
 
 Not every finding deserves a fix now. A finding blocks the round only if it is needed to pass and comes with a realistic case under the threat model. A small fix found while a bigger issue is open is held until that issue closes. A finding with no real-world case waits for hardening. A problem this change didn't cause goes on a follow-up list. Reviewers never see the held lists, so they can't keep raising the same items.
 
-When a round passes, Fable picks at most two of the held small fixes worth making; the rest are closed with the reason recorded. Audits and retros also find problems outside any review. Those go to an audit list, one entry each, and are never fixed in passing: a fix nobody reviews is how new bugs get in.
+After Fable's round (or a later one) passes, Fable picks at most two of the held small fixes worth making; the rest are closed with the reason recorded. Audits and retros also find problems outside any review. Those go to an audit list, one entry each, and are never fixed in passing: a fix nobody reviews is how new bugs get in.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/build-loop/a6-dark.svg"><img alt="A6 · Nitpick vault: diagram" src="docs/build-loop/a6-light.svg"></picture>
 
@@ -227,7 +227,7 @@ When a round passes, Fable picks at most two of the held small fixes worth makin
 |---|
 | **[build-loop](skills/build-loop/SKILL.md)** (*[review.md](skills/build-loop/references/review.md)*, *[nitpicks.md](skills/build-loop/references/nitpicks.md)*), **[comment-audit](skills/comment-audit/SKILL.md)**, **[retro](skills/retro/SKILL.md)** |
 | **Influences** |
-| *[Matheus Lima, on documenting the complexity you avoided](docs/influences.md)* |
+| [Matheus Lima](https://github.com/matheusml), on documenting the complexity you avoided (*[notes](docs/influences.md)*) |
 
 </details>
 
@@ -261,7 +261,7 @@ The quirks behind these rules, such as Sol running on after its verdict or Neon'
 
 <details><summary><b>A8.1 · Why alternate models</b></summary>
 
-Each model has its own blind spots, and a mistake one model makes is often one another model would catch. So the model that writes the code never wrote its tests, never reviews it, and fixes alternate too. Sol leans toward writing tests because it is the sharper adversary for them. Review rounds switch model maker so no maker's blind spot gets passed twice, which is Anthropic's "many independent catches" applied to review. It also spreads the work across three providers' budget windows, so one running low slows the loop instead of stopping it.
+Each model has its own blind spots, and a mistake one model makes is often one another model would catch. So the model that writes the code never wrote its tests, never reviews it, and fixes alternate too. Sol leans toward writing tests because it is the sharper adversary for them. Review rounds switch model maker so no maker's blind spot gets passed twice, which is Anthropic's ["many independent catches"](https://alignment.anthropic.com/2025/bumpers/) applied to review. It also spreads the work across three providers' budget windows, so one running low slows the loop instead of stopping it.
 
 </details>
 
@@ -304,7 +304,7 @@ Each of these leans on a model or on me for part of its answer, so it is not a c
 | Tool | What it gives | Used in |
 |---|---|---|
 | *[holdout](docs/tools/holdout.md)* | seals and unseals hidden tests | A7 |
-| *[Boat](docs/tools/boat.md)* | sandboxes for heavy builds and full test runs; keep 1 GB free on this machine | A3, A5 |
+| *[Boat](docs/tools/boat.md)* | cloud Linux sandboxes for heavy builds and full test runs | A3, A5 |
 | *[vidin](docs/tools/vidin.md)* | reads a screen recording as timestamped keyframes | A5 |
 
 </details>
@@ -325,15 +325,15 @@ A **[retro](skills/retro/SKILL.md)** reads my recent agent sessions and review l
 
 <details><summary><b>What I have measured so far</b></summary>
 
-Small samples from my own work over a few weeks, not controlled studies.
+Small samples from my own work, not controlled studies.
 
 | Question | How I measure it | What it showed |
 |---|---|---|
 | Where do the tokens go? | 504 of my transcripts, 50,563 API calls (*[research 06](research/06-usage-claude.md)*) | Keepalive ticks drove about a quarter of estimated Claude cost, and subagents half. So vigil replaced the ticks, and one working Claude agent runs at a time. |
 | Does another review round pay? | 39 labeled later rounds across six projects (*[review-budget report](research/elo-code-health/review-budget/REPORT.md)*) | No rating model beat a simple baseline at predicting whether one more round finds something, so rounds stop on scores against the bars, not on a formula. |
-| Which model for which job? | Head-to-head runs on the same brief, logged per model | On one port, Hydrogen and Sonnet kept every real finding; Hydrogen was faster and wrote twice the code. Cheaper models implement, and Opus judges samples. |
-| How long will this take? | [agentpace](https://github.com/mikenrafter/agentpace) estimates against actual run times | This week only 8 of 373 runs had an estimate, and all 8 were 4 to 25 times too high. Still open. |
-| What costs my attention? | The first ten-day retro, about a dozen projects; costs estimated from elapsed time and my turns | Acceptance criteria I added after a build had started, in every project; one feature took 6 design turns and about 81 minutes of them. Next: my own setup not checked first; a phone permission I had denied took 103 minutes to trace. |
+| Which model for which job? | Head-to-head runs on the same brief, logged per model | On one port, Gemini 4 Hydrogen and Claude Sonnet kept every real finding; Hydrogen was faster and wrote twice the code. Cheaper models implement, and Opus judges samples. |
+| How long will this take? | [agentpace](https://github.com/mikenrafter/agentpace) estimates against actual run times | In 2026-11-20 to 2026-11-27, only 8 of 373 runs had an estimate, and all 8 were 4 to 25 times too high. Still open. |
+| What costs my attention? | The first ten-day retro, about a dozen projects; costs estimated from elapsed time and my turns | Acceptance criteria I added after a build had started, in every project; one feature took 6 design turns, about 81 minutes. Next: my setup not checked first; a phone permission I had denied took 103 minutes to trace. |
 
 </details>
 
@@ -388,7 +388,7 @@ Clone the repository and ask your agent to read the `SKILL.md` you need and the 
 git clone https://github.com/mikenrafter/mstack.git
 ```
 
-Skills come in sets of three that run together:
+Skills are grouped into sets that run together:
 
 | If you want to | Use these together |
 |---|---|
@@ -403,7 +403,7 @@ Skills come in sets of three that run together:
 
 <details><summary><b>The other skills, and how to install one</b></summary>
 
-The rest are single tools for my setup: **[scout-module-locks](skills/scout-module-locks/SKILL.md)**, **[tea](skills/tea/SKILL.md)**, **[tailcook](skills/tailcook/SKILL.md)**, **[github-stars](skills/github-stars/SKILL.md)**, **[cyber-build-loop](skills/cyber-build-loop/SKILL.md)** (clean-room reverse engineering, built from the build-loop insights that apply to it) **[handling-ambiguous-work](skills/handling-ambiguous-work/SKILL.md)** (recovering a thread after a provider error) and **[workset-walkthrough](skills/workset-walkthrough/SKILL.md)** (walking a large request item by item through the question tool, so differences in how the work is pictured surface early).
+The rest are single tools for my setup: **[scout-module-locks](skills/scout-module-locks/SKILL.md)**, **[tea](skills/tea/SKILL.md)**, **[tailcook](skills/tailcook/SKILL.md)**, **[github-stars](skills/github-stars/SKILL.md)**, **[cyber-build-loop](skills/cyber-build-loop/SKILL.md)** (clean-room reverse engineering, built from the build-loop insights that apply to it) **[handling-ambiguous-work](skills/handling-ambiguous-work/SKILL.md)** (recovering a thread after a provider error), **[well-behaved](skills/well-behaved/SKILL.md)** (my workflows applied in Codex) and **[workset-walkthrough](skills/workset-walkthrough/SKILL.md)** (walking a large request item by item through the question tool, so differences in how the work is pictured surface early).
 
 Copy a whole skill directory when you install one; `build-loop` needs its `references/` and `scripts/`, and the companion skills a skill names must be installed too. Installation paths and tool names vary by agent. The host and tool skills describe my environment, and reading them does not install those tools.
 
@@ -411,7 +411,7 @@ Copy a whole skill directory when you install one; `build-loop` needs its `refer
 
 ## Limits
 
-The research covers one person on one host. Nothing in it measures escaped defects, production impact or what I learned. The tq precision numbers come from a model judging samples of findings, not from people. Several habits above are pilots, and their status says so.
+The research covers one person on one host. Nothing in it measures escaped defects, production impact or what I learned. The *[Test Quest (tq)](docs/tools/testquest.md)* precision numbers come from a model judging samples of findings, not from people. Several habits above are pilots, and their status says so.
 
 ## Research
 

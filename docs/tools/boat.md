@@ -25,4 +25,4 @@ Nothing survives a stop except the disk, and the IP changes on each resume. Past
 
 ## Where it lives
 
-The [boat skill](../../skills/boat/SKILL.md) has the commands and rules. [capable-hosts](../../skills/capable-hosts/SKILL.md) and [low-ram-hosts](../../skills/low-ram-hosts/SKILL.md) say which machine runs what.
+The **[boat skill](../../skills/boat/SKILL.md)** has the commands and rules. **[capable-hosts](../../skills/capable-hosts/SKILL.md)** and **[low-ram-hosts](../../skills/low-ram-hosts/SKILL.md)** say which machine runs what.

@@ -1,6 +1,6 @@
 # Model quirks
 
-Each model I work with has habits that cost time or quality unless something handles them. A habit becomes an entry here once I have seen it twice, or once with a written report from someone I follow. It leaves when two trials in a row no longer show it. Every entry says what the model does, how we notice, and what we do about it: a line in every brief to that model, a check, or a different model for the job.
+Each model I work with has habits that cost time or quality unless something handles them. A habit becomes an entry here once I have seen it twice, or once with a written report from someone I follow. It leaves when two trials in a row no longer show it. Every entry says what the model does, what we do about it (a line in every brief to that model, a check, or a different model for the job), and where we saw it.
 
 ## Sol (OpenAI Codex)
 
@@ -88,7 +88,7 @@ Builder and test writer by default; one of three rotating reviewers.
 
 ## Neon (Google Gemini, via Antigravity)
 
-Reviewer in rounds 1–2 and 4–5; reads mock-ups for legibility.
+Reviewer in rounds 1 to 2 and 4 to 5; reads mock-ups for legibility.
 
 <details><summary><b>Ends its turn while work is still running</b></summary>
 
@@ -164,4 +164,4 @@ Builder and fixer when the Claude worker slot is free.
 
 </details>
 
-The working version, with detection rules and trait tags, is [quirks.md](../skills/build-loop/references/quirks.md).
+The working version, with detection rules and trait tags, is *[quirks.md](../skills/build-loop/references/quirks.md)*.

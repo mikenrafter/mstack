@@ -9,7 +9,7 @@ Whether passing the visible tests means the behavior holds across its stated ran
 ## How the build loop uses it
 
 1. Red writes the holdouts in a scratch directory outside the checkout, alongside the visible tests.
-2. `holdout seal` encrypts them with age into a sidecar file next to the project's research notes and deletes the plaintext. A search of the sidecar finds only ciphertext.
+2. `holdout seal` encrypts them with the `age` encryption tool into a file inside the project's research sidecar (`<project>.research/holdouts/`) and deletes the plaintext. A search of the sidecar finds only ciphertext.
 3. To run them, red or the orchestrator extracts them into a scratch directory outside the checkout, runs them against the slice, and deletes the directory.
 4. The slice brief sets a failed-round limit, two by default. Before the limit, the implementer hears only which behavior or invariant failed. At the limit, retries stop and the orchestrator gives guidance, or releases the cases if the concern bar permits.
 5. For a concern bar of 9 or higher, the implementer never sees the holdouts or any output that reveals them.
@@ -25,4 +25,4 @@ Holdouts are hidden for the implementation round only. They cover the cases red 
 
 ## Where it lives
 
-[scripts/holdout](../../skills/build-loop/scripts/holdout), with the rules in [the holdouts reference](../../skills/build-loop/references/holdouts.md).
+[scripts/holdout](../../skills/build-loop/scripts/holdout), with the rules in *[the holdouts reference](../../skills/build-loop/references/holdouts.md)*.

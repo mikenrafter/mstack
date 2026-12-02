@@ -9,7 +9,7 @@ Legibility is transcoding. Take something that is costly for an intelligence, a 
 to read, and move it into a form it reads cheaply. Good transcoding uses as many of the reader's
 abilities as help, without overwhelming any of them.
 
-The [legible core](../README.md#a0), a clock, a ledger or a test, is
+The *[legible core](../README.md#a0)*, a clock, a ledger or a test, is
 the software case. The general case is older. [David Eagleman](https://www.eagleman.com/) calls the slice of the world an
 animal's senses give it its *umwelt*, and people are the animal that widens its umwelt with tools.
 The Cosmos Institute's [Science Needs Scientists](https://blog.cosmos-institute.org/p/science-needs-scientists)
@@ -68,7 +68,9 @@ is the first thing worth checking.
 
 ## How it fits the dialect
 
-[Tests as fields](24-tests-as-fields.md) works in one vocabulary of states, forces, attractors,
+The dialect is the shared vocabulary of tests as fields.
+
+*[Tests as fields](24-tests-as-fields.md)* works in one vocabulary of states, forces, attractors,
 cascades and returns, used at several scales. My current guess is that transcoding is the
 observation side of that vocabulary: how a state at some scale becomes visible to the one judging it.
 Linguistic relativity, the idea that the words you hold shape what you perceive, is the link. A
@@ -76,7 +78,7 @@ vocabulary is itself a transcoding, and it sets what can be seen and combined.
 
 ## Open questions
 
-- Does a blocking question or the five-minute check interrupt my struggle phase, and reset it?
+- Does a blocking question interrupt my struggle phase and reset it?
 - Can co-location be measured as loop length (time from cause to visible effect), so that a change in
   tools shows up as a number?
 - How does this extend residuality theory, which asks what a system's surroundings do to it rather
