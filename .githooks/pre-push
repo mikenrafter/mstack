@@ -4,7 +4,7 @@
 set -u
 [ "${MSTACK_SKIP_PREPUSH:-}" = 1 ] && { echo "pre-push: tests skipped (MSTACK_SKIP_PREPUSH=1)" >&2; exit 0; }
 root=$(git rev-parse --show-toplevel)
-dirs=${MSTACK_PREPUSH_TEST_DIRS:-"skills/build-loop/scripts/tests bin/tests"}
+dirs=${MSTACK_PREPUSH_TEST_DIRS:-"skills/build-loop/scripts/tests skills/pr-stacks/scripts/tests bin/tests"}
 for d in $dirs; do
   if ! (cd "$root" && python3 -I -m unittest discover -s "$d" >/tmp/mstack-prepush.$$ 2>&1); then
     tail -25 /tmp/mstack-prepush.$$ >&2; rm -f /tmp/mstack-prepush.$$

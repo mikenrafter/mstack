@@ -42,7 +42,7 @@ python3 -I -m unittest discover -s bin/tests
 
 The tests check the helpers and the skill text, not whether the workflow improves software.
 
-A pre-push hook runs both suites and blocks the push while one is red. Turn it on once per clone with
+A pre-push hook runs the three test suites and blocks the push while one is red. Turn it on once per clone with
 `git config core.hooksPath .githooks`.
 
 ## Environment assumptions
