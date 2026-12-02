@@ -121,8 +121,47 @@ function installMockupFeedback() {
   }, { once: true });
 }
 
-function mockupDocument(markup) {
+// T3 sends MCP Apps style names (--color-background-primary, ...); mock-ups and the shell use T3's own theme
+// names (--background, --card, ...), the ones html_render pages get. Keep both.
+const THEME_ALIASES = {
+  "--background": "--color-background-primary",
+  "--card": "--color-background-secondary",
+  "--popover": "--color-background-secondary",
+  "--muted": "--color-background-tertiary",
+  "--secondary": "--color-background-tertiary",
+  "--foreground": "--color-text-primary",
+  "--card-foreground": "--color-text-primary",
+  "--popover-foreground": "--color-text-primary",
+  "--secondary-foreground": "--color-text-primary",
+  "--muted-foreground": "--color-text-secondary",
+  "--border": "--color-border-primary",
+  "--input": "--color-border-secondary",
+  "--ring": "--color-ring-primary",
+  "--radius": "--border-radius-md",
+};
+
+function themeVariables(variables) {
+  const all = { ...(variables || {}) };
+  for (const [name, source] of Object.entries(THEME_ALIASES)) {
+    if (all[name] === undefined && typeof all[source] === "string") all[name] = all[source];
+  }
+  return all;
+}
+
+function mockupDocument(markup, variables, scheme) {
   const page = new DOMParser().parseFromString(markup, "text/html");
+  // A chat mock-up wraps itself in <details> so it collapses in a thread; full screen shows it open, without the wrapper's summary.
+  page.querySelectorAll("details").forEach(details => { details.open = true; });
+  page.querySelectorAll("body > details > summary").forEach(summary => { summary.remove(); });
+  const theme = page.createElement("style");
+  const vars = Object.entries(themeVariables(variables))
+    .filter(([name]) => /^--[a-z0-9-]+$/.test(name))
+    .map(([name, value]) => name + ":" + String(value).replace(/[;{}<>]/g, "") + ";").join("");
+  // Full screen has no thread behind it: paint the theme's own background, and match its colour scheme so the
+  // browser does not lay an opaque light canvas under the frame.
+  const colorScheme = scheme === "light" || scheme === "dark" ? scheme : "light dark";
+  theme.textContent = ":root{" + vars + "color-scheme:" + colorScheme + "}html,body{background:var(--background,Canvas)}";
+  page.head.prepend(theme);
   const feedback = page.createElement("script");
   feedback.textContent = "(" + installMockupFeedback.toString() + ")()";
   page.head.prepend(feedback);

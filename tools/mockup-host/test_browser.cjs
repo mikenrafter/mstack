@@ -71,7 +71,7 @@ function runHost(args, markup) {
         post({ id, result: { hostContext: {
           displayMode: mode,
           theme: "light",
-          styles: { variables: { "--color-text-primary": "rgb(1, 2, 3)" } },
+          styles: { variables: { "--color-text-primary": "rgb(1, 2, 3)", "--color-background-primary": "rgb(10, 20, 30)" } },
         } } });
         break;
       case "ui/notifications/initialized":
@@ -142,6 +142,18 @@ function waitForContext(page, predicate) {
   return page.waitForFunction("window.contexts.length > 0 && (" + predicate +
     ")(window.contexts.at(-1).structuredContent)");
 }
+
+test("full screen paints the host theme's background behind the mock-up", async () => {
+  // why: the owner saw a white page in full screen; the frame had no background and no colour scheme.
+  // catches: a transparent or default-white mock-up document, or a shell without the theme background.
+  await withHost(async (page, app, preview) => {
+    await page.evaluate(() => window.mount());
+    await app.getByRole("button", { name: "Open Form v2 ⤢" }).tap();
+    await preview.locator("body").waitFor();
+    assert.equal(await preview.locator("body").evaluate(body => getComputedStyle(body).backgroundColor), "rgb(10, 20, 30)");
+    assert.equal(await app.locator("body").evaluate(body => getComputedStyle(body).backgroundColor), "rgb(10, 20, 30)");
+  });
+});
 
 async function leaveNote(app, target, text) {
   await target.tap();

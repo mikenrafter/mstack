@@ -171,7 +171,7 @@
       if (result?.isError || typeof result?.structuredContent?.html !== "string") {
         throw new Error(result?.content?.[0]?.text || "The server did not return HTML.");
       }
-      const url = URL.createObjectURL(mockupDocument(result.structuredContent.html));
+      const url = URL.createObjectURL(mockupDocument(result.structuredContent.html, context.styles?.variables, context.theme));
       preview.addEventListener("load", () => URL.revokeObjectURL(url), { once: true });
       preview.title = state.title;
       preview.src = url;
@@ -188,7 +188,8 @@
     byId("inline").hidden = full;
     byId("fullscreen").hidden = !full;
     if (state) {
-      launcher.textContent = ["Open", state.title, state.version, "⤢"].filter(Boolean).join(" ");
+      byId("launch-name").textContent = [state.title, state.version].filter(Boolean).join(" ");
+      launcher.setAttribute("aria-label", ["Open", state.title, state.version, "⤢"].filter(Boolean).join(" "));
       launcher.hidden = false;
       if (full && !loaded) void showMockup();
     }
@@ -200,7 +201,7 @@
     context = { ...context, ...changes };
     const root = document.documentElement;
     if (context.theme === "light" || context.theme === "dark") root.style.colorScheme = context.theme;
-    for (const [name, value] of Object.entries(context.styles?.variables ?? {})) {
+    for (const [name, value] of Object.entries(themeVariables(context.styles?.variables))) {
       if (name.startsWith("--") && typeof value === "string") root.style.setProperty(name, value);
     }
     if (wasFullscreen && context.displayMode !== "fullscreen" && !sending) {
