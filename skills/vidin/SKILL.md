@@ -1,6 +1,6 @@
 ---
 name: vidin
-description: Use when a screen recording or video has to be read: the owner's bug recordings, a transition or animation to check, or footage too long to scrub by hand. Not for still screenshots or for judging whether a screen matches its mock-up.
+description: "Use when a screen recording or video has to be read: the owner's bug recordings, a transition or animation to check, or footage too long to scrub by hand. Not for still screenshots or for judging whether a screen matches its mock-up."
 ---
 
 # vidin: read a recording as keyframes

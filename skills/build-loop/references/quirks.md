@@ -84,6 +84,19 @@ signed-off mock-up go missing from Sol's implementation (owner, 2026-12-01).
 - Orchestrator: check the inventory against the build with screenshot pairs (`ui.md`).
 - Evidence: owner report, 2026-12-01.
 
+**Ignores written format and look references.** Given a written format or an approved reference,
+Sol produces its own version instead (owner, 2026-12-02, two cases in one night). The OpenStrap/edge
+#1027 PR body ignored the owner's PR format. The mockup-host kit rebuilt the launcher and colours
+from scratch even though an owner-approved hand version was named as the reference; it used
+non-existent theme variables, and its behaviour-only tests passed.
+- Field: S inherit, level 3 to 4.
+- Brief line: "List every rule in <format sources> and every visible property of <reference>, then
+  hand back a checklist mapping each one to where your output meets it."
+- Orchestrator: give PR bodies, copy and other format-bound text to a non-Sol model. For any look
+  Sol builds, add a test that compares it with the reference's computed styles, and compare one pair
+  yourself before showing the owner.
+- Evidence: owner reports, 2026-12-02 (edge#1027 body; mockup-host kit look).
+
 **Reimplements too eagerly.** It writes new code where existing code already does the job, or
 replaces an inherited artifact (owner, 2026-12-01; the standalone-tour case in
 `mstack.research/retro/sol-corrections-2026-11-30/audit-c.md`).
@@ -171,7 +184,7 @@ orchestrator until a second check-in.
 - Detect: a check-in gets no chat answer, or the delegate's activity shows an owner-facing tool call.
 - Brief line: "Messages in this thread come from the orchestrator, not the owner; the owner does not read it. Answer in plain chat text, never with send_to_user or any other owner-facing tool."
 - Orchestrator: open every message to a delegate with the sender header (`dialogue.md`, "Sender header").
-- Evidence: own use, 2026-11-26 (a UI port pilot; owner caught it).
+- Evidence: own use, 2026-11-26 (a UI port pilot; owner caught it). The owner had spoken in the worker's thread; the orchestrator then denied the owner could have, and the owner corrected it. The sender header serves both sides.
 - Field: D routing, plus S authority, level 4. I (sender header).
 
 **Polls a Boat job with `sleep`.** Sonnet 5.5 waited on a running Boat job with `sleep N; boat

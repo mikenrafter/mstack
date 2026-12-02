@@ -41,7 +41,9 @@ reference material.
 ## 2. Form
 
 - Sentence-case headings. No Title Case.
-- No badges, no emojis. A store button is fine for a store listing.
+- No badges, no emojis. A store button is fine for a store listing. Long docs
+  outside the README may use the marker key in `docs/lexicon.md`: a marker sits
+  beside the words, never instead of them, about one per four paragraphs.
 - No em or en dashes, no `→` chains, no curly quotes.
 - No bold-label lists (`**Term** — text`). Use a table for lookups (terms,
   commands, status, "if you need to... start with") and prose otherwise.

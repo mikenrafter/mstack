@@ -122,7 +122,8 @@ that file; a local edit here is overwritten on the next apply.
     something earlier in the reply, mark its main noun with one contextual emoji in both places (`🧪 Test`
     in the question and at the passage it points to). Ask each question once, when new; don't repeat open
     questions at the end of later replies. Question blocks come last in the reply; nothing follows
-    them (owner, 2026-11-29). No emoji anywhere else.
+    them (owner, 2026-11-29). No emoji anywhere else. Long mstack docs (not the README, not replies) may carry markers from the key in
+    `docs/lexicon.md`, beside words and never instead of them (owner, 2026-12-02).
 - Taildrop files to the owner's Pixel 9a personal profile (`pixel-9a`), never
   `google-pixel-9a-work`. The work profile does not have Taildrop enabled.
 - Use the `android-dev-forks` skill for every Android fork and every APK for the owner's phone (owner, 2026-11-28).

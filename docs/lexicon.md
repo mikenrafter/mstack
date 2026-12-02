@@ -35,3 +35,14 @@ Terms used across mstack whose meaning an agent cannot guess from the word. When
 **Temporary backlog.** The private backlog in the research sidecar (`mstack.research/readwise/<date>/backlog.md`), not in this repository and not in `/tmp`. "Temporary" means it will move to a permanent home later.
 
 **Research sidecar.** `<project>.research/`, the private directory beside a repository for research, retros, mock-ups and sealed holdouts. It is never pushed with the repository.
+
+## Marker key
+
+Long docs (the build-loop sections, `docs/`, research notes) may carry a small marker beside a passage, from this key only (owner, 2026-12-02). A marker sits beside the words, never instead of them, at most about one every four paragraphs. README prose and replies to the owner carry none. `bin/tests/test_marker_key.py` fails on any emoji in `docs/` that is not in the key.
+
+| Marker | Means |
+|---|---|
+| 🧪 | a test or a check |
+| ⏱ | time, or a feedback loop |
+| 👤 | a decision that is the owner's |
+| ⚠ | a known limit |
