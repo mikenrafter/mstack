@@ -14,6 +14,8 @@ what, if anything, the owner should change.
 
 ## Run
 
+Never pause a person (`enabled = false`) or drop a source without asking the owner first. Being in Reader already is not a reason to stop watching someone (owner, 2026-12-02).
+
 1. Run `bin/practice-watch fetch --captions --to-reader` and read
    `research/practice-watch/inbox/<date>.json`. Reader saves are automatic.
    Carry every inbox failure into the digest's **Failures** section and
@@ -80,9 +82,9 @@ items or earlier digests that could change how we work. State the cheapest
 credible check that could change our mind, and record its result, or the open
 question, beside the claim's source. Carry an open check into the next digest.
 
-Add a **Radar** part (owner, 2026-12-01). It follows the Thoughtworks Technology Radar and
-records movement, not a full inventory. Every idea, tool or technique that a digest proposes
-or tests becomes a *blip* with a stable ID. The radar lives in
+Add a **Radar** part (owner, 2026-12-01), after the Thoughtworks Technology Radar: it
+records movement, not inventory. Every idea a digest proposes or tests becomes a *blip*
+with a stable ID. The radar lives in
 `research/practice-watch/radar.md`, one row per blip, and is updated in place. Each digest
 lists only the rows that moved, are new, or gained evidence:
 
@@ -119,11 +121,10 @@ alone.
    `agentpace calibration --since 7d --out <that path with today's date>`, and say so in
    the digest. Treat the file as private: it holds thread ids, transcript paths and vigil labels.
 2. Open the top misses. Each row carries a pointer (thread id, transcript path, vigil hold
-   and label, plan task). Read enough of the run to say why the estimate missed: scope the
-   estimate did not see, a wait that was not work, a label that put the run in the wrong
-   kind, an estimate guessed rather than computed.
+   and label, plan task). Read enough of the run to say why the estimate missed: unseen scope,
+   a wait that was not work, a wrong kind label, or a guessed estimate.
 3. Read the drift flags and the "New or thin history" table. A model with little history
-   (a new model such as a Gemini or a new Claude release) gets a line of its own: how many
+   gets a line of its own: how many
    runs it has, how many carried an estimate, and whether to keep falling back on another
    model's history until it has more.
 4. Read "Vigil holds". Only holds tied to exactly one run are scored; the rest are listed by
@@ -134,7 +135,7 @@ alone.
    (P80 coverage); a hand-typed `--expect-s` with no such meta is reported apart under "Hand-set
    ceilings", never as P80 coverage. If most scored holds are ceilings, the digest's first
    finding is that dispatches are not using `agentpace estimate-run --vigil-meta` and
-   `--meta run=<id>`. With a handful of holds any reading is noise, so the count comes first.
+   `--meta run=<id>`. With few holds, give the count first.
 5. Read "How runs were labelled". Many `other` kinds or `unknown` models mean the keyword
    labelling missed those runs; that is evidence for a better way to label, not a reason to
    widen the keyword list.

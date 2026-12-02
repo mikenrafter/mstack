@@ -170,12 +170,9 @@ sources = [
   { kind = "feed", url = "https://github.com/rhaiscript/rhai/discussions.atom", notes = "added 2026-12-02 by owner request: follow proposals and tradeoffs discussed outside PRs" },
 ]
 
-# On file, not polled. Turn on by setting enabled = true.
-
 [[person]]
 name = "Mitchell Hashimoto"
 slug = "mitchellh"
-enabled = false
 why = "Ghostty AI policy, vouch contributor gate; practice posts are rare"
 sources = [
   { kind = "feed", url = "https://mitchellh.com/feed.xml" },
@@ -185,8 +182,7 @@ sources = [
 [[person]]
 name = "Simon Willison"
 slug = "simonw"
-enabled = false
-why = "Daily agentic engineering notes; already in Reader, so only the narrow tag feed would add anything"
+why = "Daily agentic engineering notes (tag feed)"
 sources = [
   { kind = "feed", url = "https://simonwillison.net/tags/agentic-engineering.atom" },
 ]
