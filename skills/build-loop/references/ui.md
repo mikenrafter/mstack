@@ -12,30 +12,15 @@ the implementer reuses that code. New code covers only what the mock-up adds.
 ## Who makes the mock-up
 
 The orchestrator, always (owner, 2026-11-21). It writes and revises every mock-up version itself,
-shows it collapsed (below) and gets sign-off.
+shows it through the mock-up kit (below) and gets sign-off.
 
-**Showing a mock-up (owner, 2026-11-22).** T3's preview frame keeps the height it measured at
-render time, so a `<details>` inside a page clips when expanded. On web the page can resize the
-frame by posting MCP Apps' `ui/notifications/size-changed`; the mobile app ignores it
-(pingdotgg/t3code#40718). So:
-
-Always both, both collapsed (owner, 2026-11-27):
-
-1. `html_render` the page inline, wrapped in its own `<details>`, with the script below before
-   `</body>`. Not the `preview_*` browser tools.
-2. In the reply, a Markdown `<details><summary>Mock-up vN · name</summary>` holding the full-page
-   PNG from `html_preview` (kept beside the HTML) and a link to the HTML file by absolute path. It
-   expands fully on web and mobile and travels into PR bodies.
-
-The size script:
-
-```html
-<script>
-(function(){var last=0;function send(){var h=Math.ceil(document.documentElement.getBoundingClientRect().height);
-if(h!==last){last=h;parent.postMessage({jsonrpc:"2.0",method:"ui/notifications/size-changed",params:{height:h}},"*");}}
-new ResizeObserver(send).observe(document.documentElement);document.addEventListener("toggle",send,true);send();})();
-</script>
-```
+**Showing a mock-up (owner, 2026-12-02).** Every mock-up, real build or other HTML page the owner
+asks for goes through the mock-up kit (mstack `tools/mockup-host`, installed by agent-integration as
+`mockup-host-mcp`): one self-contained HTML file per version under the project's research
+directory, opened with `open_mockup {path, title, version}`. The owner taps **Open** for the full
+screen and **Feedback** to leave numbered notes, which arrive as model context. No PNG, no
+`html_render` copy and no collapsed pair (this replaces the 2026-11-27 pair rule). Link the HTML
+file by absolute path in the reply.
 
 Every page for T3 leaves about 6rem below its last card for the mobile navigation. Never put a mock-up step in an implementer or
 reviewer brief; an implementer that needs a design change asks the orchestrator.
@@ -44,7 +29,7 @@ reviewer brief; an implementer that needs a design change asks the orchestrator.
 Neon (Gemini Neon, `delegate_task`) lays out output very legibly, and reading even a little of it
 makes the orchestrator write to the owner more clearly. Neon and the owner catch different things,
 so neither waits for the other: show the owner each mock-up version as soon as it renders, and in
-the same turn send Neon the HTML path, the PNG and the note you sent. Neon writes and edits nothing.
+the same turn send Neon the HTML path and the note you sent. Neon writes and edits nothing.
 It returns:
 
 1. what a first-time reader sees first, second and third, and what they will miss;

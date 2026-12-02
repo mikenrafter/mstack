@@ -65,8 +65,8 @@ When a signal shows up and the problem is also big outside this work
   turn), not in the middle of a fix. At most one per session unless the owner
   asks for more. Skip the ones already in the ledger unless there is new
   evidence.
-- **How (it's a visual thing):** cards shown with `html_preview` then
-  `html_render`, HTML kept in `~/Documents/repos/mstack.research/opportunities/`.
+- **How (it's a visual thing):** cards shown through the mock-up kit
+  (`open_mockup`), HTML kept in `~/Documents/repos/mstack.research/opportunities/`.
   The owner prefers cards for any idea brief (2026-11-21): one card per idea
   or part, in a grid, each short enough to take in at a glance. An
   opportunity's cards cover:

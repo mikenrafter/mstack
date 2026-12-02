@@ -29,7 +29,7 @@ already answered.
    - **Author:** Gemini Neon. Backup: Opus, when Neon is unavailable or has no scored profile
      (`roles.md` §2c). **Sol never writes it**, not even as a fallback.
    - The author loads `writing-copy`. The page is HTML, kept in the project's research directory
-     and shown with `html_preview` then `html_render`. The owner approves it before the spec.
+     and shown through the mock-up kit (`open_mockup`, `references/ui.md`). The owner approves it before the spec.
    - The spec, red tests and final review check against it. Anything the release promises is in
      scope; anything else waits. A scope change edits the press release first.
    - Skip for a bug fix, a single-screen tweak or internal tooling with one user.

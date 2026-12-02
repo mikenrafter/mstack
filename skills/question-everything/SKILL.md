@@ -122,7 +122,7 @@ When an answer depends on how something looks or feels, or on behaviour
 nobody can predict, stop asking and build. Two or three throwaway variants,
 started in the background (Sol or Codex where the Claude agent cap is full,
 build-loop §2) while the grill continues. Mockups go to the owner through
-`html_preview`. Prototype code lives on `prototype/<topic>`, is never merged,
+the mock-up kit (`open_mockup`; build-loop `references/ui.md`). Prototype code lives on `prototype/<topic>`, is never merged,
 and is reimplemented under tests. A bad variant teaches as much as a good
 one. If the open question is whether the approach works on real cases, that is
 a pilot (build-loop `references/scoping.md`), not a prototype.
