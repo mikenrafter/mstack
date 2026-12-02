@@ -33,7 +33,8 @@ then walk that draft. A question must point at something specific the owner can 
 - Foundations first: definitions, units and scales.
 - Then the rules built on them: thresholds, orders and responses.
 - Then applications: experiments, formats and what to learn or adopt.
-- Last, anything outward-facing: installing, publishing, telling others.
+- Outward-facing questions (install, publish, tell others) are not part of the walk. They come after
+  the fold-in (§7).
 
 Give each question a running ID with a short prefix (`UF 1`, `UF 2`, …). A follow-up opens with
 "Following on from <ID>:".
@@ -44,18 +45,23 @@ Use the inbox tool (`ask_async`) when it exists. Without it, use the owner's que
 from the global instructions. Each question:
 
 - **Stands alone.** It names the item and what the draft says now. The owner may see only the card.
-- **Shows the current picture** in the option preview: the table, the levels, the rule or the
-  order, as concrete as a reader needs to disagree with it.
-- **Has 2–4 options.** The recommended one comes first and is marked, with a short "Change it"
-  or custom-answer option. Use multi-select when the choices are not exclusive, such as
-  "which of these frustrate you".
+- **Shows the current picture**: the table, the levels, the rule or the order, as concrete as a
+  reader needs to disagree with it. Put it in each option's preview when the tool has previews; the
+  recommended option shows the draft as it stands. Without previews, put it in the question body.
+- **Has 2–4 options, counting any "Change it".** The recommended one comes first and is marked.
+  Leave out "Change it" when the tool already adds a free-text answer. Use multi-select when the
+  choices are not exclusive, such as "which of these frustrate you".
 - **Carries a default.** Work that does not depend on the answer keeps going (global instructions).
 - **Is one decision.** If a question needs two answers, split it.
 
 ## 5. Pace and adapt
 
-- Send two or three independent questions at a time. Send the next batch as answers arrive, and
-  shape it from them.
+- Send two or three independent questions at a time. A question that depends on an open one waits
+  for its answer. One that does not can go out with the next batch. Shape each batch from the
+  answers so far.
+- **An unanswered question stays open.** Its default governs other work in the meantime, but an
+  applied default is not an answer. It does not settle the question, and it does not close the
+  walkthrough.
 - **When an answer goes past the options**, as with "yes, and …", "very close, but …" or a
   reframing, write the follow-up from the owner's words. If the reframing changes earlier
   questions, send one question that supersedes them and mark them superseded. Do not re-ask
@@ -74,14 +80,16 @@ works from, and it is what lets the owner review the decisions later at a glance
 
 ## 7. Close in one pass
 
-- When the last answer lands, write "walkthrough closed" in the log.
+- Close when every question has an answer, or when the owner says to close. On an owner close,
+  log each still-open question as "default applied".
 - Fold every row into the drafts in one pass. Delegate it if the drafts are long, with the log as
   the binding contract and a request to flag any place where the decisions do not square.
 - Ask one final question for anything outward: install, publish, push. List exactly what it
-  covers.
+  covers, and log its answer as the last row.
 
 ## What it is not
 
 - Not a requirements interview from scratch. There is always a draft to react to.
 - Not a way to stall work. Other work continues while questions are open, and defaults apply.
-- Not for one or two items. Ask those directly.
+- Not for one or two items: ask those directly. For three, walk them only if one is large or their
+  answers depend on each other.
