@@ -24,17 +24,25 @@ class OverworkTests(unittest.TestCase):
                     "OVERWORK_REPOS_ROOT": str(self.repos)}
         self.env.pop("CAP_GUARD_CHECKER", None)
 
-    def write(self, kind, rows):
+    def write(self, kind, rows, mode="w"):
         events = [{"type": kind,
                    "timestamp": (self.now - datetime.timedelta(seconds=age)).isoformat(),
                    "message": {"content": content}} for age, content in rows]
-        self.transcript.write_text("".join(json.dumps(event) + "\n" for event in events))
+        with self.transcript.open(mode) as transcript:
+            transcript.writelines(json.dumps(event) + "\n" for event in events)
 
-    def projects(self, paths, ages):
+    def projects(self, paths, ages, tool_calls=30):
         self.write("assistant", zip(ages, [
             [{"type": "tool_use", "name": "Read",
               "input": {"file_path": str(self.repos / path / "note")}}]
             for path in paths]))
+        self.pad_tool_calls(tool_calls - len(paths))
+
+    def pad_tool_calls(self, count):
+        self.write("assistant", [(1, [
+            {"type": "tool_use", "name": "Read", "input": {}}
+            for _ in range(count)
+        ])], mode="a")
 
     def run_guard(self, session="test"):
         payload = {"transcript_path": str(self.transcript), "session_id": session,
@@ -47,17 +55,18 @@ class OverworkTests(unittest.TestCase):
 
     def test_four_projects_in_rolling_window(self):
         # Why: require four distinct projects in the past 600 seconds.
-        # catches: a lower threshold or counting expired projects
-        for paths, ages in [
-            (["alpha", "beta", "delta"], [590, 300, 1]),
-            (["alpha", "beta", "delta", "gamma"], [660, 300, 100, 1]),
+        # catches: either floor alone, counting expired projects, or a threshold off by one
+        for paths, ages, tool_calls in [
+            (["alpha", "beta", "delta"], [590, 300, 1], 60),
+            (["alpha", "beta", "delta", "gamma"], [660, 300, 100, 1], 31),
+            (["alpha", "beta", "delta", "gamma"], [590, 300, 100, 1], 29),
         ]:
-            self.projects(paths, ages)
+            self.projects(paths, ages, tool_calls)
             self.assertIsNone(self.run_guard())
         self.projects(["alpha", "beta", "delta", "gamma"], [590, 300, 100, 1])
         self.assertEqual(self.run_guard(), {"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
-            "additionalContext": "Overwork: 4 projects / 0 wakes in 10 min "
+            "additionalContext": "Overwork: 4 projects / 30 interactions in 10 min "
             "(alpha, beta, delta, gamma). Hand one project to its own thread "
             "(ask the owner first) or finish one before starting another.",
         }})
@@ -81,6 +90,7 @@ class OverworkTests(unittest.TestCase):
         def write(command):
             self.write("assistant", [(1, [{"type": "tool_use", "name": "Bash",
                 "input": {"command": command}}])])
+            self.pad_tool_calls(29)
 
         write(command)
         self.assertIsNone(self.run_guard())
@@ -88,19 +98,31 @@ class OverworkTests(unittest.TestCase):
         self.assertIn("(alpha, beta, delta, gamma)",
                       self.run_guard()["hookSpecificOutput"]["additionalContext"])
 
-    def test_wakes(self):
-        # Why: count one event per notification and ignore owner prose.
-        # catches: counting arbitrary user messages or dropping a notification kind
+    def test_user_text_messages(self):
+        # Why: user-role text contributes once per message, including owner prose.
+        # catches: counting tool results, counting text blocks, or counting only wakes
+        self.projects(["alpha", "beta", "delta", "gamma"], [4, 3, 2, 1], 28)
+        self.write("user", [(1, [
+            {"type": "tool_result", "tool_use_id": "test", "content": "Output"},
+        ]), (1, [
+            {"type": "text", "text": "First part"},
+            {"type": "text", "text": "Second part"},
+        ])], mode="a")
+        self.assertIsNone(self.run_guard())
+        self.write("user", [(1, "Go ahead")], mode="a")
+        self.assertIn("4 projects / 30 interactions",
+                      self.run_guard()["hookSpecificOutput"]["additionalContext"])
+
+    def test_notifications_alone_do_not_warn(self):
+        # Why: activity alone cannot meet the project floor.
+        # catches: retaining the separate eight-wake trigger
         notices = ["Delegated task Build [completed]", "<task-notification>Build",
                    "[Answer · Q-1]", "[mock-up feedback · Version 1]"] * 2
-        self.write("user", zip(range(8, 0, -1), [
-            f"I saw {notice}" for notice in notices]))
+        self.write("user", [(1, notice) for notice in notices])
         self.assertIsNone(self.run_guard())
-        self.write("user", zip(range(7, 0, -1), notices[:-1]))
-        self.assertIsNone(self.run_guard())
-        self.write("user", zip(range(8, 0, -1), notices))
-        self.assertTrue(self.run_guard()["hookSpecificOutput"]["additionalContext"]
-                        .startswith("Overwork: 0 projects / 8 wakes in 10 min"))
+        self.projects(["alpha", "beta", "delta", "gamma"], [4, 3, 2, 1], 22)
+        self.write("user", [(1, notice) for notice in notices], mode="a")
+        self.assertIsNotNone(self.run_guard())
 
     def test_rate_limit(self):
         # Why: repeated calls share a cooldown only within the same session.
