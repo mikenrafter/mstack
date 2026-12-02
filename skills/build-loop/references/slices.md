@@ -36,12 +36,41 @@ behaviour. Confirm each slice's scope with the owner before red starts. Scope ad
 joins the running red and green agents' queues; with none running, it goes into
 the next slice's red (owner, 2026-11-28).
 
-1. Red writes slice 1 and runs `tq slice check 1` (below). Once it passes, green starts slice 1.
-2. While green works on slice N, red writes slice N+1.
-3. **Red is never more than one slice ahead** (owner, 2026-11-27). Done with N+1 before green
-   finishes N, red waits on its own hold (`vigil hold --for log:<slice log>?event=green-done&slice=N`;
-   marker file `NN.green-done` until the `log:` kind ships), never in orchestrator mode, then
-   reads green's slice N before writing N+2, so its tests fit the built system.
+**The pipeline (owner, 2026-12-02; replaces "one slice ahead").** Red, green, the spec gate and the
+reviewer run in parallel wherever the slots allow. One red thread and one green thread carry the
+whole feature: red does not get a new session per slice or per pair.
+
+1. **Red starts two ahead.** Red writes slices 1 and 2 back to back in its one thread, running
+   `tq slice check` after each. From then on it moves one slice per green slice.
+2. **Green starts at once.** Green starts slice N within 5 minutes of red's gate-ok for N (and the
+   spec gate's pass, below). The orchestrator sends the go in green's thread the moment both land;
+   nothing else may sit between them.
+3. **Red is at most two ahead.** When red has finished slice N+2 and green has not finished N, red
+   waits on its own hold (`vigil hold --for log:<slice log>?event=green-done&slice=N`) and reads
+   green's slice N before writing N+3, so its tests fit the built system.
+4. **Red white-boxes while it waits.** Waiting time goes to white-box tests on green's finished
+   slices. Each one is logged (`whitebox-inline` event with slice and test id) and is re-read in the
+   dedicated white-box round. White-box work never blocks green: it lands in its own commits and
+   never changes a test green is working against.
+5. **Both sides are told.** When green finishes a slice the orchestrator tells red (and the
+   reviewer, once running); when red finishes one it tells green. Each message goes into the
+   existing thread.
+6. **The spec gate overlaps green.** A different model gates red slice N while green builds N-1;
+   green waits only if the gate is late. Red's brief carries the gate's checklist up front (the
+   wrong implementations its tests must reject, positive controls, the look gate for UI) so the
+   first gate usually passes (owner, 2026-12-02: "yes").
+7. **Reviewers start three behind.** The reviewer starts once green has finished 3 slices and
+   reviews in order, three behind green. With fewer than 3 slices, it starts right after red and
+   green both finish. When two reviewers are due (a tier-1 round and tier 2, or two families), run
+   them on the same commit and do one combined fix round (owner, 2026-12-02: "yes").
+8. **Reuse red and green** until the reviewer has finished reviewing all of their work, or until
+   the provider's cache TTL lapses or context runs out (table below).
+
+Test this rule must pass (owner-approved, 2026-12-02): on the next sliced feature, the slice logs
+show green starting each slice within 5 minutes of red's gate-ok, red never more than 2 slices
+ahead, the reviewer starting after green's slice 3, and at least one `whitebox-inline` test logged
+while red waited.
+
 4. About five minutes into each slice, the orchestrator reads the log and red's tests and
    pushes on one or two points: direction, a weak input, a missing case. It does not referee
    anything the gate already settled.
