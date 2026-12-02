@@ -44,33 +44,41 @@ Code alone is fast but cannot adapt. Inference alone adapts but is slow and impr
 
 Every core above takes something costly to read and puts it in a form that is cheap to read. The habit is older than software: [David Eagleman](https://www.eagleman.com/) calls the slice of the world an animal's senses give it its umwelt, and people widen theirs with tools. What a good translation buys is closeness between a cause and its effect, in time, in space and in handling, and each closeness shortens a feedback loop. My working notes, including learning and flow, are in *[research 25](research/25-transcoding.md)*.
 
-Pictures do this best, which is why this README leans on diagrams and the loop on mock-ups: a state machine or a radar shows in one look what takes paragraphs to say, and a wrong change looks wrong. A picture made once and thrown away is paid for again next time, so [paneweft](https://github.com/mikenrafter/paneweft) keeps views of the code inside the code, where they are reused and checked as it changes. A proposed benchmark asks whether a view makes a fresh agent understand the code better than reading it (*[research 13](research/13-research-direction-views-that-teach.md)*).
+Pictures do this best, so this README leans on diagrams and the loop on mock-ups: a state machine or a radar shows in one look what takes paragraphs to say. [paneweft](https://github.com/mikenrafter/paneweft) keeps views of the code inside the code, where they are reused and checked as it changes (*[research 13](research/13-research-direction-views-that-teach.md)*).
 
 </details>
 
 <details><summary><b>A0.3 · Mastery: from a hunch to a mechanism</b></summary>
 
-Mastery, as I use the word, moves one way: from logic that is fuzzy and hard to define, toward well-understood dynamical and mechanical explanations. A legible core is where that explanation ends up. Better models let me build better cores, and better cores make the same models more capable: each turn feeds the next.
+Mastery moves one way: from logic that is fuzzy and hard to define, toward well-understood dynamical and mechanical explanations. A legible core is where that explanation ends up. Better models let me build better cores, and better cores make the same models more capable: each turn feeds the next.
 
-My test is a twist on [Richard Feynman](https://www.nobelprize.org/prizes/physics/1965/feynman/biographical/)'s: if I can teach it, I understand it far better, and if I cannot, I have not mastered it. For agents, the student is a weaker model. [James Phoenix](https://github.com/jamesaphoenix) hardens a skill by having a weaker model attempt it and fixing the instructions until it succeeds ([model downgrade testing](https://understandingdata.com/posts/model-downgrade-testing-hardens-agent-skills/)). When it succeeds, the intelligence has moved out of the model and into the skill or the core.
-
-Each task has an intelligence floor, though: [Skill Transfer](https://arxiv.org/abs/2611.18624) finds one skill can lift a strong model and barely help a weak one, yet it only patches text instructions, far too simple for the case below. [Flyxion](https://github.com/standardgalactic) goes further: difficulty is a relation between task and context, and a task gets easy once its combinatorics are compiled into tools, skills or infrastructure nobody questions ([Noun-Free Cognition](https://standardgalactic.github.io/research-projects/Noun-Free%20Cognition.pdf)). Because one abstraction makes the same work harder than another, I treat confusion as a sign of growth and transcoding (*[research 25](research/25-transcoding.md)*) as the way across.
+My test is a twist on [Richard Feynman](https://www.nobelprize.org/prizes/physics/1965/feynman/biographical/)'s: if I can teach it, I understand it; if I cannot, I have not mastered it. For agents, the student is a weaker model. [James Phoenix](https://github.com/jamesaphoenix) hardens a skill by having a weaker model attempt it and fixing the instructions until it succeeds ([model downgrade testing](https://understandingdata.com/posts/model-downgrade-testing-hardens-agent-skills/)). When it succeeds, the intelligence has moved out of the model and into the skill or the core.
 
 Teaching is needed but not enough: mastery also takes flow with the work, and clarity about it.
 
 </details>
 
-<details><summary><b>A0.4 · Friction on purpose: why I run retros</b></summary>
+<details><summary><b>A0.4 · The intelligence floor</b></summary>
 
-[Geoff Colvin](https://en.wikipedia.org/wiki/Geoff_Colvin)'s [Talent Is Overrated](https://www.penguinrandomhouse.com/books/302153/talent-is-overrated-by-geoff-colvin/) puts expert performance down to deliberate practice: work designed to improve one skill, repeated often, with feedback always available, and hard enough that it is not much fun. Most people skip it, which is why doing it pays off. I run **[retros](skills/retro/SKILL.md)** for the same reason: each one turns my recent sessions into feedback I cannot avoid, and the first one's costliest finding was my own habit.
+Each task has an intelligence floor: [Skill Transfer](https://arxiv.org/abs/2611.18624) finds one skill can lift a strong model and barely help a weak one, yet it only patches text instructions, far too simple for the case below. [Flyxion](https://github.com/standardgalactic) goes further: difficulty is a relation between task and context, and a task gets easy once its combinatorics are compiled into tools, skills or infrastructure nobody questions ([Noun-Free Cognition](https://standardgalactic.github.io/research-projects/Noun-Free%20Cognition.pdf)). Because one abstraction makes the same work harder than another, I treat confusion as a sign of growth and transcoding (*[research 25](research/25-transcoding.md)*) as the way across.
+
+</details>
+
+<details><summary><b>A0.5 · Friction on purpose: why I run retros</b></summary>
+
+[Geoff Colvin](https://en.wikipedia.org/wiki/Geoff_Colvin)'s [Talent Is Overrated](https://www.penguinrandomhouse.com/books/302153/talent-is-overrated-by-geoff-colvin/) puts expert performance down to deliberate practice: repeated work on one skill, with constant feedback, hard enough that it is not much fun. Most people skip it, which is why doing it pays off. I run **[retros](skills/retro/SKILL.md)** for the same reason: each one turns my recent sessions into feedback I cannot avoid.
 
 So some of my tools add friction on purpose. Good friction makes me learn; bad friction is repetition that teaches nothing ([Building Pi](https://newsletter.pragmaticengineer.com/p/building-pi-and-what-makes-self-modifying)). AI removes both easily, so I try to remove only the bad kind. The review check ([A5.2](#a5)) asks me ten questions about a change before I can call it mine, and the mock-up stage makes me say what I want before anything is built.
+
+</details>
+
+<details><summary><b>A0.6 · Friction bots: rehearse the hard part</b></summary>
 
 [Mike Kentz](https://mikekentz.substack.com/) builds friction bots for education: chatbots that play a difficult colleague or a struggling student, so people rehearse the hard part and get feedback on it ([Does Practicing on an AI Actually Work?](https://mikekentz.substack.com/p/does-practicing-on-an-ai-actually)). In a counseling study he reviews, practice with feedback improved skills and practice alone did not. In [Make Them Teach It](https://mikekentz.substack.com/p/make-them-teach-it), calculus students teach a bot built to reject jargon and slip back; that is the teaching test from A0.3 run as a tool. I want my tools to work that way: rehearse the hard part, not skip it.
 
 </details>
 
-<details><summary><b>A0.5 · How to read the diagrams</b></summary>
+<details><summary><b>A0.7 · How to read the diagrams</b></summary>
 
 Each column is one participant, with me on the left, then the models, then the tools. Time runs down. A tinted box is one agent run, and its caption says what that run is given. Tall diamonds are yes/no questions; a box with labelled ports is a question with more than two answers. Green arrows mean yes, red mean no, and dashed blue arrows are notices. A lettered circle continues at the circle with the same letter. The whole loop is the **[build-loop](skills/build-loop/SKILL.md)** skill.
 
@@ -136,9 +144,9 @@ Red and green each keep one thread for the whole feature, because the decisions 
 
 <details><summary><b>A3.2 · Why small slices</b></summary>
 
-[Dan Luu](https://github.com/danluu) found that agents told to use test-driven development wrote more tests but weaker ones, missing the hard cases, and [Yossi Kreinin](https://github.com/yosefk)'s explanation was that tests written before the code know less about what will be hard. So red never runs far ahead: it reads each finished slice before writing the next one, and writes tests from the code while it waits. Green's thread runs for the whole feature beside red's, one slice at a time.
+[Dan Luu](https://github.com/danluu) found that agents told to use test-driven development wrote more tests but weaker ones, missing the hard cases, and [Yossi Kreinin](https://github.com/yosefk)'s explanation was that tests written before the code know less about what will be hard. So red never runs far ahead: it reads each finished slice before writing the next one, and writes tests from the code while it waits.
 
-Agents also make many basic logic mistakes in the tests themselves: checks that can never fail, expected values copied from the code under test, assertions hidden in branches that never run. That is why *[Test Quest](docs/tools/testquest.md)* referees every handoff.
+Agents also make basic logic mistakes in their own tests: checks that can never fail, expected values copied from the code under test, assertions in branches that never run. So *[Test Quest](docs/tools/testquest.md)* referees every handoff.
 
 | Skills |
 |---|
@@ -182,7 +190,13 @@ One of my tools spent eight review rounds on concurrency races no real user woul
 
 ![Review bars by stage for an example feature](docs/review-bars.svg)
 
-A pilot is scored only on the three or four areas I agree to up front (the others sit at the floor of 6 in the chart below). The structural stage peaks on architecture, because it gets expensive to change after that. Hardening raises concurrency, durability and performance. The chart is an example feature that writes the user's data.
+A pilot is scored only on the three or four areas I agree to up front (the others sit at the floor of 6 in the chart above). The structural stage peaks on architecture, because it gets expensive to change after that. Hardening raises concurrency, durability and performance. The chart is an example feature that writes the user's data.
+
+</details>
+
+<details><summary><b>A4.2 · Bars by stage</b></summary>
+
+The bars for the example feature in the A4.1 chart, which writes the user's data:
 
 | Concern | Pilot | Structural | Hardening |
 |---|---|---|---|
@@ -197,7 +211,7 @@ A pilot is scored only on the three or four areas I agree to up front (the other
 
 </details>
 
-<details><summary><b>A4.2 · Security and the threat model</b></summary>
+<details><summary><b>A4.3 · Security and the threat model</b></summary>
 
 Security is judged against a written threat model for each project: who can reach it, what strangers can feed it, and what it holds. A finding needs a realistic case under that model to block a round; two agents sending the same request in the same millisecond goes on the hardening list. The threat model is one piece of a larger idea, Barry O'Reilly's residuality theory: put the system under plausible stresses, record the states it falls into and the small changes that let it survive them. My [residual](https://github.com/mikenrafter/residual) tool keeps that as project data the agents can check. It will get its own diagrams.
 
@@ -295,7 +309,7 @@ The limits that shape the rules in A8, and the tools that act as the programs in
 
 Each linked tool has a short write-up (drafts for now). The models' budgets, cache windows and context limits are in *[models.md](docs/models.md)*.
 
-<details><summary><b>A9.1 · Legible cores: programs that show the state</b></summary>
+<details><summary><b>A9.1 · Legible cores</b></summary>
 
 | Tool | What it gives | Used in |
 |---|---|---|
@@ -343,7 +357,7 @@ Each of these leans on a model or on me for part of its answer, so it is not a c
 
 Two budgets bound this work. Money is tokens, counted against each provider's usage windows by [usagewindow](https://github.com/mikenrafter/usagewindow), plus cloud sandbox hours. Attention is the turns and minutes a feature takes from me. Quality is what judged samples and scored review rounds report. Two regular runs turn both sides into something I can read.
 
-A **[retro](skills/retro/SKILL.md)** reads my recent agent sessions and review ledgers, and estimates what each decision cost. The first one covered ten days and about a dozen projects, and its costliest finding was my own habit: adding acceptance criteria after a build had started. Why I put myself through it is in [A0.4](#a0). The **[practice watch](skills/practice-watch/SKILL.md)** runs every Friday. It collects what the engineers I learn from have published, compares it with these skills, and says what, if anything, I should change.
+A **[retro](skills/retro/SKILL.md)** reads my recent agent sessions and review ledgers, and estimates what each decision cost. The first one covered ten days and about a dozen projects, and its costliest finding was my own habit: adding acceptance criteria after a build had started. Why I put myself through it is in [A0.5](#a0). The **[practice watch](skills/practice-watch/SKILL.md)** runs every Friday. It collects what the engineers I learn from have published, compares it with these skills, and says what, if anything, I should change.
 
 <details><summary><b>What I have measured so far</b></summary>
 
