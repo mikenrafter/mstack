@@ -29,19 +29,103 @@ function installMockupFeedback() {
     return segments.join(" > ");
   }
 
+  const controlSelector = "input, select, textarea, details";
+  const touchedRadios = new Set();
+  const touchedDetails = new WeakSet();
+  const lastControlState = new WeakMap();
+
+  function namedTarget(element) {
+    return (element.dataset.for && document.getElementById(element.dataset.for)) || element;
+  }
+
+  function namedControl(element) {
+    if (element.dataset.name) return element;
+    if (element.id) {
+      return document.querySelector('[data-name][data-for="' + CSS.escape(element.id) + '"]');
+    }
+    return null;
+  }
+
+  function itemState(element, named) {
+    const path = elementPath(element);
+    const item = { key: named?.dataset.name || path, named: Boolean(named?.dataset.name), elementPath: path };
+    if (element.matches("input[type=checkbox], input[type=radio]")) {
+      item.checked = element.checked;
+      if (element.type === "radio") touchedRadios.add(element);
+    } else if (element.matches("details")) {
+      item.open = element.open;
+      touchedDetails.add(element);
+    } else if (element.matches("select[multiple]")) {
+      item.value = Array.from(element.selectedOptions, option => option.value);
+    } else if (element.matches("input, select, textarea, button")) {
+      item.value = element.value;
+    }
+    return item;
+  }
+
+  function geometry() {
+    const root = document.scrollingElement || document.documentElement;
+    const documentHeight = root.scrollHeight;
+    const viewportHeight = root.clientHeight;
+    const range = documentHeight - viewportHeight;
+    const current = range > 0 ? Math.min(1, Math.max(0, root.scrollTop / range)) : 0;
+    return { documentHeight, viewportHeight, current };
+  }
+
+  function reportGeometry(type = "mockup-kit/geometry") {
+    parent.postMessage({ type, ...geometry() }, "*");
+  }
+
+  function reportItems(items) {
+    parent.postMessage({ type: "mockup-kit/items", items, ...geometry() }, "*");
+  }
+
+  function controlChanged(event) {
+    const control = event.target;
+    if (!(control instanceof Element) || !control.matches(controlSelector)) return;
+    if (control.matches("details") && !touchedDetails.has(control)) return;
+    const controls = [control];
+    if (control.matches("input[type=radio]")) {
+      for (const radio of touchedRadios) {
+        if (!radio.isConnected) touchedRadios.delete(radio);
+        else if (radio !== control && control.name && radio.name === control.name &&
+            radio.form === control.form) controls.push(radio);
+      }
+    }
+    const changed = [];
+    for (const element of controls) {
+      const item = itemState(element, namedControl(element));
+      const serialized = JSON.stringify(item);
+      if (serialized === lastControlState.get(element)) continue;
+      lastControlState.set(element, serialized);
+      changed.push(item);
+    }
+    if (changed.length) reportItems(changed);
+  }
+
   function select(event) {
-    if (!annotations.enabled) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
     const element = event.target;
     if (!(element instanceof Element) || element === layer) return;
+    if (!annotations.enabled) {
+      const summary = element.closest("summary");
+      const disclosure = summary?.parentElement;
+      if (disclosure?.matches("details")) touchedDetails.add(disclosure);
+      const named = element.closest("[data-name]");
+      const target = named ? namedTarget(named) : element.closest("button");
+      if (target && target !== disclosure) reportItems([itemState(target, named)]);
+      return;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
     // A mock-up names its parts with data-name; data-for points a label at the shape it names.
-    const named = element.closest("[data-name]");
-    const target = (named?.dataset.for && document.getElementById(named.dataset.for)) || named || element;
+    const named = element.closest("[data-name]") || (element.matches(controlSelector) ? namedControl(element) : null);
+    const target = named ? namedTarget(named) : element;
     const snippet = named?.dataset.name || element.getAttribute("aria-label") || element.innerText ||
       element.getAttribute("alt") || element.textContent || element.localName;
     parent.postMessage({
       type: "mockup-kit/selected",
+      item: itemState(target, named),
+      ...geometry(),
       selection: {
         elementPath: elementPath(target),
         snippet: snippet.replace(/\s+/g, " ").trim().slice(0, named ? 160 : 80) || element.localName,
@@ -101,6 +185,9 @@ function installMockupFeedback() {
   }
 
   window.addEventListener("click", select, true);
+  for (const name of ["input", "change", "toggle"]) {
+    window.addEventListener(name, controlChanged, true);
+  }
   for (const name of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend",
     "keydown", "keyup", "submit", "contextmenu", "auxclick"]) {
     window.addEventListener(name, blockActivation, true);
@@ -113,14 +200,34 @@ function installMockupFeedback() {
   });
 
   window.addEventListener("scroll", scheduleDraw, true);
+  window.addEventListener("scroll", () => reportGeometry());
   window.addEventListener("resize", scheduleDraw);
+  window.addEventListener("resize", () => reportGeometry());
   window.addEventListener("DOMContentLoaded", () => {
     document.documentElement.append(layer);
+    let previousNames;
+    function reportNamedItems() {
+      const names = [...new Set(Array.from(document.querySelectorAll("[data-name]"),
+        element => element.dataset.name).filter(Boolean))];
+      const serialized = JSON.stringify(names);
+      if (serialized === previousNames) return;
+      previousNames = serialized;
+      parent.postMessage({ type: "mockup-kit/named-items", names }, "*");
+    }
     new MutationObserver(scheduleDraw).observe(document.body, {
       subtree: true, childList: true, attributes: true, characterData: true,
     });
-    new ResizeObserver(scheduleDraw).observe(document.body);
-    parent.postMessage({ type: "mockup-kit/ready" }, "*");
+    new MutationObserver(reportNamedItems).observe(document.body, {
+      subtree: true, childList: true, attributes: true, attributeFilter: ["data-name"],
+    });
+    const dimensions = new ResizeObserver(() => {
+      scheduleDraw();
+      reportGeometry();
+    });
+    dimensions.observe(document.body);
+    dimensions.observe(document.documentElement);
+    reportNamedItems();
+    reportGeometry("mockup-kit/ready");
   }, { once: true });
 }
 
@@ -154,8 +261,12 @@ function themeVariables(variables) {
 function mockupDocument(markup, variables, scheme) {
   const page = new DOMParser().parseFromString(markup, "text/html");
   // A chat mock-up wraps itself in <details> so it collapses in a thread; full screen shows it open, without the wrapper's summary.
-  page.querySelectorAll("details").forEach(details => { details.open = true; });
-  page.querySelectorAll("body > details > summary").forEach(summary => { summary.remove(); });
+  const bodyContent = Array.from(page.body.children).filter(element => !element.matches("script, style, template"));
+  const wrapper = bodyContent.length === 1 && bodyContent[0].matches("details:not([id], [data-name])") && bodyContent[0];
+  if (wrapper) {
+    wrapper.open = true;
+    wrapper.querySelector(":scope > summary")?.remove();
+  }
   const theme = page.createElement("style");
   const vars = Object.entries(themeVariables(variables))
     .filter(([name]) => /^--[a-z0-9-]+$/.test(name))

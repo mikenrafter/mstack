@@ -11,6 +11,7 @@
   const add = byId("add");
 
   const requests = new Map();
+  const encoder = new TextEncoder();
   let nextRequest = 1;
   let context = {};
   let initialized = false;
@@ -22,8 +23,16 @@
   let sending = false;
   let actionStatus = "";
   let saveStatus = "";
-  let queuedContext;
-  let contextWriter;
+  const contextWrites = new Set();
+  const touchedNames = new Set();
+  let latestWrite = 0;
+  let newestAcknowledged = 0;
+  let needsContextRewrite = false;
+  let latestSnapshot;
+  let namedItems = [];
+  let scrollDirty = false;
+  let scrollTimer;
+  let lastScrollWrite = -Infinity;
 
   function post(message) {
     parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
@@ -58,9 +67,8 @@
   }
 
   function fitsContext(feedback) {
-    const { content, structuredContent } = snapshot(feedback);
-    const combined = content[0].text + "\n" + JSON.stringify(structuredContent);
-    return new TextEncoder().encode(combined).byteLength <= 16 * 1024;
+    const json = JSON.stringify(feedback);
+    return encoder.encode([heading(feedback), json, json].join("\n")).byteLength <= 16 * 1024;
   }
 
   function showStatus() {
@@ -70,57 +78,152 @@
     resize();
   }
 
-  function persist() {
+  function persist(bounded = fitItems(state)) {
+    if (!bounded) return;
+    state = bounded;
+    scrollDirty = false;
     try {
       localStorage.setItem(storageKey, JSON.stringify(state));
     } catch {
       // T3 can give this document an opaque origin.
     }
-    queuedContext = snapshot(state);
-    if (contextWriter) return contextWriter;
-    contextWriter = (async () => {
-      while (queuedContext) {
-        const next = queuedContext;
-        queuedContext = undefined;
-        try {
-          await request("ui/update-model-context", next, 5_000);
-          saveStatus = "";
-        } catch {
-          saveStatus = "T3 could not autosave feedback.";
-        }
-        showStatus();
-      }
-      contextWriter = undefined;
-    })();
-    return contextWriter;
+    latestSnapshot = snapshot(state);
+    writeContext();
   }
 
-  function change(next) {
-    if (!fitsContext(next)) {
+  function writeContext() {
+    const sequence = ++latestWrite;
+    const write = request("ui/update-model-context", latestSnapshot, 5_000)
+      .then(() => settle(""), () => settle("T3 could not autosave feedback."))
+      .finally(() => {
+        contextWrites.delete(write);
+        if (contextWrites.size === 0 && needsContextRewrite) {
+          needsContextRewrite = false;
+          writeContext();
+        }
+      });
+    contextWrites.add(write);
+
+    function settle(status) {
+      if (!status) {
+        needsContextRewrite = sequence < newestAcknowledged;
+        newestAcknowledged = Math.max(newestAcknowledged, sequence);
+      }
+      if (sequence === latestWrite) {
+        saveStatus = status;
+        showStatus();
+      }
+    }
+  }
+
+  async function waitForSaves() {
+    while (contextWrites.size) await Promise.all(contextWrites);
+  }
+
+  function fitItems(feedback) {
+    if (fitsContext(feedback)) return feedback;
+    const items = { ...feedback.items };
+    const oldest = Object.keys(items).sort((left, right) => items[left].changedAt - items[right].changedAt);
+    const bounded = { ...feedback, items };
+    for (const key of oldest) {
+      delete items[key];
+      if (fitsContext(bounded)) return bounded;
+    }
+    return null;
+  }
+
+  function saveProgress(checkHalfway = true) {
+    const { documentHeight, viewportHeight } = state.page;
+    const halfway = checkHalfway && !state.halfwayRequested && !sending &&
+      context.displayMode === "fullscreen" && (state.scroll.max >= 0.5 ||
+        (viewportHeight > 0 && documentHeight <= viewportHeight &&
+          namedItems.length > 0 && namedItems.filter(name => touchedNames.has(name)).length * 2 >= namedItems.length));
+    if (halfway) state = { ...state, halfwayRequested: true };
+    persist(state);
+    if (halfway) void sendFeedback(true);
+  }
+
+  function change(next, checkHalfway = true) {
+    const bounded = fitItems(next);
+    if (!bounded) {
       actionStatus = "Feedback has reached T3’s storage limit.";
       showStatus();
       return false;
     }
-    state = next;
+    state = bounded;
     actionStatus = "";
-    persist();
+    saveProgress(checkHalfway);
     renderFeedback();
     return true;
+  }
+
+  function updateGeometry({ documentHeight, viewportHeight, current }) {
+    if (!Number.isSafeInteger(documentHeight) || !Number.isSafeInteger(viewportHeight) ||
+        documentHeight < 0 || viewportHeight < 0 || !Number.isFinite(current) ||
+        current < 0 || current > 1) return;
+    if (state.page.documentHeight === documentHeight && state.page.viewportHeight === viewportHeight &&
+        state.scroll.current === current) return;
+    state = {
+      ...state,
+      page: { ...state.page, documentHeight, viewportHeight },
+      scroll: { current, max: Math.max(current, state.scroll.max) },
+    };
+    scrollDirty ||= latestWrite > 0 || current > 0 || state.scroll.max > 0;
+  }
+
+  function flushScroll(checkHalfway = true) {
+    clearTimeout(scrollTimer);
+    scrollTimer = undefined;
+    if (!scrollDirty) return;
+    lastScrollWrite = performance.now();
+    const bounded = fitItems(state);
+    if (bounded) {
+      state = bounded;
+      saveProgress(checkHalfway);
+    }
+  }
+
+  function scheduleScroll() {
+    if (!scrollDirty || scrollTimer !== undefined) return;
+    const remaining = lastScrollWrite + 1_000 - performance.now();
+    if (remaining <= 0) flushScroll();
+    else scrollTimer = setTimeout(flushScroll, remaining);
+  }
+
+  function updateItems(next, reports) {
+    const items = new Map(Object.entries(next.items));
+    for (const report of reports) {
+      if (!report) continue;
+      const { key, named, elementPath, ...value } = report;
+      if (typeof key !== "string" || !key || typeof elementPath !== "string") continue;
+      if (named) touchedNames.add(key);
+      const hasNote = Boolean(items.get(key)?.hasNote) ||
+        next.notes.some(entry => entry.elementPath === elementPath);
+      items.delete(key);
+      items.set(key, { ...value, named, hasNote, changedAt: performance.timeOrigin + performance.now(), sent: false });
+    }
+    return { ...next, items: Object.fromEntries(items) };
   }
 
   function isSelection(selection) {
     return typeof selection?.elementPath === "string" && selection.elementPath.length > 0 &&
       selection.elementPath.length <= 512 && typeof selection.snippet === "string" &&
-      selection.snippet.length <= 80 && Number.isSafeInteger(selection.viewportWidth) &&
+      selection.snippet.length <= 160 && Number.isSafeInteger(selection.viewportWidth) &&
       selection.viewportWidth > 0;
   }
 
   function loadState(args) {
     const { path, title = "", version = "" } = args;
+    const page = {
+      path, title: title.trim() || path.split("/").at(-1), version: version.trim(),
+      documentHeight: 0, viewportHeight: 0,
+    };
     state = {
-      path,
-      title: title.trim() || path.split("/").at(-1),
-      version: version.trim(),
+      path, title: page.title, version: page.version,
+      page,
+      scroll: { current: 0, max: 0 },
+      items: {},
+      halfwayRequested: false,
       notes: [],
       selection: null,
       draft: "",
@@ -131,7 +234,10 @@
       if (saved?.path === path && saved.version === state.version &&
           typeof saved.draft === "string" && Array.isArray(saved.notes) &&
           (saved.selection === null || isSelection(saved.selection))) {
-        state = { ...saved, title: state.title };
+        state = { ...state, ...saved, title: page.title, page, scroll: { current: 0, max: saved.scroll?.max ?? 0 } };
+        for (const [key, item] of Object.entries(state.items)) {
+          if (item.named) touchedNames.add(key);
+        }
       }
     } catch {
       // The default state also covers unavailable storage and invalid JSON.
@@ -197,55 +303,76 @@
   }
 
   function updateHost(changes) {
-    const wasFullscreen = context.displayMode === "fullscreen";
+    const leaving = context.displayMode === "fullscreen" &&
+      changes.displayMode !== undefined && changes.displayMode !== "fullscreen";
+    if (leaving) {
+      flushScroll();
+      editing = false;
+    }
     context = { ...context, ...changes };
     const root = document.documentElement;
     if (context.theme === "light" || context.theme === "dark") root.style.colorScheme = context.theme;
     for (const [name, value] of Object.entries(themeVariables(context.styles?.variables))) {
       if (name.startsWith("--") && typeof value === "string") root.style.setProperty(name, value);
     }
-    if (wasFullscreen && context.displayMode !== "fullscreen" && !sending) {
-      void finish(false);
-    }
     render();
   }
 
-  function addNote() {
+  function addNote(checkHalfway = true) {
     const text = state.draft.trim();
     if (!text || !state.selection) return true;
-    return change({ ...state, draft: "", selection: null, notes: [...state.notes, {
+    const { elementPath, snippet, viewportWidth, itemKey = elementPath, named = false } = state.selection;
+    const next = { ...state, draft: "", selection: null, notes: [...state.notes, {
       number: state.notes.length + 1,
       path: state.path,
       version: state.version,
-      ...state.selection,
+      elementPath, snippet, viewportWidth,
       text,
       sent: false,
-    }] });
+    }] };
+    const previous = Object.hasOwn(state.items, itemKey) ? state.items[itemKey] : {};
+    const item = { ...previous, named, hasNote: true, changedAt: performance.timeOrigin + performance.now(), sent: false };
+    return change({ ...next, items: { ...state.items, [itemKey]: item } }, checkHalfway);
   }
 
-  async function finish(exit) {
-    if (sending) return;
-    if (state && !addNote()) return;
-    const unsent = state?.notes.filter(entry => !entry.sent) ?? [];
-    editing = false;
+  async function sendFeedback(halfway) {
+    const exit = !halfway;
+    const unsentNotes = state.notes.filter(entry => !entry.sent);
+    const unsentItems = Object.entries(state.items).filter(([, item]) => !item.sent);
+    if (exit) editing = false;
     sending = true;
     renderFeedback();
     try {
-      if (unsent.length) {
-        await contextWriter;
-        const list = unsent.map(entry => entry.number + ". " + entry.snippet + " — " + entry.text);
-        const notes = unsent.map(({ sent, ...entry }) => entry);
-        const json = JSON.stringify({ path: state.path, version: state.version, notes });
-        const text = [heading(state), ...list, "", json].join("\n");
+      if (halfway || unsentNotes.length || unsentItems.length) {
+        await waitForSaves();
+        const list = unsentNotes.map(entry => entry.number + ". " + entry.snippet + " — " + entry.text);
+        const notes = unsentNotes.map(({ sent, ...entry }) => entry);
+        const items = Object.fromEntries(unsentItems.map(([key, { sent, ...item }]) => [key, item]));
+        const json = JSON.stringify({ path: state.path, version: state.version, notes, items });
+        const headingText = halfway ? heading(state) + " Halfway notice" : heading(state);
+        const text = [headingText, ...list, "", json].join("\n");
         try {
           const reply = await request("ui/message", { role: "user", content: [{ type: "text", text }] }, 0);
           if (reply?.isError) throw new Error("T3 did not send the message.");
         } catch {
-          actionStatus = "Not sent. Your notes are still here.";
+          actionStatus = halfway ? "Halfway notice was not sent. Done can send your feedback." :
+            "Not sent. Your notes are still here.";
           return;
         }
-        state = { ...state, notes: state.notes.map(entry => ({ ...entry, sent: true })) };
-        await persist();
+
+        const acknowledged = { ...state.items };
+        for (const [key, item] of unsentItems) {
+          if (Object.hasOwn(acknowledged, key) && acknowledged[key] === item) {
+            acknowledged[key] = { ...item, sent: true };
+          }
+        }
+        state = {
+          ...state,
+          notes: state.notes.map(entry => unsentNotes.includes(entry) ? { ...entry, sent: true } : entry),
+          items: acknowledged,
+        };
+        persist();
+        await waitForSaves();
       }
       if (exit && context.displayMode === "fullscreen") {
         try {
@@ -262,16 +389,40 @@
     }
   }
 
+  function finish() {
+    if (sending || !state || !addNote(false)) return;
+    flushScroll(false);
+    void sendFeedback(false);
+  }
+
   window.addEventListener("message", async event => {
     const message = event.data;
     if (event.source === preview.contentWindow && message?.type) {
       if (message.type === "mockup-kit/ready") {
         frameReady = true;
+        updateGeometry(message);
+        scheduleScroll();
         renderFeedback();
+      } else if (message.type === "mockup-kit/geometry" && context.displayMode === "fullscreen") {
+        updateGeometry(message);
+        scheduleScroll();
+      } else if (message.type === "mockup-kit/named-items" && Array.isArray(message.names)) {
+        namedItems = message.names;
+        if (touchedNames.size && context.displayMode === "fullscreen") {
+          scrollDirty = true;
+          scheduleScroll();
+        }
+      } else if (message.type === "mockup-kit/items" && Array.isArray(message.items) &&
+          context.displayMode === "fullscreen") {
+        updateGeometry(message);
+        change(updateItems(state, message.items));
       } else if (message.type === "mockup-kit/selected" && editing && !sending) {
-        if (isSelection(message.selection)) {
+        if (isSelection(message.selection) && typeof message.item?.key === "string") {
           const { elementPath, snippet, viewportWidth } = message.selection;
-          change({ ...state, selection: { elementPath, snippet, viewportWidth } });
+          const { key: itemKey, named } = message.item;
+          updateGeometry(message);
+          const next = { ...state, selection: { elementPath, snippet, viewportWidth, itemKey, named } };
+          change(updateItems(next, [message.item]));
         } else {
           actionStatus = "Choose a nearby element for this note.";
           showStatus();
@@ -298,8 +449,9 @@
         updateHost(message.params);
         break;
       case "ui/resource-teardown":
-        if (state && saveStatus) await persist();
-        else if (contextWriter) await contextWriter;
+        flushScroll(false);
+        if (state && saveStatus) persist();
+        await waitForSaves();
         post({ id: message.id, result: {} });
         break;
     }
@@ -326,9 +478,10 @@
     addNote();
   });
   note.addEventListener("input", () => {
-    if (!change({ ...state, draft: note.value })) note.value = state.draft;
+    if (!change({ ...state, draft: note.value }, false)) note.value = state.draft;
   });
-  done.addEventListener("click", () => void finish(true));
+  done.addEventListener("click", finish);
+  window.addEventListener("pagehide", () => flushScroll(false));
 
   let lastHeight = 0;
   function resize() {

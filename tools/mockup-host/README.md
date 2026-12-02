@@ -2,7 +2,7 @@
 
 Mock-up host lets an agent put a full-screen HTML mock-up with element feedback in a T3 Code thread.
 
-The thread shows one **Open** button for each mock-up. **Feedback** lets a reviewer tap elements and leave numbered notes. **Hide notes** collapses the editor and restores the mock-up's normal controls. **Done** sends the unsent notes in one message and returns to the thread after approval.
+The thread shows one **Open** button for each mock-up. **Feedback** lets a reviewer tap elements and leave numbered notes. **Hide notes** collapses the editor and restores the mock-up's normal controls. **Done** sends unsent feedback in one message and returns to the thread after approval.
 
 ## Start the server
 
@@ -26,9 +26,11 @@ Use a self-contained UTF-8 `.html` file up to 5 MiB under a top-level `*.researc
 
 ## Feedback and confirmation
 
-T3 receives the current feedback state as model context as you edit. This saves notes silently without starting a turn. The state includes any draft text, the saved notes and their send status. T3 allows 16 KiB for the text and structured state together.
+T3 saves each control change, feedback selection, and note as it happens. These saves update model context without starting an agent turn. The context includes the draft, notes, preview dimensions, scroll progress, and the state of items you have interacted with. Scroll saves run at most once a second and flush when you leave. When feedback approaches T3's 16 KiB limit, the kit drops older item states first to make room for notes.
 
-A send always asks for one confirmation. If you decline, **Done** can retry the batch while the app is open. Use **Done** to leave on mobile. T3's native back and close controls can remove the app before it can ask you to send. The kit also saves to localStorage where the host allows it. T3's opaque sandbox can block localStorage, so a recreated app may open without restoring its draft even though T3 received it as model context.
+The kit asks to send a halfway notice when you scroll halfway down the page. On a page that fits on screen, it asks when you have interacted with half the named items. The notice includes your notes and item states so far. **Done** sends any feedback still waiting to be sent. If you decline the halfway notice, **Done** can send that feedback later. T3 returns the mock-up to the thread when it asks for confirmation.
+
+The kit also saves to localStorage where the host allows it. If T3 blocks localStorage and recreates the app, the app can lose its draft and send status even though T3 saved the previous feedback as model context.
 
 ## Tests
 

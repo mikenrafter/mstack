@@ -25,6 +25,7 @@ const fixture = `<!doctype html>
 <section id="sheet" hidden><p>First answer</p><p>Second answer</p></section>
 <svg width="240" height="60"><rect id="d1-build" data-name="D1 · card · Build slice" x="0" y="0" width="240" height="60" fill="#333"/>
 <text x="20" y="35" data-name="D1 · card · Build slice" data-for="d1-build">Build slice</text></svg>
+<span data-name="Section caption">Caption</span><span data-name="Footer">Footer</span>
 </body></html>`;
 const policy = [
   "default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'",
@@ -41,10 +42,17 @@ function runHost(args, markup) {
   window.decline = false;
   window.inlineOnConfirm = true;
   window.holdContextReplies = false;
+  const pendingContexts = new Map();
 
   function post(payload) {
     frame.contentWindow.postMessage({ jsonrpc: "2.0", ...payload }, "*");
   }
+
+  window.releaseContext = id => {
+    window.durableContext = pendingContexts.get(id);
+    pendingContexts.delete(id);
+    post({ id, result: {} });
+  };
 
   window.mount = (displayMode = "inline", opaque = true, version = args.version, html = markup) => {
     markup = html;
@@ -90,8 +98,8 @@ function runHost(args, markup) {
         break;
       case "ui/update-model-context":
         window.contexts.push(params);
-        if (window.holdContextReplies) break;
-        post({ id, result: {} });
+        pendingContexts.set(id, params);
+        if (!window.holdContextReplies) window.releaseContext(id);
         break;
       case "ui/message":
         if (window.inlineOnConfirm) window.changeMode("inline");
@@ -219,10 +227,16 @@ test("opaque shell runs the mock-up, pins two targets, and retries a refused sen
     await launch.tap();
     await app.getByRole("button", { name: "Done" }).waitFor();
     await page.evaluate(() => { window.decline = false; window.changeMode("inline"); });
+    await launch.waitFor();
+    assert.equal(await page.evaluate(() => window.calls.filter(call => call.method === "ui/message").length), 1);
+    await launch.tap();
+    await app.getByRole("button", { name: "Done" }).tap();
     await waitForContext(page, state => state.notes.length === 2 && state.notes.every(note => note.sent));
-    const text = "[mock-up feedback · Form v2]\n1. Answer sheet — Make the title shorter.\n" +
-      "2. Second answer — This answer needs a source.\n\n" + JSON.stringify({ path, version: "v2", notes: expected.map(({ sent, ...note }) => note) });
-    assert.deepEqual(await page.evaluate(() => window.accepted), [text]);
+    const [text] = await page.evaluate(() => window.accepted);
+    assert.ok(text.startsWith("[mock-up feedback · Form v2]\n1. Answer sheet — Make the title shorter.\n" +
+      "2. Second answer — This answer needs a source.\n"));
+    const sent = JSON.parse(text.split("\n").at(-1));
+    assert.deepEqual(sent.notes, expected.map(({ sent, ...note }) => note));
     assert.equal(await page.evaluate(() => window.calls.filter(call => call.method === "ui/message").length), 2);
   });
 });
@@ -282,23 +296,12 @@ async function mountTelemetry(page, app, markup) {
     window.inlineOnConfirm = false;
     window.mount("fullscreen", true, "v2", html);
   }, "<!doctype html>" + markup);
-  await app.getByRole("button", { name: "Feedback" }).waitFor();
-  await app.locator("#toggle").evaluate(button => {
-    if (button.disabled) return new Promise(resolve => {
-      const observer = new MutationObserver(() => {
-        if (!button.disabled) {
-          observer.disconnect();
-          resolve();
-        }
-      });
-      observer.observe(button, { attributes: true, attributeFilter: ["disabled"] });
-    });
-  });
+  await app.locator("#toggle:enabled").waitFor();
 }
 
 test("control changes save with feedback hidden while timers and earlier replies are pending", async () => {
   // why: selection saves must survive a reviewer leaving immediately after changing a control.
-  // catches: a debounce or a pending host acknowledgement blocking the next context write.
+  // catches: waiting for a timer or an earlier acknowledgement, or leaving the host with a stale snapshot.
   await withHost(async (page, app, preview) => {
     await mountTelemetry(page, app,
       '<input id="check" type="checkbox"><select data-name="Choice"><option>A</option><option>B</option></select>');
@@ -317,6 +320,13 @@ test("control changes save with feedback hidden while timers and earlier replies
     assert.equal(saved.items.Choice.hasNote, false);
     assert.ok(Number.isFinite(saved.items.Choice.changedAt));
     assert.ok(await page.evaluate(() => window.contexts.length) > writes);
+    await page.evaluate(() => {
+      const contextWrites = window.calls.filter(call => call.method === "ui/update-model-context");
+      window.holdContextReplies = false;
+      window.releaseContext(contextWrites.at(-1).id);
+      window.releaseContext(contextWrites.at(-2).id);
+    });
+    await page.waitForFunction(() => window.durableContext?.structuredContent.items.Choice?.value === "B");
   });
 });
 
@@ -365,7 +375,8 @@ test("a non-scrolling page sends only when half its named items have been touche
     await page.waitForFunction(() => window.accepted.length === 1);
     const [message] = await page.evaluate(() => window.accepted);
     assert.match(message, /halfway/i);
-    assert.deepEqual(Object.keys(JSON.parse(message.split("\n").at(-1)).items), ["A", "B"]);
+    const items = JSON.parse(message.split("\n").at(-1)).items;
+    assert.deepEqual(Object.keys(items).filter(key => items[key].named), ["A", "B"]);
   });
 });
 
@@ -391,8 +402,91 @@ test("oversized item state evicts older entries and preserves notes", async () =
     }
     const latest = contexts.at(-1).structuredContent;
     assert.equal(latest.notes[0].text, "Keep this note.");
-    assert.equal(latest.items["#target"].hasNote, true);
+    assert.equal(latest.notes[0].elementPath, "#target");
     assert.equal(latest.items["#item-0"], undefined);
     assert.equal(latest.items["#item-29"].value, "🌲".repeat(250));
+  });
+});
+
+test("radio changes update touched peers and details report their actual open state", async () => {
+  // why: a change can affect another control and nested disclosures need their authored initial state.
+  // catches: keeping an unchecked radio marked checked or stripping an interactive summary.
+  await withHost(async (page, app, preview) => {
+    await mountTelemetry(page, app,
+      '<input id="first" name="choice" type="radio"><input id="second" name="choice" type="radio">' +
+      '<details id="details"><summary>More</summary>Details</details>');
+    await preview.locator("#first").check();
+    await waitForContext(page, state => state.items?.["#first"]?.checked === true);
+    await preview.locator("#second").check();
+    await waitForContext(page, state => state.items?.["#second"]?.checked === true &&
+      state.items["#first"]?.checked === false);
+    const before = await page.evaluate(() => window.contexts.at(-1).structuredContent);
+    assert.equal(before.items["#details"], undefined);
+    assert.equal(await preview.locator("#details").evaluate(element => element.open), false);
+    await preview.getByText("More", { exact: true }).tap();
+    await waitForContext(page, state => state.items["#details"]?.open === true);
+    await preview.getByText("More", { exact: true }).tap();
+    await waitForContext(page, state => state.items["#details"]?.open === false);
+  });
+});
+
+test("a declined halfway confirmation stays once per saved version and Done can send the notes", async () => {
+  // why: T3 takes the app inline to ask for approval, and a decline must leave notes available.
+  // catches: retrying halfway after a same-version remount or marking a declined note sent.
+  await withHost(async (page, app, preview) => {
+    await page.evaluate(() => {
+      window.decline = true;
+      window.mount("fullscreen", false, "v2",
+        '<!doctype html><button id="target">Target</button><div style="height:2200px"></div>');
+    });
+    await app.getByRole("button", { name: "Feedback" }).tap();
+    await leaveNote(app, preview.locator("#target"), "Awaiting approval.");
+    await preview.locator("body").evaluate(() => scrollTo(0, 1600));
+    await app.locator("#inline-status").getByText("Halfway notice was not sent.", { exact: false }).waitFor();
+    const declined = await page.evaluate(() => window.contexts.at(-1).structuredContent);
+    assert.equal(declined.notes[0].sent, false);
+    assert.equal(await page.evaluate(() => window.accepted.length), 0);
+    await page.evaluate(() => {
+      window.decline = false;
+      window.mount("fullscreen", false);
+    });
+    await app.locator("#toggle:enabled").waitFor();
+    await preview.locator("body").evaluate(() => scrollTo(0, 1500));
+    await waitForContext(page, state => state.scroll?.current >= 0.5 && state.notes.length === 1);
+    assert.equal(await page.evaluate(() => window.calls.filter(call => call.method === "ui/message").length), 1);
+    await app.getByRole("button", { name: "Done" }).tap();
+    await page.waitForFunction(() => window.accepted.length === 1);
+    assert.match(await page.evaluate(() => window.accepted[0]), /Awaiting approval\./);
+  });
+});
+
+test("scroll saves are throttled and back flushes the latest position silently", async () => {
+  // why: scroll updates can wait briefly, but leaving the preview must preserve the last position.
+  // catches: writing every scroll event, dropping the pending write, or asking to send when going back.
+  await withHost(async (page, app, preview) => {
+    await mountTelemetry(page, app, '<div style="height:2200px"></div>');
+    await app.locator("html").evaluate(() => {
+      const now = performance.now();
+      Object.defineProperty(performance, "now", { value: () => now });
+      const schedule = window.setTimeout.bind(window);
+      window.setTimeout = (callback, delay) => delay <= 1000 ? 0 : schedule(callback, delay);
+      window.addEventListener("message", event => {
+        if (event.data?.type === "mockup-kit/geometry") window.lastFraction = event.data.current;
+      });
+    });
+    await preview.locator("body").evaluate(() => scrollTo(0, 200));
+    await waitForContext(page, state => state.scroll?.current > 0);
+    const count = await page.evaluate(() => window.contexts.length);
+    const first = await app.locator("html").evaluate(() => window.lastFraction);
+    await preview.locator("body").evaluate(() => scrollTo(0, 400));
+    const frame = await (await page.locator("#app").elementHandle()).contentFrame();
+    await frame.waitForFunction(fraction => window.lastFraction > fraction, first);
+    const latest = await app.locator("html").evaluate(() => window.lastFraction);
+    assert.equal(await page.evaluate(() => window.contexts.length), count);
+    await page.evaluate(() => window.changeMode("inline"));
+    await page.waitForFunction(fraction =>
+      window.contexts.at(-1).structuredContent.scroll.current === fraction, latest);
+    assert.equal(await page.evaluate(() => window.contexts.length), count + 1);
+    assert.equal(await page.evaluate(() => window.accepted.length), 0);
   });
 });
