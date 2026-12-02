@@ -1375,6 +1375,11 @@
           "evidence": [
             "/home/mini/Documents/repos/mstack.research/test-quality-core/install/report-ndl-hydrogen.md"
           ]
+        },
+        {
+          "pattern": "Unknown: insufficient attributed evidence.",
+          "status": "unknown",
+          "evidence": []
         }
       ],
       "weaknesses": [
@@ -1391,9 +1396,14 @@
           "evidence": [
             "/home/mini/Documents/repos/testquest.worktrees/ndl-hydrogen/tests/test_tq_ast_grep_literals.py"
           ]
+        },
+        {
+          "pattern": "Unknown: insufficient attributed evidence.",
+          "status": "unknown",
+          "evidence": []
         }
       ],
-      "mask": null,
+      "mask": [],
       "sample": 1
     }
   ],

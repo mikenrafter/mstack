@@ -80,6 +80,30 @@ items or earlier digests that could change how we work. State the cheapest
 credible check that could change our mind, and record its result, or the open
 question, beside the claim's source. Carry an open check into the next digest.
 
+Add a **Radar** part (owner, 2026-12-01). It follows the Thoughtworks Technology Radar and
+records movement, not a full inventory. Every idea, tool or technique that a digest proposes
+or tests becomes a *blip* with a stable ID. The radar lives in
+`research/practice-watch/radar.md`, one row per blip, and is updated in place. Each digest
+lists only the rows that moved, are new, or gained evidence:
+
+| id | quadrant | ring (was → now) | evidence | next check | revisit |
+|---|---|---|---|---|---|
+
+- **Quadrants:** delegation and feedback; tests and diagnostics; vocabularies and
+  representations; runtime and tooling. Place a blip by the decision it would change.
+- **Rings:**
+  - **Assess:** plausible here, with the next check named.
+  - **Trial:** a bounded pilot with a metric, an adverse outcome and a stop date. Its
+    result carries into the next digest.
+  - **Adopt:** local evidence clears the criterion for the stated scope, and the owner
+    approves the exact change.
+  - **Hold:** evidence against widening it, with what would reopen the question.
+- **Cited enthusiasm alone earns only Assess.** A blip's source quality (grade A to D) and
+  local confidence stay separate.
+- **First blips:** a Joshi-style recovery DSL (Assess), the Sol receipt check (Assess), and
+  the hedge trial (Trial). Their sources are in
+  `~/Documents/repos/mstack.research/unified-fields/`.
+
 Then end with a ranked list of at most five proposed changes. Open nothing
 upstream (`no-unsolicited-upstream`). The owner approves each change before
 anyone edits a skill.
