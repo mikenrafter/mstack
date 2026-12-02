@@ -20,7 +20,7 @@ next step, and prints the next reviewer brief.
                                            # escaped = found after delivery; counts toward recurrence
   review-ledger -l L checkpoint            # §6c answered
   review-ledger -l L owner-ok "<quote>"    # owner's pilot-build thumbs-up
-  review-ledger -l L new-approach          # after a step-back changed the approach
+  review-ledger -l L new-approach --mechanism TEXT  # after a step-back; names the cause
   review-ledger -l L next                  # one line: what to do now
   review-ledger -l L brief                 # the brief for the next round
   review-ledger -l L status                # rounds, open findings, next step
@@ -804,7 +804,9 @@ def _brief(led, step, why):
                 "Give one line of reason per kept id.\n" + "\n".join(lines))
     here = phase_rounds(led)
     if step == "STEP-BACK" and led.get("schema") == 2 and here[-1]["reviewer"].lower() == "fable":
-        return "You rejected this. What should I pivot to instead? At most 15 lines."
+        return ("You rejected this. First line: MECHANISM: the one parser, data source, design choice or habit\n"
+                "that produced the largest family of findings (not the findings themselves).\n"
+                "Then: What should I pivot to instead? Fix the mechanism, not the instances. At most 15 lines.")
     paths = (" -- " + " ".join(led["paths"])) if led.get("paths") else ""
     bars = led.get("concerns") or {}
     head = HEADER.format(repo=led["repo"], base=led["base"], intent=led["intent"], oos=led["out_of_scope"] or "-",
@@ -1542,11 +1544,14 @@ def cmd_cull(a):
 def cmd_flag(a):
     led = load(a.ledger)
     refuse_pending_exchange(led)
+    if a.cmd == "new-approach" and not (a.mechanism or "").strip():
+        sys.exit(_refuse("new-approach needs --mechanism: the cause behind the largest finding family"))
     if a.cmd == "checkpoint":
         if led.get("pilot") and not led.get("owner_ok"):
             sys.exit(_refuse("pilot checkpoint needs the owner's build thumbs-up; run owner-ok \"<quote>\""))
         led["checkpoint"] = True
     else:
+        led.setdefault("mechanisms", []).append({"approach": led["approach"], "text": a.mechanism.strip()})
         led["approach"] += 1
         led["checkpoint"] = False
     save(a.ledger, led)
@@ -1763,8 +1768,9 @@ def main(argv=None):
     o.add_argument("id")
     o.add_argument("status", choices=["fixed", "disagree", "declined", "pre-existing", "resolved", "escaped"])
     o.add_argument("--evidence", default="")
-    for name in ("checkpoint", "new-approach", "next", "status", "stash", "plan-status"):
+    for name in ("checkpoint", "next", "status", "stash", "plan-status"):
         sub.add_parser(name)
+    sub.add_parser("new-approach").add_argument("--mechanism")
     b = sub.add_parser("brief")
     b.add_argument("--model")
     b.add_argument("--family")

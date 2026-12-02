@@ -99,9 +99,14 @@ round's scores/verdict while preserving originals. Close settled findings with
 ## Step-back
 
 Round 3 below the bar: `next` returns STEP-BACK and `brief` prints a pivot
-question. Send it to a fresh Fable dialogue task with the review and objections: "You rejected this. What should I pivot to instead?
-At most 15 lines." Take the answer to the owner if it changes scope, then run
-`new-approach`.
+question. Send it to a fresh Fable dialogue task with the review and objections. The brief asks
+first for `MECHANISM:`, the one parser, data source, design choice or habit behind the largest
+family of findings, and then for a pivot that fixes that mechanism, not its instances. Take the
+answer to the owner if it changes scope, then run `new-approach --mechanism "<text>"`; it refuses
+without one and records it in the ledger (owner, 2026-12-02). Why: in tq's removed-absence stage,
+7 of 12 findings were Rust false positives from regex parsing; three rounds fixed them one by one,
+and the step-back lowered the Rust gate to advisory instead of naming the regexes. The owner then
+had the parsing moved to ast-grep.
 
 ## Nit cull
 
