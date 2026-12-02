@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Run mstack's own tests before every push (owner, 2026-12-02 retro: size and frontmatter checks were red
+# through several pushes and nobody saw it). Skip once with MSTACK_SKIP_PREPUSH=1 and say why in the commit.
+set -u
+[ "${MSTACK_SKIP_PREPUSH:-}" = 1 ] && { echo "pre-push: tests skipped (MSTACK_SKIP_PREPUSH=1)" >&2; exit 0; }
+root=$(git rev-parse --show-toplevel)
+dirs=${MSTACK_PREPUSH_TEST_DIRS:-"skills/build-loop/scripts/tests bin/tests"}
+for d in $dirs; do
+  if ! (cd "$root" && python3 -I -m unittest discover -s "$d" >/tmp/mstack-prepush.$$ 2>&1); then
+    tail -25 /tmp/mstack-prepush.$$ >&2; rm -f /tmp/mstack-prepush.$$
+    echo "pre-push: tests in $d failed; push blocked" >&2; exit 1
+  fi
+done
+rm -f /tmp/mstack-prepush.$$; echo "pre-push: mstack tests pass" >&2

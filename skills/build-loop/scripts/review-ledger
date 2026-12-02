@@ -728,6 +728,8 @@ Judge each finding against its own concern's bar; [concern: ..] is optional when
 Number new findings from {nid} up.
 A blocker or should needs a realistic reproduction under the threat model above: who does what,
 how often. A finding without one is not a round item: put it under HARDENING-STASH.
+Save each reproduction as a runnable script (a shell or Python file that builds the repo and runs the
+command) beside your reply, in rN-repros/ of the research folder, and name its path in the finding.
 A security finding needs an attacker the threat model includes. Anything outside it goes under HARDENING-STASH.
 Findings not needed for the current bars belong in HARDENING-STASH, not this round's fixes.
 If your reply has a blocker or should, put remaining nits under NIT-STASH and do not number them.

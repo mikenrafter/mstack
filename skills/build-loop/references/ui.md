@@ -42,6 +42,11 @@ the Claude agent cap. Skip it, and say so in the note, when vigil advice shows t
 budget past 90%. If Neon has not answered within about 10 minutes, carry on without it. Neon does
 not write mock-ups (rule above), and its brief carries the Neon brief lines in `quirks-neon.md`.
 
+**Notes that arrive mid-review go on a next-version list (owner, 2026-12-02 retro).** Number every
+owner note and Neon point that arrives while a version is out, and show that numbered list with the
+next version: done, changed, or not taken and why. One version absorbs a batch of notes; a note never
+waits for a later version without being listed.
+
 ## The brief (checked by `scripts/ui-brief-check`)
 
 Any brief that creates or changes a screen, widget, chart or page is a UI brief. Write it to a
