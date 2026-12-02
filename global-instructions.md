@@ -99,10 +99,10 @@ that file; a local edit here is overwritten on the next apply.
   slip P80 line in Mountain time first, then UTC. Send the line again whenever scope or a phase changes,
   and record each run's start and end in the plan. Test: the first status message for a new pilot or
   large feature carries that line, and the plan file exists.
-- When a new project starts, say whether it suits a whole-project trial in truss, or in Rue once Rue has
+- When a new repository is created (not a new feature in an existing one), say whether it suits a whole-project trial in truss, or in Rue once Rue has
   a tagged release, and why (owner, 2026-12-02; the owner wants to try both). A good truss fit is a CLI or
   library whose behaviour can be stated as contracts, on Linux or macOS, with no UI, Android or WASM.
-  Test: the first plan or brief for a new project carries one line naming truss, Rue or neither, with the
+  Test: the first plan or brief for a new repository carries one line naming truss, Rue or neither, with the
   reason.
 - Before starting a pass over several items (builds, deliveries, a batch of fixes), ask the owner once
   "anything else for this pass?" and fold the answer in, so late additions don't cost extra rounds
