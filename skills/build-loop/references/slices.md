@@ -80,15 +80,29 @@ while red waited.
 its own vigil hold instead of ending its turn. The orchestrator's hold covers all three, so a stalled
 agent raises `item overdue`.
 
-**Parallel agents wait warm (owner, 2026-12-02).** Red, green and reviewers running in parallel never
-end their turn to wait for each other. Each waits with the blocking vigil `keepalive` (no
-orchestrator mode, no `max_s`; vigil returns within 270 s, inside every provider's cache TTL) and
-calls it again until its event lands or a message arrives. Every red, green and reviewer brief in a
-pipeline says so. This is interim: the vigil pipeline watchdog (`wait_turn`, a window per provider,
-alarms; spec in `vigil.research/pipeline-watchdog/spec.md`) replaces it when it ships. Test (owner,
-2026-12-02): on the next sliced feature, no waiting agent goes cold (each transcript shows a wait
-return at least every provider TTL minus margin), green starts each slice within 5 minutes of red's
-gate-ok without an orchestrator message, and every window end and alarm is in the vigil ledger.
+**Parallel agents wait warm: the vigil pipeline watchdog (owner, 2026-12-02; vigil 9aca3d9).** Red,
+green and reviewers running in parallel never end their turn to wait for each other, and never wait
+on an orchestrator relay.
+- **Orchestrator, at pipeline start:** vigil `pipeline_create {id, feature, slice_log, roles}`. Roles
+  are `red`, `green` and `reviewer:<name>`, each with its `provider` (claude, codex or antigravity)
+  and its T3 thread. The defaults are `ahead_max 2`, `green_start_s 300` and `reviewer_lag 3`. Give
+  every role brief the pipeline id and its role name. Write `steer` and `pipeline-built` with
+  `pipeline_event`, and close with `pipeline_done`.
+- **Every role brief says:** "To wait for your next turn, call vigil `wait_turn {pipeline, role}` (CLI
+  `vigil wait-turn <pipeline> <role>`) and call it again while `next` says so. Act when it returns
+  an event. Log `green-start`, `green-done`, `whitebox-inline` and `review-done` with
+  `pipeline_event`. Never end your turn to wait."
+- **What vigil does:** each wait returns before that provider's cache lapses. Windows come from vigil's
+  cache constants: Claude with its own measured 1 h cache 3000 s, codex 270 s, antigravity 150 s,
+  unknown 270 s. A wait returns early when the role's turn event lands in the slice log. Alarms
+  arrive on the orchestrator's session hold, once per cause: `green-late`, `red-ahead`,
+  `reviewer-late` and `role-cold`. Act on each one. `pipeline_status` shows one row per role.
+- **Test (owner, 2026-12-02):** on the next sliced feature, no waiting agent goes cold (each
+  transcript shows a wait return at least every provider TTL minus margin). Green starts each slice
+  within 5 minutes of red's gate-ok without an orchestrator message. Every window end and alarm is
+  in vigil's `pipeline-ledger.jsonl`. Until a feature has passed this test, keep the old fallback
+  ready: if `wait_turn` is missing from a role's tools (a thread started before the install), that
+  role waits with the blocking vigil `keepalive` instead.
 
 ## Threads: continue or start fresh (owner, 2026-12-01)
 
