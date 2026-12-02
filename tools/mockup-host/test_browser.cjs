@@ -40,12 +40,14 @@ function runHost(args, markup) {
   window.accepted = [];
   window.decline = false;
   window.inlineOnConfirm = true;
+  window.holdContextReplies = false;
 
   function post(payload) {
     frame.contentWindow.postMessage({ jsonrpc: "2.0", ...payload }, "*");
   }
 
-  window.mount = (displayMode = "inline", opaque = true, version = args.version) => {
+  window.mount = (displayMode = "inline", opaque = true, version = args.version, html = markup) => {
+    markup = html;
     mode = displayMode;
     args = { ...args, version };
     const nextFrame = document.createElement("iframe");
@@ -88,6 +90,7 @@ function runHost(args, markup) {
         break;
       case "ui/update-model-context":
         window.contexts.push(params);
+        if (window.holdContextReplies) break;
         post({ id, result: {} });
         break;
       case "ui/message":
@@ -271,5 +274,125 @@ test("a note on a named diagram part reports its name and the shape it names", a
     const [note] = await page.evaluate(() => window.contexts.at(-1).structuredContent.notes);
     assert.equal(note.elementPath, "#d1-build");
     assert.equal(note.snippet, "D1 · card · Build slice");
+  });
+});
+
+async function mountTelemetry(page, app, markup) {
+  await page.evaluate(html => {
+    window.inlineOnConfirm = false;
+    window.mount("fullscreen", true, "v2", html);
+  }, "<!doctype html>" + markup);
+  await app.getByRole("button", { name: "Feedback" }).waitFor();
+  await app.locator("#toggle").evaluate(button => {
+    if (button.disabled) return new Promise(resolve => {
+      const observer = new MutationObserver(() => {
+        if (!button.disabled) {
+          observer.disconnect();
+          resolve();
+        }
+      });
+      observer.observe(button, { attributes: true, attributeFilter: ["disabled"] });
+    });
+  });
+}
+
+test("control changes save with feedback hidden while timers and earlier replies are pending", async () => {
+  // why: selection saves must survive a reviewer leaving immediately after changing a control.
+  // catches: a debounce or a pending host acknowledgement blocking the next context write.
+  await withHost(async (page, app, preview) => {
+    await mountTelemetry(page, app,
+      '<input id="check" type="checkbox"><select data-name="Choice"><option>A</option><option>B</option></select>');
+    await app.locator("html").evaluate(() => {
+      window.setTimeout = () => 0;
+    });
+    await page.evaluate(() => { window.holdContextReplies = true; });
+    await preview.locator("#check").check();
+    await waitForContext(page, state => state.items?.["#check"]?.checked === true);
+    const writes = await page.evaluate(() => window.contexts.length);
+    await preview.locator("select").selectOption("B");
+    await waitForContext(page, state => state.items?.Choice?.value === "B");
+    const saved = await page.evaluate(() => window.contexts.at(-1).structuredContent);
+    assert.ok(saved.page.documentHeight >= saved.page.viewportHeight);
+    assert.deepEqual([saved.page.path, saved.page.title, saved.page.version], [path, "Form", "v2"]);
+    assert.equal(saved.items.Choice.hasNote, false);
+    assert.ok(Number.isFinite(saved.items.Choice.changedAt));
+    assert.ok(await page.evaluate(() => window.contexts.length) > writes);
+  });
+});
+
+test("scrolling past halfway sends once and Done sends only later feedback", async () => {
+  // why: the agent can start with the first batch and gets only new work at Done.
+  // catches: sending early, sending every time halfway is crossed, or repeating acknowledged notes.
+  await withHost(async (page, app, preview) => {
+    await mountTelemetry(page, app, '<button id="target">Target</button><div style="height:2200px"></div>');
+    await app.getByRole("button", { name: "Feedback" }).tap();
+    await leaveNote(app, preview.locator("#target"), "First note.");
+    assert.equal(await page.evaluate(() => window.accepted.length), 0);
+    await preview.locator("body").evaluate(() => scrollTo(0, 1500));
+    await page.waitForFunction(() => window.accepted.length === 1);
+    await waitForContext(page, state => state.notes[0]?.sent);
+    const [first] = await page.evaluate(() => window.accepted);
+    assert.match(first, /halfway/i);
+    assert.match(first, /First note\./);
+    assert.equal(JSON.parse(first.split("\n").at(-1)).items["#target"].hasNote, true);
+    await preview.locator("body").evaluate(() => scrollTo(0, 0));
+    await waitForContext(page, state => state.scroll?.current === 0 && state.scroll.max >= 0.5);
+    await preview.locator("body").evaluate(() => scrollTo(0, 1600));
+    await waitForContext(page, state => state.scroll?.current > 0.5);
+    assert.equal(await page.evaluate(() => window.accepted.length), 1);
+    await leaveNote(app, preview.locator("#target"), "Later note.");
+    await app.getByRole("button", { name: "Done" }).tap();
+    await page.waitForFunction(() => window.accepted.length === 2);
+    const last = await page.evaluate(() => window.accepted.at(-1));
+    assert.match(last, /Later note\./);
+    assert.doesNotMatch(last, /First note\./);
+  });
+});
+
+test("a non-scrolling page sends only when half its named items have been touched", async () => {
+  // why: short mock-ups need a progress signal even when their scroll fraction is zero.
+  // catches: counting repeated touches or an unnamed item toward the threshold.
+  await withHost(async (page, app, preview) => {
+    await mountTelemetry(page, app,
+      '<button>Unnamed</button>' + ["A", "B", "C", "D"].map(name =>
+        '<button data-name="' + name + '">' + name + '</button>').join(""));
+    await preview.getByRole("button", { name: "Unnamed" }).tap();
+    await preview.locator('[data-name="A"]').tap();
+    await preview.locator('[data-name="A"]').tap();
+    await waitForContext(page, state => state.items?.A);
+    assert.equal(await page.evaluate(() => window.accepted.length), 0);
+    await preview.locator('[data-name="B"]').tap();
+    await page.waitForFunction(() => window.accepted.length === 1);
+    const [message] = await page.evaluate(() => window.accepted);
+    assert.match(message, /halfway/i);
+    assert.deepEqual(Object.keys(JSON.parse(message.split("\n").at(-1)).items), ["A", "B"]);
+  });
+});
+
+test("oversized item state evicts older entries and preserves notes", async () => {
+  // why: the host enforces a byte limit on the combined context payload.
+  // catches: counting characters, dropping notes, or keeping older items ahead of recent touches.
+  await withHost(async (page, app, preview) => {
+    await mountTelemetry(page, app, '<button id="target">Target</button>' +
+      Array.from({ length: 30 }, (_, index) => '<input id="item-' + index + '">').join(""));
+    await app.getByRole("button", { name: "Feedback" }).tap();
+    await leaveNote(app, preview.locator("#target"), "Keep this note.");
+    await app.getByRole("button", { name: "Hide notes" }).tap();
+    await preview.locator("input").evaluateAll(inputs => {
+      for (const input of inputs) {
+        input.value = "🌲".repeat(250);
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+    await waitForContext(page, state => state.items?.["#item-29"]);
+    const contexts = await page.evaluate(() => window.contexts);
+    for (const { content, structuredContent } of contexts) {
+      assert.ok(Buffer.byteLength(content[0].text + "\n" + JSON.stringify(structuredContent)) <= 16 * 1024);
+    }
+    const latest = contexts.at(-1).structuredContent;
+    assert.equal(latest.notes[0].text, "Keep this note.");
+    assert.equal(latest.items["#target"].hasNote, true);
+    assert.equal(latest.items["#item-0"], undefined);
+    assert.equal(latest.items["#item-29"].value, "🌲".repeat(250));
   });
 });
