@@ -1,0 +1,131 @@
+"use strict";
+
+function installMockupFeedback() {
+  let annotations = { enabled: false, selected: null, pins: [] };
+  let drawing = 0;
+
+  const layer = document.createElement("div");
+  const overlay = layer.attachShadow({ mode: "open" });
+  const markers = document.createElement("div");
+  overlay.append(markers);
+  layer.style.cssText = "all:initial!important;position:fixed!important;inset:0!important;" +
+    "pointer-events:none!important;z-index:2147483647!important";
+
+  function elementPath(element) {
+    const segments = [];
+    for (let node = element; node; node = node.parentElement) {
+      if (node.id) {
+        const id = "#" + CSS.escape(node.id);
+        if (document.querySelectorAll(id).length === 1) {
+          segments.unshift(id);
+          break;
+        }
+      }
+      const name = CSS.escape(node.localName);
+      const siblings = node.parentElement?.children ?? [node];
+      const sameType = Array.from(siblings).filter(sibling => sibling.localName === node.localName);
+      segments.unshift(sameType.length === 1 ? name : name + ":nth-of-type(" + (sameType.indexOf(node) + 1) + ")");
+    }
+    return segments.join(" > ");
+  }
+
+  function select(event) {
+    if (!annotations.enabled) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const element = event.target;
+    if (!(element instanceof Element) || element === layer) return;
+    const snippet = element.getAttribute("aria-label") || element.innerText ||
+      element.getAttribute("alt") || element.textContent || element.localName;
+    parent.postMessage({
+      type: "mockup-kit/selected",
+      selection: {
+        elementPath: elementPath(element),
+        snippet: snippet.replace(/\s+/g, " ").trim().slice(0, 80) || element.localName,
+        viewportWidth: innerWidth,
+      },
+    }, "*");
+  }
+
+  function blockActivation(event) {
+    if (!annotations.enabled) return;
+    if (event.type.startsWith("key") && ![" ", "Enter"].includes(event.key)) return;
+    event.stopImmediatePropagation();
+    if (["submit", "contextmenu", "auxclick"].includes(event.type)) event.preventDefault();
+  }
+
+  function draw() {
+    drawing = 0;
+    markers.replaceChildren();
+    const offsets = new Map();
+    function mark(selector, number) {
+      let element;
+      try {
+        element = document.querySelector(selector);
+      } catch {
+        return;
+      }
+      if (!element?.getClientRects().length) return;
+      const { top, right, bottom, left, width, height } = element.getBoundingClientRect();
+      if (bottom <= 0 || top >= innerHeight || right <= 0 || left >= innerWidth) return;
+      const marker = document.createElement("span");
+      marker.style.cssText = "position:absolute;box-sizing:border-box;color:HighlightText;";
+      if (number === undefined) {
+        Object.assign(marker.style, {
+          left: left + "px", top: top + "px", width: width + "px", height: height + "px",
+          outline: "2px solid Highlight", outlineOffset: "1px",
+        });
+      } else {
+        const offset = offsets.get(selector) ?? 0;
+        offsets.set(selector, offset + 1);
+        marker.textContent = number;
+        marker.setAttribute("aria-label", "Feedback note " + number);
+        Object.assign(marker.style, {
+          left: Math.max(0, Math.min(right, innerWidth) - 22 - offset * 23) + "px",
+          top: Math.max(0, top - 8) + "px",
+          minWidth: "20px", height: "20px", padding: "0 3px", borderRadius: "10px",
+          background: "Highlight", textAlign: "center", font: "700 12px/20px system-ui",
+        });
+      }
+      markers.append(marker);
+    }
+    if (annotations.selected) mark(annotations.selected);
+    for (const { elementPath, number } of annotations.pins) mark(elementPath, number);
+  }
+
+  function scheduleDraw() {
+    if (drawing === 0) drawing = requestAnimationFrame(draw);
+  }
+
+  window.addEventListener("click", select, true);
+  for (const name of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend",
+    "keydown", "keyup", "submit", "contextmenu", "auxclick"]) {
+    window.addEventListener(name, blockActivation, true);
+  }
+
+  window.addEventListener("message", event => {
+    if (event.source !== parent || event.data?.type !== "mockup-kit/annotations") return;
+    annotations = event.data;
+    scheduleDraw();
+  });
+
+  window.addEventListener("scroll", scheduleDraw, true);
+  window.addEventListener("resize", scheduleDraw);
+  window.addEventListener("DOMContentLoaded", () => {
+    document.documentElement.append(layer);
+    new MutationObserver(scheduleDraw).observe(document.body, {
+      subtree: true, childList: true, attributes: true, characterData: true,
+    });
+    new ResizeObserver(scheduleDraw).observe(document.body);
+    parent.postMessage({ type: "mockup-kit/ready" }, "*");
+  }, { once: true });
+}
+
+function mockupDocument(markup) {
+  const page = new DOMParser().parseFromString(markup, "text/html");
+  const feedback = page.createElement("script");
+  feedback.textContent = "(" + installMockupFeedback.toString() + ")()";
+  page.head.prepend(feedback);
+  const doctype = page.doctype ? new XMLSerializer().serializeToString(page.doctype) : "";
+  return new Blob([doctype, page.documentElement.outerHTML], { type: "text/html;charset=utf-8" });
+}

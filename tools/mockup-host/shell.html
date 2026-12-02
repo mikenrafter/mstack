@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock-up</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --feedback-bottom: calc(6rem + env(safe-area-inset-bottom));
+    color: var(--color-text-primary, CanvasText);
+    font: 14px/1.4 var(--font-sans, system-ui, sans-serif);
+  }
+  body { margin: 0 }
+  [hidden] { display: none !important }
+  button, textarea { font: inherit; color: inherit }
+  button {
+    background: var(--color-background-secondary, ButtonFace);
+    border: 1px solid var(--color-border-primary, GrayText);
+    border-radius: var(--border-radius-md, .5rem);
+    cursor: pointer;
+    padding: .4rem .75rem;
+  }
+  button:disabled { cursor: default; opacity: .6 }
+  button:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--color-ring-primary, Highlight);
+    outline-offset: 2px;
+  }
+  #launcher { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  #inline-status:empty, #feedback-status:empty { display: none }
+  #mockup {
+    position: fixed;
+    inset: 0 0 auto;
+    width: 100%;
+    height: calc(100% - var(--feedback-bottom) - 3rem);
+    border: 0;
+  }
+  #feedback {
+    position: fixed;
+    right: max(.75rem, env(safe-area-inset-right));
+    bottom: var(--feedback-bottom);
+    width: min(19rem, calc(100% - 1.5rem));
+    pointer-events: none;
+  }
+  #editor, #actions > * {
+    pointer-events: auto;
+  }
+  #actions { display: flex; justify-content: end; gap: .4rem }
+  #editor {
+    box-sizing: border-box;
+    width: 100%;
+    padding: .7rem;
+    margin: 0 0 .5rem;
+    border: 1px solid var(--color-border-primary, GrayText);
+    border-radius: var(--border-radius-md, .5rem);
+    background: var(--color-background-primary, Canvas);
+  }
+  #target { display: block; margin-bottom: .35rem; overflow-wrap: anywhere }
+  textarea {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    background: var(--color-background-primary, Canvas);
+    border: 1px solid var(--color-border-secondary, GrayText);
+    border-radius: var(--border-radius-md, .5rem);
+    padding: .4rem;
+    margin-bottom: .4rem;
+    font-size: 16px;
+    resize: vertical;
+  }
+  #feedback-status {
+    display: block;
+    background: var(--color-background-primary, Canvas);
+    border-radius: var(--border-radius-md, .5rem);
+    margin: 0 0 .5rem auto;
+    padding: .3rem .5rem;
+    width: fit-content;
+  }
+  #load-status { margin: .75rem }
+</style>
+</head>
+<body>
+<div id="inline">
+  <button id="launcher" type="button" hidden></button>
+  <span id="inline-status" role="status"></span>
+</div>
+<div id="fullscreen" hidden>
+  <div id="load-status" role="status"></div>
+  <iframe id="mockup" title="Mock-up" sandbox="allow-scripts allow-forms" hidden></iframe>
+  <section id="feedback" aria-label="Mock-up feedback">
+    <span id="feedback-status" role="status"></span>
+    <form id="editor" hidden>
+      <label for="note" id="target">Tap an element to leave a note.</label>
+      <textarea id="note" rows="2" aria-label="Feedback note" disabled></textarea>
+      <button id="add" type="submit" disabled>Add note</button>
+    </form>
+    <div id="actions">
+      <button id="toggle" type="button" disabled>Feedback</button>
+      <button id="exit" type="button">Done</button>
+    </div>
+  </section>
+</div>
+<!-- mockup-kit scripts -->
+</body>
+</html>
