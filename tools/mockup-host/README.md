@@ -26,11 +26,11 @@ Use a self-contained UTF-8 `.html` file up to 5 MiB under a top-level `*.researc
 
 ## Feedback and confirmation
 
-T3 saves each control change, feedback selection, and note as it happens. These saves update model context without starting an agent turn. The context includes the draft, notes, preview dimensions, scroll progress, and the state of items you have interacted with. Scroll saves run at most once a second and flush when you leave. When feedback approaches T3's 16 KiB limit, the kit drops older item states first to make room for notes.
+T3 saves each control change, feedback selection, and note as it happens. These saves update model context without starting an agent turn. The context includes the draft, notes, preview dimensions, scroll progress, and the state of items you have interacted with. Scroll saves run at most once a second and flush when you leave. In T3’s sandbox, scrolling alone leaves the previous saved feedback in place until you make a selection or edit. When feedback approaches T3's 16 KiB limit, the kit drops older item states first to make room for notes.
 
 The kit asks to send a halfway notice when you scroll halfway down the page. On a page that fits on screen, it asks when you have interacted with half the named items. The notice includes your notes and item states so far. **Done** sends any feedback still waiting to be sent. If you decline the halfway notice, **Done** can send that feedback later. T3 returns the mock-up to the thread when it asks for confirmation.
 
-The kit also saves to localStorage where the host allows it. If T3 blocks localStorage and recreates the app, the app can lose its draft and send status even though T3 saved the previous feedback as model context.
+When the host allows localStorage, the kit restores drafts, notes, and send status after reloading. T3’s sandbox blocks localStorage. If T3 recreates the app, it can ask for halfway confirmation again. The first new edit saves fresh feedback with a marker that indicates recovery was unavailable.
 
 ## Tests
 

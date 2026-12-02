@@ -291,11 +291,11 @@ test("a note on a named diagram part reports its name and the shape it names", a
   });
 });
 
-async function mountTelemetry(page, app, markup) {
-  await page.evaluate(html => {
+async function mountTelemetry(page, app, markup, opaque = true) {
+  await page.evaluate(({ html, opaque }) => {
     window.inlineOnConfirm = false;
-    window.mount("fullscreen", true, "v2", html);
-  }, "<!doctype html>" + markup);
+    window.mount("fullscreen", opaque, "v2", html);
+  }, { html: "<!doctype html>" + markup, opaque });
   await app.locator("#toggle:enabled").waitFor();
 }
 
@@ -304,7 +304,8 @@ test("control changes save with feedback hidden while timers and earlier replies
   // catches: waiting for a timer or an earlier acknowledgement, or leaving the host with a stale snapshot.
   await withHost(async (page, app, preview) => {
     await mountTelemetry(page, app,
-      '<input id="check" type="checkbox"><select data-name="Choice"><option>A</option><option>B</option></select>');
+       '<input id="check" type="checkbox"><select data-name="Choice"><option>A</option><option>B</option></select>' +
+      '<input id="text"><button id="note-target">Target</button>');
     await app.locator("html").evaluate(() => {
       window.setTimeout = () => 0;
     });
@@ -327,19 +328,39 @@ test("control changes save with feedback hidden while timers and earlier replies
       window.releaseContext(contextWrites.at(-2).id);
     });
     await page.waitForFunction(() => window.durableContext?.structuredContent.items.Choice?.value === "B");
+    await preview.locator("#text").fill("Text change");
+    await waitForContext(page, state => state.items["#text"]?.value === "Text change");
+    await app.getByRole("button", { name: "Feedback" }).tap();
+    await preview.locator("#note-target").tap();
+    await waitForContext(page, state => state.selection?.elementPath === "#note-target");
+    await app.locator("#note").fill("Immediate note");
+    await app.getByRole("button", { name: "Add note" }).tap();
+    await waitForContext(page, state => state.notes[0]?.text === "Immediate note");
   });
 });
+
+async function scrollFraction(preview, fraction) {
+  await preview.locator("body").evaluate((_, fraction) => {
+    const root = document.scrollingElement;
+    scrollTo(0, Math.round((root.scrollHeight - root.clientHeight) * fraction));
+  }, fraction);
+}
 
 test("scrolling past halfway sends once and Done sends only later feedback", async () => {
   // why: the agent can start with the first batch and gets only new work at Done.
   // catches: sending early, sending every time halfway is crossed, or repeating acknowledged notes.
   await withHost(async (page, app, preview) => {
-    await mountTelemetry(page, app, '<button id="target">Target</button><input id="unchanged" type="checkbox"><div style="height:2200px"></div>');
+    await mountTelemetry(page, app, '<button id="target">Target</button><input id="unchanged" data-name="Unchanged" type="checkbox"><div style="height:2200px"></div>');
     await preview.locator("#unchanged").check();
+    await waitForContext(page, state => state.items.Unchanged?.checked);
+    assert.equal(await page.evaluate(() => window.accepted.length), 0);
     await app.getByRole("button", { name: "Feedback" }).tap();
     await leaveNote(app, preview.locator("#target"), "First note.");
     assert.equal(await page.evaluate(() => window.accepted.length), 0);
-    await preview.locator("body").evaluate(() => scrollTo(0, 1500));
+    await scrollFraction(preview, 0.49);
+    await waitForContext(page, state => state.scroll?.current > 0.48);
+    assert.equal(await page.evaluate(() => window.accepted.length), 0);
+    await scrollFraction(preview, 0.51);
     await page.waitForFunction(() => window.accepted.length === 1);
     await waitForContext(page, state => state.notes[0]?.sent);
     const [first] = await page.evaluate(() => window.accepted);
@@ -357,7 +378,7 @@ test("scrolling past halfway sends once and Done sends only later feedback", asy
     const last = await page.evaluate(() => window.accepted.at(-1));
     assert.match(last, /Later note\./);
     assert.doesNotMatch(last, /First note\./);
-    assert.equal(JSON.parse(last.split("\n").at(-1)).items["#unchanged"], undefined);
+    assert.equal(JSON.parse(last.split("\n").at(-1)).items.Unchanged, undefined);
   });
 });
 
@@ -416,13 +437,15 @@ test("radio changes update touched peers and details report their actual open st
   // catches: keeping an unchecked radio marked checked or stripping an interactive summary.
   await withHost(async (page, app, preview) => {
     await mountTelemetry(page, app,
-      '<input id="first" name="choice" type="radio"><input id="second" name="choice" type="radio">' +
-      '<details id="details"><summary>More</summary>Details</details>');
+      '<input id="first" data-name="First" name="choice" type="radio"><input id="second" data-name="Second" name="choice" type="radio">' +
+      '<details id="details"><summary>More</summary>Details</details><details id="default-summary">Body</details><div style="height:2200px"></div>');
     await preview.locator("#first").check();
-    await waitForContext(page, state => state.items?.["#first"]?.checked === true);
+    await waitForContext(page, state => state.items?.First?.checked === true);
+    const count = await page.evaluate(() => window.contexts.length);
     await preview.locator("#second").check();
-    await waitForContext(page, state => state.items?.["#second"]?.checked === true &&
-      state.items["#first"]?.checked === false);
+    await waitForContext(page, state => state.items?.Second?.checked === true &&
+      state.items.First?.checked === false);
+    assert.equal(await page.evaluate(() => window.contexts.length), count + 1);
     const before = await page.evaluate(() => window.contexts.at(-1).structuredContent);
     assert.equal(before.items["#details"], undefined);
     assert.equal(await preview.locator("#details").evaluate(element => element.open), false);
@@ -430,6 +453,8 @@ test("radio changes update touched peers and details report their actual open st
     await waitForContext(page, state => state.items["#details"]?.open === true);
     await preview.getByText("More", { exact: true }).tap();
     await waitForContext(page, state => state.items["#details"]?.open === false);
+    await preview.locator("#default-summary").click({ position: { x: 5, y: 5 } });
+    await waitForContext(page, state => state.items["#default-summary"]?.open === true);
   });
 });
 
@@ -460,6 +485,11 @@ test("a declined halfway confirmation stays once per saved version and Done can 
     await app.getByRole("button", { name: "Done" }).tap();
     await page.waitForFunction(() => window.accepted.length === 1);
     assert.match(await page.evaluate(() => window.accepted[0]), /Awaiting approval\./);
+    await page.evaluate(() => window.mount("fullscreen", false, "v3"));
+    await app.locator("#toggle:enabled").waitFor();
+    await scrollFraction(preview, 0.6);
+    await page.waitForFunction(() => window.accepted.length === 2);
+    assert.match(await page.evaluate(() => window.accepted[1]), /v3.*Halfway notice/);
   });
 });
 
@@ -467,7 +497,7 @@ test("scroll saves are throttled and back flushes the latest position silently",
   // why: scroll updates can wait briefly, but leaving the preview must preserve the last position.
   // catches: writing every scroll event, dropping the pending write, or asking to send when going back.
   await withHost(async (page, app, preview) => {
-    await mountTelemetry(page, app, '<div style="height:2200px"></div>');
+    await mountTelemetry(page, app, '<div style="height:2200px"></div>', false);
     await app.locator("html").evaluate(() => {
       const now = performance.now();
       Object.defineProperty(performance, "now", { value: () => now });
@@ -488,7 +518,7 @@ test("scroll saves are throttled and back flushes the latest position silently",
     assert.equal(await page.evaluate(() => window.contexts.length), count);
     await page.evaluate(() => window.changeMode("inline"));
     await page.waitForFunction(fraction =>
-      window.contexts.at(-1).structuredContent.scroll.current === fraction, latest);
+      window.contexts.at(-1).structuredContent.scroll.current === fraction, Math.floor(latest * 10_000) / 10_000);
     assert.equal(await page.evaluate(() => window.contexts.length), count + 1);
     assert.equal(await page.evaluate(() => window.accepted.length), 0);
   });
@@ -523,5 +553,32 @@ test("an opaque remount leaves prior context alone during passive scrolling", as
     await page.waitForFunction(() => window.calls.some(call => call.id === "teardown" && call.result));
     assert.equal(await page.evaluate(() => window.contexts.length), count);
     assert.equal(await page.evaluate(() => window.durableContext.structuredContent.notes[0]?.text), "Keep prior feedback.");
+    assert.equal(await page.evaluate(() => window.contexts[0].structuredContent.recreated), true);
+  });
+});
+
+test("a draft write during a pending scroll save still triggers halfway", async () => {
+  await withHost(async (page, app, preview) => {
+    await mountTelemetry(page, app, '<button id="draft-target">Draft target</button><div style="height:2200px"></div>');
+    await app.getByRole("button", { name: "Feedback" }).tap();
+    await preview.locator("#draft-target").tap();
+    await waitForContext(page, state => state.selection?.elementPath === "#draft-target");
+    await app.locator("html").evaluate(() => {
+      const schedule = window.setTimeout.bind(window);
+      window.setTimeout = (callback, delay) => delay <= 1000 ? 0 : schedule(callback, delay);
+      const now = performance.now();
+      Object.defineProperty(performance, "now", { value: () => now });
+      window.addEventListener("message", event => {
+        if (event.data?.type === "mockup-kit/geometry") window.lastFraction = event.data.current;
+      });
+    });
+    await scrollFraction(preview, 0.2);
+    await waitForContext(page, state => state.scroll?.current > 0.19);
+    await scrollFraction(preview, 0.6);
+    const frame = await (await page.locator("#app").elementHandle()).contentFrame();
+    await frame.waitForFunction(() => window.lastFraction >= 0.59);
+    await app.locator("#note").fill("Draft still in progress.");
+    await page.waitForFunction(() => window.accepted.length === 1);
+    await waitForContext(page, state => state.draft === "Draft still in progress." && state.halfwayRequested);
   });
 });

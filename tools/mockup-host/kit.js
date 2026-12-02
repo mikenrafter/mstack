@@ -33,6 +33,9 @@
   let scrollDirty = false;
   let scrollTimer;
   let lastScrollWrite = -Infinity;
+  let scrollable = false;
+  let observedMax = 0;
+  let newestItemChange = 0;
 
   function post(message) {
     parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
@@ -79,8 +82,13 @@
   }
 
   function persist(bounded = fitItems(state)) {
-    if (!bounded) return;
+    if (!bounded || bounded.notes.length < (latestSnapshot?.structuredContent.notes.length ?? 0)) return;
     state = bounded;
+    if (!latestWrite && state.recreated && !state.notes.length && !state.selection &&
+        !Object.keys(state.items).length) {
+      scrollDirty = false;
+      return;
+    }
     scrollDirty = false;
     try {
       localStorage.setItem(storageKey, JSON.stringify(state));
@@ -88,6 +96,10 @@
       // T3 can give this document an opaque origin.
     }
     latestSnapshot = snapshot(state);
+    if (state.recreated) {
+      const { recreated, ...feedback } = state;
+      state = feedback;
+    }
     writeContext();
   }
 
@@ -133,10 +145,10 @@
   }
 
   function saveProgress(checkHalfway = true) {
-    const { documentHeight, viewportHeight } = state.page;
+    const { viewportHeight } = state.page;
     const halfway = checkHalfway && !state.halfwayRequested && !sending &&
-      context.displayMode === "fullscreen" && (state.scroll.max >= 0.5 ||
-        (viewportHeight > 0 && documentHeight <= viewportHeight &&
+      context.displayMode === "fullscreen" && (observedMax >= 0.5 ||
+        (viewportHeight > 0 && !scrollable && (!editing || !state.selection) &&
           namedItems.length > 0 && namedItems.filter(name => touchedNames.has(name)).length * 2 >= namedItems.length));
     if (halfway) state = { ...state, halfwayRequested: true };
     persist(state);
@@ -157,30 +169,30 @@
     return true;
   }
 
-  function updateGeometry({ documentHeight, viewportHeight, current }) {
+  function updateGeometry({ documentHeight, viewportHeight, current, canScroll }) {
     if (!Number.isSafeInteger(documentHeight) || !Number.isSafeInteger(viewportHeight) ||
         documentHeight < 0 || viewportHeight < 0 || !Number.isFinite(current) ||
         current < 0 || current > 1) return;
+    current = canScroll ? Math.floor(current * 10_000) / 10_000 : 0;
+    observedMax = Math.max(observedMax, current);
     if (state.page.documentHeight === documentHeight && state.page.viewportHeight === viewportHeight &&
-        state.scroll.current === current) return;
-    state = {
+        state.scroll.current === current && scrollable === canScroll) return;
+    scrollable = canScroll;
+    const next = {
       ...state,
       page: { ...state.page, documentHeight, viewportHeight },
-      scroll: { current, max: Math.max(current, state.scroll.max) },
+      scroll: { current, max: observedMax },
     };
-    scrollDirty ||= latestWrite > 0 || current > 0 || state.scroll.max > 0;
+    state = fitItems(next) ?? state;
+    scrollDirty ||= latestWrite > 0 || observedMax > 0;
   }
 
   function flushScroll(checkHalfway = true) {
     clearTimeout(scrollTimer);
     scrollTimer = undefined;
-    if (!scrollDirty) return;
+    if (!scrollDirty && !(checkHalfway && observedMax >= 0.5 && !state.halfwayRequested)) return;
     lastScrollWrite = performance.now();
-    const bounded = fitItems(state);
-    if (bounded) {
-      state = bounded;
-      saveProgress(checkHalfway);
-    }
+    saveProgress(checkHalfway);
   }
 
   function scheduleScroll() {
@@ -188,6 +200,11 @@
     const remaining = lastScrollWrite + 1_000 - performance.now();
     if (remaining <= 0) flushScroll();
     else scrollTimer = setTimeout(flushScroll, remaining);
+  }
+
+  function itemChangeTime() {
+    newestItemChange = Math.max(performance.timeOrigin + performance.now(), newestItemChange + 0.001);
+    return newestItemChange;
   }
 
   function updateItems(next, reports) {
@@ -200,7 +217,7 @@
       const hasNote = Boolean(items.get(key)?.hasNote) ||
         next.notes.some(entry => entry.elementPath === elementPath);
       items.delete(key);
-      items.set(key, { ...value, named, hasNote, changedAt: performance.timeOrigin + performance.now(), sent: false });
+      items.set(key, { ...value, named, hasNote, changedAt: itemChangeTime(), sent: false });
     }
     return { ...next, items: Object.fromEntries(items) };
   }
@@ -234,13 +251,19 @@
       if (saved?.path === path && saved.version === state.version &&
           typeof saved.draft === "string" && Array.isArray(saved.notes) &&
           (saved.selection === null || isSelection(saved.selection))) {
-        state = { ...state, ...saved, title: page.title, page, scroll: { current: 0, max: saved.scroll?.max ?? 0 } };
-        for (const [key, item] of Object.entries(state.items)) {
+        const items = Object.fromEntries(Object.entries(saved.items ?? {}).filter(([, item]) =>
+          item && typeof item === "object" && Number.isFinite(item.changedAt)));
+        const max = saved.scroll?.max;
+        observedMax = Number.isFinite(max) && max >= 0 && max <= 1 ? max : 0;
+        state = { ...state, ...saved, items, title: page.title, page, scroll: { current: 0, max: observedMax } };
+        delete state.recreated;
+        for (const [key, item] of Object.entries(items)) {
+          newestItemChange = Math.max(newestItemChange, item.changedAt);
           if (item.named) touchedNames.add(key);
         }
       }
     } catch {
-      // The default state also covers unavailable storage and invalid JSON.
+      state = { ...state, recreated: true };
     }
   }
 
@@ -306,7 +329,7 @@
     const leaving = context.displayMode === "fullscreen" &&
       changes.displayMode !== undefined && changes.displayMode !== "fullscreen";
     if (leaving) {
-      flushScroll();
+      flushScroll(false);
       editing = false;
     }
     context = { ...context, ...changes };
@@ -330,8 +353,9 @@
       text,
       sent: false,
     }] };
+    if (named) touchedNames.add(itemKey);
     const previous = Object.hasOwn(state.items, itemKey) ? state.items[itemKey] : {};
-    const item = { ...previous, named, hasNote: true, changedAt: performance.timeOrigin + performance.now(), sent: false };
+    const item = { ...previous, named, hasNote: true, changedAt: itemChangeTime(), sent: false };
     return change({ ...next, items: { ...state.items, [itemKey]: item } }, checkHalfway);
   }
 
@@ -422,7 +446,7 @@
           const { key: itemKey, named } = message.item;
           updateGeometry(message);
           const next = { ...state, selection: { elementPath, snippet, viewportWidth, itemKey, named } };
-          change(updateItems(next, [message.item]));
+          change(updateItems(next, [message.item]), false);
         } else {
           actionStatus = "Choose a nearby element for this note.";
           showStatus();
@@ -471,6 +495,7 @@
   });
   toggle.addEventListener("click", () => {
     editing = !editing;
+    if (!editing && state.selection) saveProgress();
     renderFeedback();
   });
   editor.addEventListener("submit", event => {
@@ -478,7 +503,7 @@
     addNote();
   });
   note.addEventListener("input", () => {
-    if (!change({ ...state, draft: note.value }, false)) note.value = state.draft;
+    if (!change({ ...state, draft: note.value })) note.value = state.draft;
   });
   done.addEventListener("click", finish);
   window.addEventListener("pagehide", () => flushScroll(false));

@@ -69,7 +69,11 @@ function installMockupFeedback() {
     const viewportHeight = root.clientHeight;
     const range = documentHeight - viewportHeight;
     const current = range > 0 ? Math.min(1, Math.max(0, root.scrollTop / range)) : 0;
-    return { documentHeight, viewportHeight, current };
+    const overflow = getComputedStyle(document.documentElement).overflowY;
+    const bodyOverflow = getComputedStyle(document.body).overflowY;
+    const canScroll = range >= 24 && !["hidden", "clip"].includes(overflow) &&
+      !(overflow === "visible" && ["hidden", "clip"].includes(bodyOverflow));
+    return { documentHeight, viewportHeight, current, canScroll };
   }
 
   function reportGeometry(type = "mockup-kit/geometry") {
@@ -110,9 +114,10 @@ function installMockupFeedback() {
       const summary = element.closest("summary");
       const disclosure = summary?.parentElement;
       if (disclosure?.matches("details")) touchedDetails.add(disclosure);
+      if (element.matches("details") && !element.querySelector(":scope > summary")) touchedDetails.add(element);
       const named = element.closest("[data-name]");
       const target = named ? namedTarget(named) : element.closest("button");
-      if (target && target !== disclosure) reportItems([itemState(target, named)]);
+      if (target && !target.matches(controlSelector)) reportItems([itemState(target, named)]);
       return;
     }
     event.preventDefault();
