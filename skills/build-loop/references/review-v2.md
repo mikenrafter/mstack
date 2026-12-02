@@ -120,6 +120,13 @@ closed outcome still listed by `status` and `stash`. While a kept item is
 neither fixed nor declined, `next` returns `FIX-KEPT: <ids>`: fix them yourself,
 no new round. When all are closed, or KEEP was empty: STOP-AGREED.
 
+## Known-clean cases (owner, 2026-12-02; after the Claude Code team)
+
+Keep a few small diffs that passed review with no real finding in `mstack.research/reviewer-calibration/`
+(repo, base, head). When a reviewer model or version is new, and otherwise monthly, brief each
+reviewer on one as an ordinary round. Every finding it raises there is noise by construction; record
+the count per model in `reviewer-profiles.json` beside the ledger outcomes.
+
 ## Comment fixups (A7)
 
 Reviewers are review-only except comments. If comments need it, the reviewer

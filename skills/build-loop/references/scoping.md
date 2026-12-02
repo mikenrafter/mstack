@@ -15,6 +15,13 @@ able to gather more data and that data is able to inform implementations that ar
 time." Ask inline with that default and keep working (§1a). A bug fix is not a pilot; skip the
 question when the kind is obvious.
 
+**Where it slots, and whether it needs a mock-up (owner, 2026-12-02).** When the owner asks for a new
+feature outside a mock-up in progress and names no slot, ask in one inbox question: where it goes
+(start, middle or end of the work queue, or the backlog), and whether it needs a mock-up, above all
+for a UI change with no mock-up open beside it. Inside a mock-up the owner's asks land at once. Test:
+the next unslotted request gets that one question before work starts, and the work queue shows it
+in the chosen slot.
+
 ## Pilot rules
 
 - **Scored, agreed before starting (owner, 2026-11-15).** Agree the feature's scored concerns and

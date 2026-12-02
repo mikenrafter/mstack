@@ -52,6 +52,12 @@ home paths by design; there only secrets and denylist lines marked `!`
    modules; `scout-module-locks`). Say in the report that GitHub keeps
    unreachable commits fetchable by SHA until it garbage-collects them.
 
+## Public docs get a Neon pass first (owner, 2026-12-02)
+
+Before a push that changes a public repo's README or `docs/`, a Neon review proposes changes, the
+owner rules on each, and the approved ones go in. Keep the proposals and rulings in the research
+folder. Written rule; no gate checks it.
+
 ## Still ask the owner first
 
 - A **secret** (token, key, password, private email) is public: tell the

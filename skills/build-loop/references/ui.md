@@ -47,6 +47,17 @@ owner note and Neon point that arrives while a version is out, and show that num
 next version: done, changed, or not taken and why. One version absorbs a batch of notes; a note never
 waits for a later version without being listed.
 
+**After the mock-up stage: the must-have test (owner, 2026-12-02; after Ryan Singer, Shape Up).** Once a
+mock-up is signed off, a new ask during a build goes on that list unless the current version cannot
+answer its review question without it. Ask the owner when it is ambiguous; inside a mock-up, asks land
+at once.
+
+**Each UI slice names its verification (owner, 2026-12-02; after Dex Horthy, HumanLayer).** The brief
+lists, per slice, the mock-up states it delivers and how each is checked (a screenshot pair at a stated
+width, an interaction). When the slice lands, the look check captures those states and the plan records
+each as present or absent with its screenshot path, so a missing state shows at its slice, not at the
+end.
+
 ## The brief (checked by `scripts/ui-brief-check`)
 
 Any brief that creates or changes a screen, widget, chart or page is a UI brief. Write it to a
