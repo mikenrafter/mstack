@@ -96,6 +96,12 @@ that file; a local edit here is overwritten on the next apply.
 - Clock times for the owner: Mountain time (America/Denver) first, then UTC
   in parentheses.
 - Use the `asking-for-secrets` skill when asking the owner for credentials.
+- Pilot work and large feature work run through an agentpace estimate by default (owner, 2026-12-02).
+  At the start, write a plan at `<project>.research/plans/<deliverable>.json` (`agentpace` skill)
+  covering every remaining agent, review and machine task, and hand the owner its commit, P50 and
+  slip P80 line in Mountain time first, then UTC. Send the line again whenever scope or a phase changes,
+  and record each run's start and end in the plan. Test: the first status message for a new pilot or
+  large feature carries that line, and the plan file exists.
 - Before starting a pass over several items (builds, deliveries, a batch of fixes), ask the owner once
   "anything else for this pass?" and fold the answer in, so late additions don't cost extra rounds
   (owner, 2026-11-28).

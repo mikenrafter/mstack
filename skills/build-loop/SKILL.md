@@ -134,6 +134,10 @@ the user pinned. State who holds which role at the start of each phase.
 
 ## 3–5. Scope, red, spec gate, green
 
+**ETA first.** Before the first red run of a pilot or large feature, write its agentpace plan
+(`agentpace` skill) and hand the owner commit / P50 / slip P80; re-send it at each phase change
+(owner, 2026-12-02).
+
 Find the base, ONE diff command (§3). Pilots: one red run for the whole scope; verify
 the red gate yourself, commit red (§4). Structural round on: `references/slices.md`. Spec gate before green (§4a). Green in
 batches, verified and committed per phase (§5). Shared tree: `git commit
