@@ -186,3 +186,31 @@ why = "Daily agentic engineering notes (tag feed)"
 sources = [
   { kind = "feed", url = "https://simonwillison.net/tags/agentic-engineering.atom" },
 ]
+
+[[person]]
+name = "Microsoft SkillOpt"
+slug = "skillopt"
+why = "Held-out tasks decide whether a skill edit is accepted; a check mstack could borrow for skill readbacks"
+sources = [
+  { kind = "github_repo", url = "microsoft/SkillOpt", notes = "added 2026-12-02 by owner request (practice-watch page v1)" },
+]
+
+[[person]]
+name = "Jesse Vincent (superpowers)"
+slug = "obra"
+why = "Industry pulse on agent skills; read for awareness only, not its testing advice (owner trusts Dan Luu's evidence there)"
+sources = [
+  { kind = "github_repo", url = "obra/superpowers", notes = "added 2026-12-02 by owner request: pulse only" },
+]
+
+[[person]]
+name = "Ataraxy Labs"
+slug = "ataraxy"
+why = "Company building reliability tooling for agents; owner values their code-review work (sem entity-level diffs, weave merges, land test selection, merge-laws Lean proofs)"
+sources = [
+  { kind = "page", url = "https://ataraxy-labs.com", notes = "added 2026-12-02 by owner request: follow the company, not only one project; no feed found" },
+  { kind = "github_repo", url = "Ataraxy-Labs/sem" },
+  { kind = "github_repo", url = "Ataraxy-Labs/weave" },
+  { kind = "github_repo", url = "Ataraxy-Labs/merge-laws" },
+  { kind = "github_repo", url = "Ataraxy-Labs/skills" },
+]
