@@ -18,9 +18,8 @@ shows it through the mock-up kit (below) and gets sign-off.
 asks for goes through the mock-up kit (mstack `tools/mockup-host`, installed by agent-integration as
 `mockup-host-mcp`): one self-contained HTML file per version under the project's research
 directory, opened with `open_mockup {path, title, version}`. The owner taps **Open** for the full
-screen and **Feedback** to leave numbered notes, which arrive as model context. No PNG, no
-`html_render` copy and no collapsed pair (this replaces the 2026-11-27 pair rule). Link the HTML
-file by absolute path in the reply.
+screen and **Feedback** to leave numbered notes, which arrive as model context. Link the HTML
+file by absolute path in the reply. Test: the reply carries an Open launcher from `open_mockup`.
 
 Every page for T3 leaves about 6rem below its last card for the mobile navigation. Never put a mock-up step in an implementer or
 reviewer brief; an implementer that needs a design change asks the orchestrator.

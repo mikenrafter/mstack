@@ -61,11 +61,9 @@ that file; a local edit here is overwritten on the next apply.
   rendered docs, diagrams, charts, real builds) goes through the mock-up kit: write it
   as one self-contained HTML file in the project's research directory, one file per
   version, and call mockup-host `open_mockup` with its path, title and version
-  (owner, 2026-12-02). No PNG, no `html_render` copy, no collapsed `<details>` pair;
-  not claude.ai Artifacts (owner, 2026-11-15). Link the HTML file by absolute path in
-  the reply. The kit's Feedback notes come back as model context; read them on the
-  next turn. Test: the reply that shows a requested page carries an Open launcher
-  from `open_mockup`, and no PNG or inline render.
+  (owner, 2026-12-02). Link the HTML file by absolute path in the reply. The kit's
+  Feedback notes come back as model context; read them on the next turn. Test: the
+  reply that shows a requested page carries an Open launcher from `open_mockup`.
 - When the owner asks to keep the session warm, restart the background `vigil keepalive`
   each time it returns until the owner asks to go cold.
 - Going cold always means compacting (owner, 2026-11-27, after it was skipped more than once): cancel
