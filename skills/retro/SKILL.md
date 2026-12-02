@@ -14,6 +14,9 @@ environment, not the one instance.
 
 ## 1. Scope and budget
 
+A retro examines two sides: what the agents did and what the owner did. Both are causes, and the
+owner's habits get the same evidence and the same ranking as the agents' (owner, 2026-12-02).
+
 Default scope: sessions and PRs in the current project since the last retro
 (`<project>.research/retro/` holds earlier ones). Check headroom with
 `adaptive-hardening`. Without a spend grant, run `lean`: one project, one
@@ -89,14 +92,23 @@ after round caps and step-backs, heard through Theo) and Theo's council (scores 
 `reviewer-profiles.json`. It feeds the mistake-gravity and HITL-comms scores (`build-loop`
 `roles.md` §2b).
 
-### Owner decisions
+### The owner's behaviour
 
-List the owner's decisions in scope, including scope, priorities, approvals,
-standing rules, mid-run additions, and reversals. Estimate what each cost
-or saved in owner turns, wall time, rework, and budget across Claude, Codex,
-Neon, and Boat. Explain why and mark estimates and unknowns. Rank the
-largest costs and savings. Propose changes the owner or agents could make,
-such as batching requests or adding an acceptance test to a new standing rule.
+List the owner's decisions and habits in scope: scope, priorities, approvals, standing rules,
+mid-run additions, reversals, how requests arrive (batched or mid-review), wording that agents
+misread, waits the owner asked for. Estimate what each cost or saved in owner turns, wall time,
+rework, and budget across Claude, Codex, Neon, and Boat. Explain why and mark estimates and
+unknowns. Rank the largest costs and savings. Propose changes the owner could make, such as
+batching requests or adding an acceptance test to a new standing rule, as plainly as changes for
+agents.
+
+### Outside evidence and easy wins
+
+For each of the top three families, look for public documentation, papers and practitioners that
+corroborate or contradict the claim (web search; the owner's Readwise export and practice-watch
+digests first). Grade each source A to D as `research/BRIEF.md` does, with its date and link.
+Then look at what other people do about the same problem and list easy wins: a practice someone
+else uses that fits here with little work, credited by name and link.
 
 ## 4. Route each cause
 
@@ -119,8 +131,8 @@ A repo with no check covering a repeated family is itself a finding.
 
 Write `<project>.research/retro/<date>.md`: families ranked by cost (rounds,
 tokens, owner time), each with evidence (session ids, PR comment links,
-counts), cause, and the proposed fix. Include **Owner decisions**, with ranked
-costs and savings, their causes, and proposed changes. End with a **Cores** part
+counts), cause, and the proposed fix. Include **The owner's behaviour**, with ranked
+costs and savings, their causes, and proposed changes, and **Outside evidence and easy wins**. End with a **Cores** part
 (`legible-cores`, "Cores part"). Propose; do not apply. The owner picks
 what to do. Issues, PRs and upstream reports need approval
 (`no-unsolicited-upstream`). After the owner decides, record the outcome and
