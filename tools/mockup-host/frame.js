@@ -35,13 +35,16 @@ function installMockupFeedback() {
     event.stopImmediatePropagation();
     const element = event.target;
     if (!(element instanceof Element) || element === layer) return;
-    const snippet = element.getAttribute("aria-label") || element.innerText ||
+    // A mock-up names its parts with data-name; data-for points a label at the shape it names.
+    const named = element.closest("[data-name]");
+    const target = (named?.dataset.for && document.getElementById(named.dataset.for)) || named || element;
+    const snippet = named?.dataset.name || element.getAttribute("aria-label") || element.innerText ||
       element.getAttribute("alt") || element.textContent || element.localName;
     parent.postMessage({
       type: "mockup-kit/selected",
       selection: {
-        elementPath: elementPath(element),
-        snippet: snippet.replace(/\s+/g, " ").trim().slice(0, 80) || element.localName,
+        elementPath: elementPath(target),
+        snippet: snippet.replace(/\s+/g, " ").trim().slice(0, named ? 160 : 80) || element.localName,
         viewportWidth: innerWidth,
       },
     }, "*");

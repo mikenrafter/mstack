@@ -23,6 +23,8 @@ const fixture = `<!doctype html>
 </script></head>
 <body><button id="toggle-sheet">Answer sheet</button>
 <section id="sheet" hidden><p>First answer</p><p>Second answer</p></section>
+<svg width="240" height="60"><rect id="d1-build" data-name="D1 · card · Build slice" x="0" y="0" width="240" height="60" fill="#333"/>
+<text x="20" y="35" data-name="D1 · card · Build slice" data-for="d1-build">Build slice</text></svg>
 </body></html>`;
 const policy = [
   "default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'",
@@ -254,5 +256,20 @@ test("recreated documents recover the same version where storage is available", 
     const versionThree = await page.evaluate(() => window.contexts.at(-1).structuredContent.notes[0]);
     assert.equal(versionThree.text, "Keep this layout.");
     assert.equal(versionThree.number, 1);
+  });
+});
+
+test("a note on a named diagram part reports its name and the shape it names", async () => {
+  // why: the owner picks diagram parts for feedback; a bare <text> path cannot say which box was meant.
+  // catches: reporting the tapped text node instead of the data-name, or highlighting the label, not its shape.
+  await withHost(async (page, app, preview) => {
+    await page.evaluate(() => window.mount());
+    await app.getByRole("button", { name: "Open Form v2 ⤢" }).tap();
+    await app.getByRole("button", { name: "Feedback" }).tap();
+    await leaveNote(app, preview.getByText("Build slice"), "Wider box.");
+    await waitForContext(page, state => state.notes.length === 1);
+    const [note] = await page.evaluate(() => window.contexts.at(-1).structuredContent.notes);
+    assert.equal(note.elementPath, "#d1-build");
+    assert.equal(note.snippet, "D1 · card · Build slice");
   });
 });
