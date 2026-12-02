@@ -72,10 +72,6 @@ the local host, which filled `/` on nixed (2026-11-19).
 **Never writes the press release.** This is a role rule, not a quirk (`front.md` §1b).
 - Field: H (role rule).
 
-**Version 6.2 returns HTTP 400 here.** Use 6.1 until a probe succeeds.
-- Evidence: own use, 2026-11-18.
-- Field: H (runtime). Candidate for removal: gpt-6.2-sol ran cleanly as a T3 delegate in more than two runs in a row on 2026-12-01 (red and research runs, review-automata data-first).
-
 **Commits fail in T3 sandboxes.** Codex mounts `.git` read-only (`sol.md` §4).
 - Orchestrator: bundle-and-unbundle, as written there.
 - Field: H (sandbox). I (bundle route).
