@@ -33,7 +33,7 @@ invented. After about five uses, compare with plain ffmpeg frames and tell the o
 
 - It finds where pixels changed. It doesn't judge whether a screen looks right: screenshot pairs and
   the fidelity reviewer still decide (build-loop `references/ui.md`). Never ask Sol to judge a look
-  from vidin frames (`references/quirks.md`).
+  from vidin frames (`references/quirks-sol.md`).
 - Frames are resampled WebP: never pixel goldens. Hardening frame tests use lossless captures with a
   controlled clock.
 - A flash that ends before the screen settles can be missed, even in dense mode. "Quiet stretch" in the

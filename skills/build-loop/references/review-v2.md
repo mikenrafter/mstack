@@ -39,8 +39,8 @@ round reviewed by one family should be followed by another where budget allows. 
   (`roles.md` §2b). A blocking Neon finding needs a reproduction, a failing test or a file:line the
   orchestrator has read; the rest go to the argument exchange first.
 - **A fresh run per round**, briefed with the diff; never continue a Neon thread past ~100k context
-  (`quirks.md`).
-- The brief carries Neon's quirk lines (`quirks.md`).
+  (`quirks-neon.md`).
+- The brief carries Neon's quirk lines (`quirks-neon.md`).
 
 Pilot bars are agreed before starting with `init --pilot --bar concern=N` (repeatable)
 and `--bars-agreed "<owner quote or note>"`. Defaults: durability 7, others 6;

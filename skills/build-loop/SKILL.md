@@ -34,8 +34,10 @@ This file is a router; detail lives in `references/`. Section numbers are stable
 | `references/bars.md` | At `review-ledger init`, to choose the bar (§6a). |
 | `references/bots.md` | When a PR bot posts (§6e). |
 | `references/sol.md` | Before the first Sol run (§7). |
-| `references/quirks.md`, `references/estimates.md` | Briefs to a model listed there; every ETA. |
-| `references/slices.md` | Before red from the structural round on. |
+| `references/quirks.md`, `quirks-sol.md`, `quirks-neon.md` | Briefs to that model. |
+| `references/estimates.md` | Every ETA. |
+| `references/slices.md`, `slice-gate.md` | Before red from the structural round on. |
+| `references/threads.md` | Before continuing a thread. |
 | `references/scoping.md` | At scope, before pilot red or a structural round, deadlines or ephemeral compute plans. |
 | `references/budget.md` | On budget advice, a usage limit or reset, before a second agent, on a vigil `item overdue` (§8–§10). |
 | `references/reviewers.md` | Before a contribution to a project you do not own, before re-scoping a PR after review. |
@@ -49,25 +51,20 @@ agent-cap and keepalive breaks in session transcripts).
 
 ## Dialogue before work advances
 
-Every agent reviewer, including spec and final reviewers and clean approvals,
-needs at least one substantive argument exchange with the orchestrator per round.
-Fable needs at least two; keep the existing two-exchange rule on non-clean round 4.
-Challenge an assumption or explain why a simpler design suffices; do not invent
-disagreement. Implementers start work immediately. Roughly five minutes in,
-the orchestrator reads 1–5 relevant files, asks about ambiguities and 2–3
-work-grounded questions, hears the answers, then pushes back and settles the
-direction. Short batches get this check at handoff.
-**Hourly check-in:** steer every running subagent mid-run at least hourly (`dialogue.md`).
-**Sender header:** every message to a delegate opens with `[from: orchestrator (<model>, thread <id>) · to: <role> · not the owner]`, and every brief says replies go in chat, never to owner-facing tools (`dialogue.md`).
+Each reviewer round needs one substantive exchange with the orchestrator, two with Fable;
+a clean approval alone counts as none. Implementers start at once; about five minutes in, the orchestrator reads
+1–5 of their files and settles the direction, and it steers every running subagent at least hourly.
+Every message to a delegate opens with `[from: orchestrator (<model>, thread <id>) · to: <role> · not the owner]`,
+and every brief says replies go in chat, never to owner-facing tools. Details:
+`references/dialogue.md`.
 
 **UI (`references/ui.md`).** The orchestrator owns every mock-up and never delegates one.
 UI briefs name what they inherit and pass `scripts/ui-brief-check`; a different model runs a
 fidelity pass before the owner sees a build.
 
-Every brief states most-important behavior, invariants, priority concerns, lower
-priorities and evidence. Preserve serious defects regardless of priority. Record
-focus and dialogue in the ledger (`references/dialogue.md`). No upfront
-proposal approval.
+Every brief states the round focus (most important, invariants, priorities, lower priorities,
+evidence) and keeps serious defects whatever the priority; record focus and dialogue in the ledger
+(`references/dialogue.md`). No upfront proposal approval.
 
 ## 0. Boldness
 

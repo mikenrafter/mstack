@@ -5,7 +5,7 @@
    `"implement"`, `mode: "async"`). New `clientRequestId` each round; save
    `taskId`. Do not use `t3_thread_send`, `create_threads` or
    `t3_thread_launch` for review. Whether a run continues its thread or starts as a fresh
-   delegate follows `slices.md` "Threads: continue or start fresh": the slice loop continues,
+   delegate follows `threads.md`: the slice loop continues,
    and anything after a review round starts fresh with the prior review, ledger and objections. T3 children
    get no history, so every brief is self-contained. Before native Sol
    delegation, follow the harness routing instructions when applicable.
@@ -27,5 +27,5 @@
    commands use qex/Boat and vigil per their skills; subagents never use
    orchestrator mode or sleep loops. Reviewer work stays read-only, with
    checks run in a disposable copy when needed.
-7. **Quirks.** Sol's known quirks and the defined responses are in `quirks.md`. On an
+7. **Quirks.** Sol's known quirks and the defined responses are in `quirks-sol.md`. On an
    `item overdue` for a Sol review, read the child once for a `VERDICT:` line before waiting longer.

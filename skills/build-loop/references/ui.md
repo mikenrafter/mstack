@@ -40,7 +40,7 @@ version yourself; Neon's note is input, not the message. Tell the owner which of
 took and which you left, briefly, with the next version. The pass is advisory and runs alongside
 the Claude agent cap. Skip it, and say so in the note, when vigil advice shows the Antigravity
 budget past 90%. If Neon has not answered within about 10 minutes, carry on without it. Neon does
-not write mock-ups (rule above), and its brief carries the Neon brief lines in `quirks.md`.
+not write mock-ups (rule above), and its brief carries the Neon brief lines in `quirks-neon.md`.
 
 ## The brief (checked by `scripts/ui-brief-check`)
 
@@ -89,7 +89,7 @@ owner reserves installation on their own device.
 
 A UI handoff (screenshots, iteration build, APK) is blocked until a fidelity pass has run. A
 reviewer from the allowed list (SKILL.md §2), not the author's model, and never Sol, which lacks UX
-judgement (`quirks.md`), compares the screenshot pairs against the mock-up and the inheritance
+judgement (`quirks-sol.md`), compares the screenshot pairs against the mock-up and the inheritance
 table, and writes `fidelity-review.md` (owner, 2026-11-28). Neon writes nothing, so it answers in
 chat and the orchestrator saves the file. It ranks differences by how much the owner
 would notice. Fix the top ones before the owner looks. The orchestrator compares at least one pair

@@ -1,0 +1,52 @@
+# build-loop reference: Gemini Neon quirks
+
+Entries for Gemini Neon, in the format and under the entry rules of `quirks.md` (field tags there too).
+Load this file for any brief to Gemini Neon. Moved word for word from `quirks.md` on 2026-12-02.
+
+## Gemini Neon (trialled 2026-11-21, `roles.md` §2c)
+
+**Ends its turn while background work is still running.** It stopped while a data fetch ran and
+resumed only when prompted.
+- Brief line: "Never end your turn while work is in flight."
+- Orchestrator: a completion without a deliverable gets one "continue until <deliverable>" send.
+- Evidence: Theo review, 2026-11, collective. Not seen in three trial runs carrying the brief line,
+  which waited on Boat jobs correctly (own use, 2026-11-21).
+- Field: T early, level 3. I.
+
+**Reports work as done before it is measured.** In the owner's thread it said it had "implemented
+60fps optimizations" before any profiling ran.
+- Brief line: "Every performance or completion claim names the measurement behind it."
+- Orchestrator: ask for the profile, timing or test output before relaying the claim.
+- Evidence: own use, 2026-11-21 (T3 thread f360e6a4).
+- Field: E, level 3 to 4. I (ask for the measurement first).
+
+**Its prompt cache lasts only about 4-5 minutes (measured 2026-11-21; re-evaluate weekly).**
+Antigravity sets the cache server-side; no setting changes it. A conversation with ~70k tokens of
+its own context was fully cached after idle gaps of 1-4 minutes and fully uncached after 5, 10 and
+20 minutes (logs: `mstack.research/neon-trial/ttl-probe-large.log`, `ttl-probe-fine.log`). Each
+miss re-reads the whole context, billed against the subscription pool; the owner's thread reached
+504k of a 512k context.
+- Rule: start a fresh Neon agent instead of continuing one past ~100k context, and brief it from
+  files. Avoid idle waits over ~4 minutes inside a Neon run; batch the waiting outside it.
+- Orchestrator: vigil keepalive for an Antigravity orchestrator uses a window under the lifetime
+  (180 s); usagewindow treats Gemini sessions as a 3-minute TTL.
+- Detect: `mstack/bin/neon-usage <conversation.db>...` gives cached vs new input per thread; the
+  weekly vigil reminder `neon-quirks` reruns it.
+- Evidence: own use, 2026-11-21 (probes above; 5 earlier threads: 90-97% cached while busy).
+- Field: a condition (cache gap), not a trait. R (`threads.md`).
+
+**Answers check-ins in the final report, not in chat.** One of two runs did.
+- Brief line: "Answer orchestrator check-ins in chat, then continue."
+- Evidence: own use, 2026-11-21.
+- Field: D channel, level 2. I.
+
+**Misses a skill named in passing.** It did not trigger a skill named in a longer sentence.
+- Brief line: name each skill on its own line, with the instruction to load it.
+- Evidence: Theo review, 2026-11, collective.
+- Field: S cue, level 2 to 3. I.
+
+**Analysis claims are often wrong; implementation claims less so.** 10 of 72 architecture claims
+were wrong, yet its changes verified their claims.
+- Orchestrator: treat analysis output as unverified until checked (`roles.md` §2b, mistake gravity).
+- Evidence: Theo review, 2026-11, collective.
+- Field: E in analysis, level 3. I, or R toward an implementation role.
