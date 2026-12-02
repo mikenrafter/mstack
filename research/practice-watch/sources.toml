@@ -129,7 +129,7 @@ sources = [
 [[person]]
 name = "Steve Klabnik (Rue)"
 slug = "steveklabnik"
-why = "Rue's design notes and compiler changes for deciding what to try once Rue tags a release"
+why = "Rue's design proposals and compiler checks for ideas to borrow now and for a whole-project trial on release"
 sources = [
   { kind = "github_repo", url = "rue-language/rue", notes = "added 2026-12-02 by owner request: follow commits and PRs, including language proposals in docs/designs and docs/spec" },
   { kind = "feed", url = "https://steveklabnik.com/feed.xml", notes = "added 2026-12-02 by owner request: follow Klabnik's writing on language design and working with coding agents" },
@@ -157,6 +157,7 @@ slug = "bend"
 why = "Bend checks proofs of generated code and gives agents concrete failures to fix"
 sources = [
   { kind = "github_repo", url = "bendlang/bend", notes = "added 2026-12-02 by owner request: follow proof checks and how they report mistakes in generated code" },
+  { kind = "youtube", url = "https://www.youtube.com/feeds/videos.xml?channel_id=UCWTVZkEGM3Mux8P4TtIeiEg", notes = "added 2026-12-02 by owner request: follow Taelin's language and synthesis demos on his infrequently updated channel" },
 ]
 
 [[person]]
