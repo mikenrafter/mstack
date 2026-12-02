@@ -19,7 +19,7 @@ $RL -l $LED outcome S3 fixed|disagree|declined|pre-existing --evidence "file:lin
 $RL -l $LED next                       # ROUND | ARGUE | CHECKPOINT | NIT-CULL | STEP-BACK | FIX-KEPT | STOP-*
 $RL -l $LED checkpoint                 # after you answered §6c
 $RL -l $LED owner-ok "<quote>"          # owner's pilot-build thumbs-up
-$RL -l $LED new-approach --mechanism T  # after a step-back; T names the cause behind the largest family
+$RL -l $LED new-approach --mechanism T  # T: the cause
 $RL -l $LED status                     # rounds, findings, next step (for the hand-off)
 $RL -l $LED stash                      # nit stash (from the checkpoint); hardening stash (once opened)
 $RL -l $LED hardening [--from <ledger>]  # open the hardening phase (new rounds, full brief)
@@ -76,9 +76,8 @@ a 9; a PR with one finding can be a 6, and that one matters more.
   need only structural review, Fable at round 3, no extra triage.
 - **Cap and step back.** Tier 1 has at most 3 rounds. If round 3 is still
   below the bar, do not run a fourth on the same approach. Ask the reviewer for
-  one step-back reply instead: first the mechanism behind the largest family
-  of findings, then whether the approach is wrong, there is a smaller
-  design, or the PR should split? Bring it to the user with your view if it
+  one step-back reply instead: the mechanism behind the largest finding
+  family, then a pivot that fixes it. Bring it to the user with your view if it
   changes scope. A changed approach starts over at round 1 (hard cap: 5 tier-1
   rounds per phase). The user can always ask for more.
 - **Stop early** at the bar. Declined nits and comment, doc or format-only fixes need no new round.
