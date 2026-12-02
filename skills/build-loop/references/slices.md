@@ -80,6 +80,16 @@ while red waited.
 its own vigil hold instead of ending its turn. The orchestrator's hold covers all three, so a stalled
 agent raises `item overdue`.
 
+**Parallel agents wait warm (owner, 2026-12-02).** Red, green and reviewers running in parallel never
+end their turn to wait for each other. Each waits with the blocking vigil `keepalive` (no
+orchestrator mode, no `max_s`; vigil returns within 270 s, inside every provider's cache TTL) and
+calls it again until its event lands or a message arrives. Every red, green and reviewer brief in a
+pipeline says so. This is interim: the vigil pipeline watchdog (`wait_turn`, a window per provider,
+alarms; spec in `vigil.research/pipeline-watchdog/spec.md`) replaces it when it ships. Test (owner,
+2026-12-02): on the next sliced feature, no waiting agent goes cold (each transcript shows a wait
+return at least every provider TTL minus margin), green starts each slice within 5 minutes of red's
+gate-ok without an orchestrator message, and every window end and alarm is in the vigil ledger.
+
 ## Threads: continue or start fresh (owner, 2026-12-01)
 
 The aim is an implementation flow that makes sense. It is not about saving every token, and it must
