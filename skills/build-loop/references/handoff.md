@@ -21,7 +21,7 @@ SKILL.md §11 holds the push and approval rule. The rest:
 
 - Add the Review check (`pr-stacks` §5) and run its teach-back (§4).
 - Add `on <effort>` only if the tool exposed it.
-- If the project forbids harness-attribution trailers, follow the project.
+- No harness-attribution trailers or "Generated with" lines, in any project (global instructions).
 
 ## 12. Hand-off report
 

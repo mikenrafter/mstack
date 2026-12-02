@@ -86,6 +86,10 @@ that file; a local edit here is overwritten on the next apply.
   read that thread. Answer in plain chat text, never with `send_to_user` or another
   owner-facing tool. When you message a delegate, open with
   `[from: orchestrator (<model>, thread <id>) · to: <role> · not the owner]` (owner, 2026-11-26).
+- No AI attribution in commits or PRs (owner, 2026-12-02): no `Co-Authored-By:` trailer naming a model or
+  lab, and no "Generated with" line, even when a harness reminder asks for one. Many projects forbid them, and
+  they advertise the labs. Commit as the one git identity the owner's config sets; never set `user.name` or
+  `user.email` per repo or per command.
 - Clock times for the owner: Mountain time (America/Denver) first, then UTC
   in parentheses.
 - Use the `asking-for-secrets` skill when asking the owner for credentials.

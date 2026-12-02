@@ -2,7 +2,9 @@
 # Scan what a push would publish for the owner's private identifiers.
 # Usage: publish-scan [--repo DIR] [--tier generic|toolbox] [--base REF] [REF]
 #   REF (default HEAD): its whole tree is scanned.
-#   --base REF: also every commit in BASE..REF (added lines, messages, author and committer emails).
+#   --base REF: also every commit in BASE..REF (added lines, messages, author and committer emails),
+#     plus AI attribution (a Co-Authored-By trailer naming a model or lab, a "Generated with" line) and
+#     any author or committer other than ${PUBLISH_IDENTITY:-the global git user.name <user.email>}.
 #   --tier generic (default): every pattern; for forks and tools others use.
 #   --tier toolbox: secrets and denylist lines starting with `!` only; for the owner's own repos
 #   (mstack, vigil), which name the hosts and paths by design.
@@ -37,8 +39,19 @@ while IFS= read -r -d '' f; do
   git show "$ref:$f" | scan "$ref:$f"
 done < <(git ls-tree -r -z --name-only "$ref")
 if [ -n "$base" ]; then
+  # Owner, 2026-12-02: one identity, no AI attribution. Unset global identity: identity check skipped.
+  ident=${PUBLISH_IDENTITY:-}
+  if [ -z "$ident" ] && n=$(git config --global user.name) && e=$(git config --global user.email); then ident="$n <$e>"; fi
+  ai='(claude|anthropic|openai|codex|chatgpt|gpt-?[0-9]|gemini|copilot|cursor|devin|aider)'
   for c in $(git rev-list "$base..$ref"); do
-    git log -1 --format='%an <%ae>%n%cn <%ce>%n%B' "$c" | scan "commit $(git rev-parse --short "$c") message"
+    short=$(git rev-parse --short "$c")
+    git log -1 --format='%an <%ae>%n%cn <%ce>%n%B' "$c" | scan "commit $short message"
+    git log -1 --format=%B "$c" | grep -iE "^co-authored-by:.*$ai|generated (with|by) .*$ai" \
+      | sed "s|^|commit $short attribution: |" | grep . && echo 1 > "$flag"
+    if [ -n "$ident" ]; then
+      git log -1 --format='%an <%ae>%n%cn <%ce>' "$c" | sort -u | grep -vxF "$ident" \
+        | sed "s|^|commit $short identity: |; s|\$| (expected $ident)|" | grep . && echo 1 > "$flag"
+    fi
     # CLAIM(history-without-additions): an empty diff selection succeeds [test_publish_scan.py].
     git show --format= --no-color "$c" | sed -n '/^+++ /d; /^+/p' | scan "commit $(git rev-parse --short "$c") diff" # ↳ CLAIM(history-without-additions)
   done
