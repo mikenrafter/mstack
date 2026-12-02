@@ -4,8 +4,9 @@
    the user named a version, and use `delegate_task` (`role: "review"` or
    `"implement"`, `mode: "async"`). New `clientRequestId` each round; save
    `taskId`. Do not use `t3_thread_send`, `create_threads` or
-   `t3_thread_launch` for review. Every argument, pivot, cull or recheck uses a fresh
-   delegate containing the prior review, ledger and objections. T3 children
+   `t3_thread_launch` for review. Whether a run continues its thread or starts as a fresh
+   delegate follows `slices.md` "Threads: continue or start fresh": the slice loop continues,
+   and anything after a review round starts fresh with the prior review, ledger and objections. T3 children
    get no history, so every brief is self-contained. Before native Sol
    delegation, follow the harness routing instructions when applicable.
    Sol is the usual red implementer, and takes green or fix rounds when Sonnet wrote red (B1): pass `--author sol`

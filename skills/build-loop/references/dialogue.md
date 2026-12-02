@@ -6,6 +6,22 @@ even an approval. Fable needs two; non-clean tier-one round four keeps two.
 Challenge a material assumption, consequence or simpler option without inventing
 disagreement.
 
+**What an argument is for (owner, 2026-12-01).** The round is still required, but it exists to keep
+the subagent on the right technical course. The orchestrator holds the long-term context and the
+architecture, and the subagent sees one track. So the orchestrator opens with the architectural
+fact or downstream consequence that the subagent cannot see from its seat: a later slice that
+depends on this one, a contract shared across layers, real data the fixture will meet. Never choose
+a point just to fill the quota.
+
+The round counts only when it has a result. Some models give way whenever they are pushed back on,
+so a reply like "you're right, changed" with no reasoning is not a result. Record one of these:
+- a change, with the reason it holds;
+- a defended position, backed by evidence: a test, a measurement or a cited line;
+- a gap the orchestrator had missed, which the subagent raised.
+
+If a model concedes without evidence, ask it once for the evidence or for its strongest
+counter-case. If it still gives none, log the point as unverified rather than agreed.
+
 ## Set the round focus
 
 Store a JSON object containing arrays of strings:
