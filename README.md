@@ -12,12 +12,6 @@ People call agent work more art than science. I read that as science nobody has 
 
 Four ideas run through everything here. **Polymathy**: I read widely, in education technology, psychology, system design, complexity theory, dynamical systems and systems thinking, because the useful idea often comes from another field. **Combinatorial, dialectical understanding**: ideas from those fields get combined and argued against each other until they fit, or one gives way. **Legibility** ([A0](#a0)): make the state of things visible, to agents and to me. **Mastery** ([A0.3](#a0), [A1.2](#a1), [A5](#a5)): own the code I write and the code agents write for me, and keep seeking it in everything else I do. The reading behind all four is in *[Influences](docs/influences.md)*.
 
-<details><summary><a id="build-loop"></a><b>The build loop: the core workflow, and the quickest way to understand mstack</b></summary>
-
-This is how my agents build a feature, from my first message to a merged pull request (**[build-loop](skills/build-loop/SKILL.md)**). Everything else in mstack, the skills, the tools and the research, serves some part of it, so it is the quickest way into the rest. One orchestrator plans, briefs the other models and brings me only the decisions that are mine. Other models write the tests, the code and the reviews, and programs decide whatever a program can.
-
-A feature goes through up to four stages: a mock-up I approve first, a pilot that tries the idea on a few cases, a structural stage that builds it properly in small slices, and hardening before a release. A0 is the idea underneath; A1 to A8 each open one part with its own diagram, and A9 lists the tools and limits.
-
 <details><summary><a id="a0"></a><b>A0 · Legible cores: the idea under the loop</b></summary>
 
 Everything in the loop rests on one idea: give agents, and me, a solid core that shows where things stand, and keep inference for the edge.
@@ -85,6 +79,12 @@ Each column is one participant, with me on the left, then the models, then the t
 </details>
 
 </details>
+
+<details><summary><a id="build-loop"></a><b>The build loop: the core workflow, and the quickest way to understand mstack</b></summary>
+
+This is how my agents build a feature, from my first message to a merged pull request (**[build-loop](skills/build-loop/SKILL.md)**). Everything else in mstack, the skills, the tools and the research, serves some part of it, so it is the quickest way into the rest. One orchestrator plans, briefs the other models and brings me only the decisions that are mine. Other models write the tests, the code and the reviews, and programs decide whatever a program can.
+
+A feature goes through up to four stages: a mock-up I approve first, a pilot that tries the idea on a few cases, a structural stage that builds it properly in small slices, and hardening before a release. [A0](#a0), above, is the idea underneath; A1 to A8 each open one part with its own diagram, and A9 lists the tools and limits.
 
 <details><summary><a id="a1"></a><b>A1 · Orchestrator: from my request to a planned stage</b></summary>
 
