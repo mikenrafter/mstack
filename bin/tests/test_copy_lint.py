@@ -649,3 +649,15 @@ class CopyLint(unittest.TestCase):
                 self.assertEqual(process.stdout, "")
                 self.assertIn("in order to", process.stderr)
                 self.assertIn("line 1", process.stderr)
+
+    def test_vale_alert_spanning_a_titled_link_maps_to_the_literal_span(self):
+        # WHY: CLAIM(copy-lint-vale-spans) a link title is part of the link markup, so a phrase that
+        # runs through "[order](guide.md "title")" still maps to its own source bytes.
+        # catches: M-129 refuses whitespace inside a link target, which a title adds.
+        for title in ('"Configuration guide"', "'Configuration guide'"):
+            fragment = f"in [order](guide.md {title}) to"
+            source = f"Use {fragment} save.\n"
+            start = source.index(fragment)
+            with self.subTest(title=title):
+                self.assertEqual(
+                    self.vale_rows(source), [(fragment, {"start": start, "end": start + len(fragment)})])
