@@ -1076,3 +1076,42 @@ class BriefAndCheckpointText(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ArenaLessons(unittest.TestCase):
+    """Review-arena pilot 2026-12-02 (mstack.research/review-arena/results.md): the one miss was a contract
+    outside the diff; the false positive had no affected caller."""
+
+    def _init(self, *extra):
+        import tempfile
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        path = str(Path(d.name) / "l.json")
+        rl.main(["-l", path, "init", "--repo", "r", "--base", "b0", "--bar", "8", "--category", "test",
+                 "--intent", "x", "--usage-model", "one agent calls it, one request at a time; input comes from the same user",
+                 *extra])
+        return path
+
+    def _brief(self, path):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rl.main(["-l", path, "brief"])
+        return out.getvalue()
+
+    def test_round_brief_asks_for_a_caller_trace_and_allows_missing_evidence(self):
+        # why: the pilot's false positive flagged unused metadata; no caller was affected.
+        # catches: a brief that lets a blocker or should stand without naming a caller that hits it
+        text = self._brief(self._init())
+        self.assertIn("affected caller", text)
+        self.assertIn("MISSING-EVIDENCE:", text)
+
+    def test_contracts_outside_the_diff_are_listed_in_the_brief(self):
+        # why: the pilot's one miss was a storage-backend rule the diff relied on but did not touch.
+        # catches: --contract stored but never shown to the reviewer, or shown without its location
+        path = self._init("--contract", "storage/azure.go:88 bucket names carry the root prefix")
+        text = self._brief(path)
+        self.assertIn("Contracts outside the diff", text)
+        self.assertIn("storage/azure.go:88 bucket names carry the root prefix", text)
+        self.assertNotIn("Contracts outside the diff", self._brief(self._init()))
