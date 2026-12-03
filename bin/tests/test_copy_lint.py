@@ -603,3 +603,49 @@ class CopyLint(unittest.TestCase):
         self.assertEqual(lost.stdout, "")
         self.assertIn("in order to", lost.stderr)
         self.assertIn("line 1", lost.stderr)
+
+    def run_with_vale_alerts(self, source, *alerts):
+        """Run copy-lint with a stub engine that prints exactly these alerts for the draft."""
+        stub = self.directory / "vale"
+        listing = [{"Check": "Unslop.FillerInOrderTo", "Message": "Filler phrase.", "Severity": "warning",
+                    "Match": "in order to", "Line": line, "Span": span} for line, span in alerts]
+        (self.directory / "stub.json").write_text(json.dumps({"draft.md": listing}), encoding="utf-8")
+        stub.write_text(
+            "#!/bin/sh\n"
+            f"case \"$1\" in --version) echo 'vale version 3.0.0';; *) cat {shlex.quote(str(self.directory / 'stub.json'))};; esac\n",
+            encoding="utf-8")
+        stub.chmod(0o700)
+        env = {**os.environ, "PATH": str(self.directory) + os.pathsep + os.environ["PATH"]}
+        return self.run_cli(source, env=env)
+
+    def test_vale_alert_maps_to_the_prose_occurrence_not_code_or_an_attribute(self):
+        # WHY: CLAIM(copy-lint-vale-spans) Vale lints prose only, so an earlier copy of the phrase in inline code
+        # or an HTML attribute on the same line is never the alert's span, whether Vale reports the whole line
+        # or exact columns that point at the excluded copy.
+        # catches: M-127 searches the reported line without skipping inline code and HTML attributes.
+        # catches: M-128 trusts Vale's exact columns even when they point at an unlinted copy.
+        formatted, plain = "in **order** to", "in order to"
+        cases = {
+            "code, then formatted prose": (f"Use `{formatted}` as the example, then act {formatted} to save.\n", formatted),
+            "control: code, then plain prose": (f"Use `{plain}` as the example, then act {plain} save.\n", plain),
+            "attribute, then plain prose": (f'<a title="{plain}">link</a> then act {plain} save.\n', plain),
+            "attribute, then formatted prose": (f'<a title="{plain}">link</a> then act {formatted} save.\n', formatted),
+        }
+        for label, (source, fragment) in cases.items():
+            start = source.rindex(fragment)
+            with self.subTest(label):
+                self.assertEqual(self.vale_rows(source), [(fragment, {"start": start, "end": start + len(fragment)})])
+
+    def test_a_vale_alert_with_no_linted_occurrence_exits_2(self):
+        # WHY: CLAIM(copy-lint-vale-spans) when the phrase on Vale's line sits only in inline code, the run
+        # fails loud; it never reports the code as prose, for a whole-line alert or for exact columns.
+        # catches: M-127 searches the reported line without skipping inline code and HTML attributes.
+        # catches: M-128 trusts Vale's exact columns even when they point at an unlinted copy.
+        source = "Use `in order to` here.\n"
+        for label, span in {"exact columns": [6, 16], "whole line": [1, 23]}.items():
+            with self.subTest(label):
+                process = self.run_with_vale_alerts(source, (1, span))
+                self.assertEqual(process.returncode, 2, process.stdout)
+                self.assertEqual(process.stdout, "")
+                self.assertIn("in order to", process.stderr)
+                self.assertIn("line 1", process.stderr)
