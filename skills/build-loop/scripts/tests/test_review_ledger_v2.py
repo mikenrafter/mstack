@@ -158,7 +158,7 @@ class Reviewer(unittest.TestCase):
         L = ledger(self)
         self.assertIn("reviewer: sol, opus or neon", L.nxt())
         L.rnd_ok("sha1xxxxxxxxxxxx", BELOW, "sol", "sonnet")
-        self.assertIn("reviewer: sol, opus or neon, not the author of the fixes since sha1xxxxxx", L.nxt())
+        self.assertIn("reviewer: sol, opus or neon, not the author bundle of the fixes since sha1xxxxxx", L.nxt())
 
     def test_round3_after_two_below_bar_rounds_is_fable(self):
         # why: Fable makes the ship call when A-model rounds stall (A1).
@@ -199,7 +199,7 @@ class Reviewer(unittest.TestCase):
             out = M.nxt()
             self.assertIn("round 2", out)
             self.assertNotIn("fable", out)
-            self.assertIn("reviewer: sol, opus or neon, not the author of the fixes since sha1xxxxxx", out)
+            self.assertIn("reviewer: sol, opus or neon, not the author bundle of the fixes since sha1xxxxxx", out)
             self.assertNotRegex(out, r"\bnot (sonnet|sol|opus|fable)\b", f"author {author!r} leaked: {out!r}")
 
     def test_rounds_after_a_pivot_are_a_models_again_through_round_5(self):
@@ -218,7 +218,7 @@ class Reviewer(unittest.TestCase):
         L.rnd_ok("sha4", BELOW, "sol", "sonnet")
         out5 = L.nxt()  # the 5th round
         self.assertTrue(out5.startswith("ROUND"), out5)
-        self.assertIn("reviewer: sol, opus or neon, not the author of the fixes since sha4", out5)
+        self.assertIn("reviewer: sol, opus or neon, not the author bundle of the fixes since sha4", out5)
         self.assertNotIn("fable", out5)
 
     def test_passing_rounds_1_and_2_go_to_tier2_with_opus_reviewer(self):
@@ -321,6 +321,51 @@ class Author(unittest.TestCase):
                     L.two_below()  # Positive authorship control at Fable's scheduled round.
                 code, _, err = L.rnd("sha1", BELOW, reviewer, author)
                 self.assertEqual(code, 0, err)
+
+    def test_same_model_under_a_different_bundle_is_accepted(self):
+        # why: the slots rule holds seats apart by bundle (model + intervention set); the same model may repeat
+        #      under another bundle (slots.md, "Bundles", owner 2026-12-03).
+        # proves: bundle separation
+        # catches: a check that still compares the model part only, so sol+review refuses against sol+build
+        for author, reviewer, efforts in (("sol+build", "sol+review", "sol+build=high"),
+                                          ("sonnet,sol+build", "sol+review", "sonnet=low,sol+build=high"),
+                                          ("sol+build", "opus", "sol+build=high")):
+            with self.subTest(author=author, reviewer=reviewer):
+                L = ledger(self)
+                code, _, err = L.rnd("sha1", BELOW, reviewer, author, author_effort=efforts)
+                self.assertEqual(code, 0, err)
+                self.assertEqual(names(L.data()["rounds"][0]["author"]), set(author.split(",")))
+                self.assertEqual(L.data()["rounds"][0]["author_effort"], dict(e.split("=") for e in efforts.split(",")))
+
+    def test_same_model_and_same_or_unspecified_bundle_is_refused(self):
+        # why: only a different bundle holds two seats apart; an unspecified bundle on a shared model stays
+        #      conservative, which is the old model-only behaviour (bare sol vs bare sol).
+        # proves: bundle separation
+        # catches: treating a bare id as a wildcard that differs from every bundle, or ignoring the bundle on one side
+        for author, reviewer in (("sol+build", "sol+build"), ("sol+build", "sol"), ("sol", "sol+build"),
+                                 ("sol", "sol"), ("sonnet,sol+build", "sol+build")):
+            with self.subTest(author=author, reviewer=reviewer):
+                L = ledger(self)
+                code, _, err = L.rnd("sha1", BELOW, reviewer, author)
+                self.assertEqual(code, 2, err)
+                self.assertIn("sol", err)
+                self.assertIn("bundle", err.lower())
+                self.assertEqual(L.data()["rounds"], [])
+
+    def test_the_tier1_pool_check_uses_the_model_part_only(self):
+        # why: the pool and the Fable round name models; a bundle suffix must not make sol or fable unknown.
+        # proves: bundle separation
+        # catches: comparing the full "sol+review" id to the pool, which refuses a legal reviewer
+        L = ledger(self)
+        code, _, err = L.rnd("sha1", BELOW, "neon+review", "sonnet")
+        self.assertEqual(code, 0, err)
+        M = ledger(self)
+        M.two_below()
+        code, _, err = M.rnd("sha3", BELOW, "sol+review", "sonnet")
+        self.assertEqual(code, 2, err)
+        self.assertIn("fable", err)
+        code, _, err = M.rnd("sha3", BELOW, "fable+review", "sonnet")
+        self.assertEqual(code, 0, err)
 
     def test_authors_are_stored_per_round_including_several_values(self):
         # why: the stored author is the input of the refusal and of the "not <author>" advice (A2, R2, S12).
