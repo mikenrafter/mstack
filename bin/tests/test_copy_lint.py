@@ -714,6 +714,61 @@ class CopyLint(unittest.TestCase):
                                  (False, "in order to", None))
                 self.assertIn(reason, row["reason"])
 
+    def test_vale_code_columns_after_a_markdown_boundary_remain_unplaced(self):
+        # WHY: CLAIM(copy-lint-vale-spans) Vale's columns can land in code if its
+        # actual match contains formatting. A prior block cannot open that code span.
+        # reaches: when Vale points to the code example in a new block, then its alert is unplaced.
+        # catches: M-150 lets an ATX heading and the next paragraph share inline delimiters.
+        # catches: M-151 lets neighboring list items share inline delimiters.
+        # catches: M-152 lets a setext underline and the following paragraph share inline delimiters.
+        example = "Use the `in order to` example, then retry in **order** to finish.\n"
+        cases = {
+            "ATX heading": ("# Explain the ` character\n" + example, 2, 10),
+            "setext heading": ("The ` key\n---------\n" + example, 3, 10),
+            "list item": ("- Explain the ` character.\n- " + example, 2, 12),
+        }
+        for label, (source, line, column) in cases.items():
+            with self.subTest(label=label):
+                rows = findings_of(self.report(source), "vale")
+                self.assertEqual(len(rows), 1, rows)
+                row = rows[0]
+                self.assertEqual(
+                    (row["placed"], row["span"], row.get("line"), row.get("column"), row["text"]),
+                    (False, None, line, column, "in order to"),
+                )
+                self.assertTrue(row.get("reason", "").strip())
+
+    def test_vale_inline_context_requires_a_classified_block_and_balanced_delimiters(self):
+        # WHY: CLAIM(copy-lint-vale-spans) exact columns alone cannot prove eligibility
+        # when the source block or its inline context is uncertain.
+        # reaches: when a block has one balanced prose match, then exact columns can place it.
+        # catches: M-153 lets a paragraph share delimiters with a new blockquote.
+        # catches: M-154 scans fenced text as inline prose.
+        # catches: M-155 treats an unmatched backtick as balanced context.
+        # catches: M-156 assumes that a line leaving a quote is a new paragraph.
+        phrase = "in order to"
+        sample = f"Use the `{phrase}` example."
+        prose = f"Retry {phrase} finish."
+        cases = (
+            ("new quote", f"Explain the ` key.\n> {sample}", False),
+            ("fence", f"~~~\n{prose}\n~~~", False),
+            ("open delimiter", f"` {prose}", False),
+            ("lazy quote continuation", f"> Explain the key.\n{prose}", False),
+            ("fresh paragraph", f"> Explain the ` key.\n\n{prose}", True),
+            ("after fence", f"~~~\nExplain the ` key.\n~~~\n{prose}", True),
+        )
+        for label, source, placed in cases:
+            with self.subTest(label=label):
+                start = source.index(phrase)
+                line = source.count("\n", 0, start) + 1
+                column = start - source.rfind("\n", 0, start)
+                process = self.run_with_vale_alerts(source + "\n", (line, [column, column + len(phrase) - 1]))
+                self.assertEqual(process.returncode, 0, process.stderr)
+                rows = findings_of(json.loads(process.stdout), "vale")
+                self.assertEqual(len(rows), 1, rows)
+                expected_span = span_of(source, phrase) if placed else None
+                self.assertEqual((rows[0]["placed"], rows[0]["span"]), (placed, expected_span))
+
     def test_a_vale_alert_with_no_linted_occurrence_is_unplaced(self):
         # WHY: CLAIM(copy-lint-vale-spans) an alert remains unplaced if its only source copy is code.
         # reaches: when the only source occurrence is code, then the alert carries Vale's coordinates.
