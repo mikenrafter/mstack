@@ -577,7 +577,7 @@ class CopyLint(unittest.TestCase):
 
     def test_unplaceable_vale_alerts_keep_their_coordinates_and_the_rest_of_the_report(self):
         # WHY: CLAIM(copy-lint-vale-spans) a failed placement must preserve both alerts and bounds.
-        # reaches: the first alert's phrase appears only on the second alert's line.
+        # reaches: when Vale's columns point off the reported line, then the alert has no source span.
         # catches: M-113 searches past the reported line into an otherwise unclaimed occurrence.
         # catches: M-133 aborts the report if any alert cannot be placed.
         # catches: M-134 uses a guessed column for an unplaced alert.
@@ -643,7 +643,7 @@ class CopyLint(unittest.TestCase):
 
     def test_a_vale_alert_with_no_linted_occurrence_is_unplaced(self):
         # WHY: CLAIM(copy-lint-vale-spans) an alert remains unplaced if its only source copy is code.
-        # reaches: Vale's exact columns and its whole-line span both point at a line with code.
+        # reaches: when the only source occurrence is code, then the alert carries Vale's coordinates.
         # catches: M-127 searches the reported line without skipping inline code and HTML attributes.
         # catches: M-128 trusts Vale's exact columns even when they point at an unlinted copy.
         source = "Use `in order to` here.\n"
@@ -652,14 +652,12 @@ class CopyLint(unittest.TestCase):
                 process = self.run_with_vale_alerts(source, (1, span))
                 self.assertEqual(process.returncode, 0, process.stderr)
                 row, = findings_of(json.loads(process.stdout), "vale")
-                self.assertEqual(
-                    (row["placed"], row["span"], row["line"], row["column"]),
-                    (False, None, 1, span[0]),
-                )
+                self.assertEqual((row["placed"], row["span"]), (False, None))
+                self.assertEqual((row["line"], row["column"]), (1, span[0]))
 
     def test_vale_alerts_survive_inline_syntax_the_mapper_may_not_understand(self):
         # WHY: CLAIM(copy-lint-vale-spans) a live alert survives a source placement failure.
-        # reaches: Vale 3.14.2 flags one filler phrase in each of these Markdown lines.
+        # reaches: when Vale flags one filler phrase in the rendered line, then one alert reaches the report.
         # catches: M-133 aborts the report when Vale's match crosses a complex link target.
         phrase = "in order to"
         cases = {
@@ -687,7 +685,7 @@ class CopyLint(unittest.TestCase):
 
     def test_vale_places_prose_after_escaped_or_code_delimiters(self):
         # WHY: CLAIM(copy-lint-vale-spans) the filter distinguishes active delimiters from literal ones.
-        # reaches: Vale flags the phrase outside code and in prose between escaped backticks.
+        # reaches: when Markdown delimiters are literal, then the prose occurrence keeps its byte span.
         # catches: M-135 treats a link opener inside inline code as active link syntax.
         # catches: M-136 lets an escaped backtick open inline code.
         phrase = "in order to"
@@ -700,7 +698,7 @@ class CopyLint(unittest.TestCase):
 
     def test_vale_places_a_phrase_in_image_alt_text(self):
         # WHY: CLAIM(copy-lint-vale-spans) Vale flags image alt text, which is eligible for placement.
-        # reaches: the only occurrence of the filler phrase is inside the label.
+        # reaches: when Vale flags an image label, then the alert maps to the label's source bytes.
         # catches: M-137 excludes image labels from the search.
         source = "![Open Settings in order to enable sync](settings.png)\n"
         phrase = "in order to"
@@ -709,7 +707,7 @@ class CopyLint(unittest.TestCase):
     def test_vale_does_not_place_an_alert_inside_a_complex_link_target(self):
         # WHY: CLAIM(copy-lint-vale-spans) a closing parenthesis inside a title or nested
         # destination need not close the target. Words after it can still belong to the target.
-        # reaches: both reported columns and the fallback search point to text inside the target.
+        # reaches: when Vale's match points inside the target, then the report gives it no source span.
         # catches: M-140 treats the unrecognized target tail as eligible source text.
         # catches: M-141 stops the target at the first closing parenthesis.
         phrase = "in order to"
