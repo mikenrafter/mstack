@@ -132,17 +132,17 @@ def blank(chars, start, end):
             chars[i] = " "
 
 
-def mask_inline(chars, text, start, end):
-    """Blank inline syntax in text[start:end]. Inline code keeps one word, an 'x'."""
-    line = list(text[start:end])
+def mask_inline(chars, start, end):
+    """Blank inline syntax in chars[start:end]. Inline code keeps one word, an 'x'."""
+    line = chars[start:end]
 
     def local_blank(a, b):
         for i in range(a, b):
             line[i] = " "
 
-    for m in CODE_SPAN.finditer(text, start, end):
-        local_blank(m.start() - start, m.end() - start)
-        line[m.start() - start] = "x"
+    for m in CODE_SPAN.finditer("".join(line)):
+        local_blank(m.start(), m.end())
+        line[m.start()] = "x"
     for pattern in (IMAGE, URL, HTML_TAG, ENTITY, PATHLIKE):
         for m in pattern.finditer("".join(line)):
             local_blank(m.start(), m.end())
@@ -157,6 +157,74 @@ def mask_inline(chars, text, start, end):
     chars[start:end] = line
 
 
+def mask_comments(line, in_comment):
+    """Replace HTML comment text in one line with spaces. Returns the line and whether a comment stays open."""
+    out, pos = [], 0
+    while pos < len(line):
+        if in_comment:
+            close = line.find("-->", pos)
+            stop = len(line) if close < 0 else close + 3
+            out.append(" " * (stop - pos))
+            in_comment = close < 0
+            pos = stop
+        else:
+            open_at = line.find("<!--", pos)
+            if open_at < 0:
+                out.append(line[pos:])
+                break
+            # tq-mutant M-116 wrong-constant assumes=A-16 killed-by=test_an_html_comment_masks_only_its_own_range
+            # | out.append(" " * open_at + "    ")
+            out.append(line[pos:open_at] + "    ")
+            in_comment, pos = True, open_at + 4
+    return "".join(out), in_comment
+
+
+LIST_ITEM_WIDTH = re.compile(r"[ \t]{0,3}(?:[-*+]|\d{1,9}[.)])[ \t]{1,4}")
+QUOTE_MARK = re.compile(r" {0,3}>[ ]?")
+
+
+def indent_width(text, width):
+    """Characters of leading whitespace that fill `width` columns (tabs stop at four), else None."""
+    column = 0
+    for count, char in enumerate(text):
+        if column >= width:
+            return count
+        if char == " ":
+            column += 1
+        elif char == "\t":
+            column += 4 - column % 4
+        else:
+            return None
+    return len(text) if column >= width else None
+
+
+def split_container(line, lists, new_items=True):
+    """Strip the quote markers, list indentation and list marker that open a line.
+
+    `lists` holds the content width of each open list item. Returns (offset of the line's own
+    content, quote markers seen, list widths still open, whether this line starts an item).
+    """
+    pos, quotes, kept, starts_item = 0, 0, 0, False
+    lists = list(lists)
+    while True:
+        rest = line[pos:]
+        if kept < len(lists):
+            used = indent_width(rest, lists[kept])
+            if used is not None:
+                pos, kept = pos + used, kept + 1
+                continue
+        quote = QUOTE_MARK.match(rest)
+        if quote:
+            pos, quotes = pos + quote.end(), quotes + 1
+            continue
+        item = LIST_ITEM_WIDTH.match(rest)
+        if new_items and item and LIST_MARK.match(rest) and not HRULE.match(rest):
+            lists[kept:] = [item.end()]
+            pos, kept, starts_item = pos + item.end(), kept + 1, True
+            continue
+        return pos, quotes, lists[:kept], starts_item
+
+
 class Prose:
     """The draft with non-prose blanked out, plus its blocks and headings."""
 
@@ -167,7 +235,8 @@ class Prose:
         lines = []  # (start, end, kind) with kind in {"prose", "list", "blank"}
         pos = 0
         raw = text.split("\n")
-        in_fence = None
+        fence = None  # (marker, quote markers, open list levels) of the fence that is open
+        lists = []  # content width of each open list item
         in_comment = False
         in_table = False
         front = bool(raw) and raw[0].rstrip() == "---" and any(l.rstrip() == "---" for l in raw[1:])
@@ -180,52 +249,67 @@ class Prose:
                 blank(chars, start, end)
                 if index > 0 and line.rstrip() == "---":
                     in_front = False
-            elif in_fence:
-                blank(chars, start, end)
-                closing = FENCE.match(line)
-                if closing and closing.group(1)[0] == in_fence[0] and len(closing.group(1)) >= len(in_fence) \
-                        and not line.strip().strip(in_fence[0]):
-                    in_fence = None
-            elif in_comment or "<!--" in line:
-                blank(chars, start, end)
-                if "<!--" in line and "-->" in line.split("<!--", 1)[1]:
-                    in_comment = False
-                elif "-->" in line and in_comment:
-                    in_comment = False
+                lines.append((start, end, kind))
+                continue
+            if fence:
+                # A fence belongs to its quote and list item and ends when the line leaves either.
+                offset, quotes, open_lists, _ = split_container(line, lists, new_items=False)
+                # tq-mutant M-117 skip-the-branch assumes=A-17 killed-by=test_fenced_code_inside_a_quote_or_list_item_is_not_prose replaces=2
+                # | if False:
+                if line.strip() and (quotes < fence[1] or len(open_lists) < fence[2]) \
+                        or (not line.strip() and quotes < fence[1]):
+                    fence = None
                 else:
-                    in_comment = True
-            elif FENCE.match(line):
-                in_fence = FENCE.match(line).group(1)
+                    blank(chars, start, end)
+                    closing = FENCE.match(line[offset:])
+                    if closing and closing.group(1)[0] == fence[0][0] and len(closing.group(1)) >= len(fence[0]) \
+                            and not line[offset:].strip().strip(fence[0][0]):
+                        fence = None
+                    lines.append((start, end, kind))
+                    continue
+            line, in_comment = mask_comments(line, in_comment)
+            for i, char in enumerate(line):
+                if char == " " and text[start + i] != " ":
+                    chars[start + i] = " "
+            offset, quotes, open_lists, starts_item = split_container(line, lists)
+            content = line[offset:]
+            # tq-mutant M-115 wrong-constant assumes=A-15 killed-by=test_fenced_code_inside_a_quote_or_list_item_is_not_prose
+            # | open_fence = FENCE.match(line)
+            open_fence = FENCE.match(content)
+            if open_fence:
+                lists = open_lists
+                fence = (open_fence.group(1), quotes, len(open_lists))
                 blank(chars, start, end)
-            elif TABLE_ROW.match(line) or (
-                    "|" in line and (in_table or (index + 1 < len(raw) and TABLE_SEP.match(raw[index + 1])
-                                                  and "|" in raw[index + 1]))):
+            elif TABLE_ROW.match(content) or (
+                    "|" in content and (in_table or (index + 1 < len(raw) and TABLE_SEP.match(
+                        raw[index + 1][split_container(raw[index + 1], open_lists)[0]:])
+                        and "|" in raw[index + 1]))):
+                lists = open_lists
                 in_table = True
                 blank(chars, start, end)
-            elif HEADING.match(line):
+            elif HEADING.match(content):
+                lists = open_lists
                 in_table = False
-                m = HEADING.match(line)
+                m = HEADING.match(content)
                 blank(chars, start, end)
                 if m.group(1):
-                    self.headings.append((start + m.start(1), start + m.end(1), m.group(1)))
-            elif HRULE.match(line) or REFDEF.match(line):
+                    self.headings.append((start + offset + m.start(1), start + offset + m.end(1),
+                                          text[start + offset + m.start(1):start + offset + m.end(1)]))
+            elif HRULE.match(content) or REFDEF.match(content):
+                lists = open_lists
                 in_table = False
                 blank(chars, start, end)
-            elif not line.strip():
+            elif not content.strip():
                 in_table = False
+                if line.strip():  # only markers, such as "> " or an empty list item
+                    lists = open_lists if starts_item else lists
+                    blank(chars, start, end)
             else:
+                lists = open_lists
                 in_table = False
-                cursor = start
-                quoted = QUOTE.match(line)
-                if quoted:
-                    blank(chars, start, start + quoted.end())
-                    cursor = start + quoted.end()
-                marker = LIST_MARK.match(text[cursor:end])
-                if marker:
-                    blank(chars, cursor, cursor + marker.end())
-                    cursor += marker.end()
-                mask_inline(chars, text, cursor, end)
-                kind = "list" if marker else "prose"
+                blank(chars, start, start + offset)
+                mask_inline(chars, start + offset, end)
+                kind = "list" if starts_item else "prose"
             lines.append((start, end, kind))
         self.masked = "".join(chars)
         self.blocks = []  # (start, end, is_list)
