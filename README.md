@@ -10,7 +10,57 @@ People call agent work more art than science. I read that as science nobody has 
 
 > Works of art exist as specific examples from a definable probability space which is dependent on the medium! [...] because it's "artistic", it's unfashionable to make a well-defined workspace for stuff like this.
 
-Four ideas run through everything here. **Polymathy**: I read widely, in education technology, psychology, system design, complexity theory, dynamical systems and systems thinking, because the useful idea often comes from another field. **Combinatorial, dialectical understanding**: ideas from those fields get combined and argued against each other until they fit, or one gives way. **Legibility** ([A0](#a0)): make the state of things visible, to agents and to me. **Mastery** ([A0.3](#a0), [A1.2](#a1), [A5](#a5)): own the code I write and the code agents write for me, and keep seeking it in everything else I do. The reading behind all four is in *[Influences](docs/influences.md)*.
+Four ideas run through everything here. **Polymathy**: I read widely, in education technology, psychology, system design, complexity theory, dynamical systems and systems thinking, because the useful idea often comes from another field. **Combinatorial, dialectical understanding**: ideas from those fields get combined and argued against each other until they fit, or one gives way. **Legibility** ([A0](#a0)): make the state of things visible, to agents and to me. **Mastery** ([H2](#habits), [A1.2](#a1), [A5](#a5)): own the code I write and the code agents write for me, and keep seeking it in everything else I do. The reading behind all four is in *[Influences](docs/influences.md)*.
+
+<details><summary><a id="habits"></a><b>Habits under everything</b></summary>
+
+Habits that run through all of my work, inside the build loop and outside it.
+
+<details><summary><b>H1 · The wider habit: transcoding</b></summary>
+
+Every core above takes something costly to read and puts it in a form that is cheap to read. The habit is older than software: [David Eagleman](https://www.eagleman.com/) calls the slice of the world an animal's senses give it its umwelt, and people widen theirs with tools. What a good translation buys is closeness between a cause and its effect, in time, in space and in handling, and each closeness shortens a feedback loop. My working notes, including learning and flow, are in *[research 25](research/25-transcoding.md)*.
+
+Pictures do this best, so this README leans on diagrams and the loop on mock-ups: a state machine or a radar shows in one look what takes paragraphs to say. [paneweft](https://github.com/mikenrafter/paneweft) keeps views of the code inside the code, where they are reused and checked as it changes (*[research 13](research/13-research-direction-views-that-teach.md)*).
+
+</details>
+
+<details><summary><b>H2 · Mastery: from a hunch to a mechanism</b></summary>
+
+Mastery moves one way: from logic that is fuzzy and hard to define, toward well-understood dynamical and mechanical explanations. A legible core is where that explanation ends up. Better models let me build better cores, and better cores make the same models more capable: each turn feeds the next.
+
+My test is a twist on [Richard Feynman](https://www.nobelprize.org/prizes/physics/1965/feynman/biographical/)'s: if I can teach it, I understand it; if I cannot, I have not mastered it. For agents, the student is a weaker model. [James Phoenix](https://github.com/jamesaphoenix) hardens a skill by having a weaker model attempt it and fixing the instructions until it succeeds ([model downgrade testing](https://understandingdata.com/posts/model-downgrade-testing-hardens-agent-skills/)). When it succeeds, the intelligence has moved out of the model and into the skill or the core.
+
+Teaching is needed but not enough: mastery also takes flow with the work, and clarity about it.
+
+</details>
+
+<details><summary><b>H3 · The intelligence floor</b></summary>
+
+Each task has an intelligence floor: [Skill Transfer](https://arxiv.org/abs/2611.18624) finds one skill can lift a strong model and barely help a weak one, yet it only patches text instructions, far too simple for the case below. [Flyxion](https://github.com/standardgalactic) goes further: difficulty is a relation between task and context, and a task gets easy once its combinatorics are compiled into tools, skills or infrastructure nobody questions ([Noun-Free Cognition](https://standardgalactic.github.io/research-projects/Noun-Free%20Cognition.pdf)). Because one abstraction makes the same work harder than another, I treat confusion as a sign of growth and transcoding (*[research 25](research/25-transcoding.md)*) as the way across.
+
+</details>
+
+<details><summary><b>H4 · Friction on purpose: why I run retros</b></summary>
+
+[Geoff Colvin](https://en.wikipedia.org/wiki/Geoff_Colvin)'s [Talent Is Overrated](https://www.penguinrandomhouse.com/books/302153/talent-is-overrated-by-geoff-colvin/) puts expert performance down to deliberate practice: repeated work on one skill, with constant feedback, hard enough that it is not much fun. Most people skip it, which is why doing it pays off. I run **[retros](skills/retro/SKILL.md)** for the same reason: each one turns my recent sessions into feedback I cannot avoid.
+
+So some of my tools add friction on purpose. Good friction makes me learn; bad friction is repetition that teaches nothing ([Building Pi](https://newsletter.pragmaticengineer.com/p/building-pi-and-what-makes-self-modifying)). AI removes both easily, so I try to remove only the bad kind. The review check ([A5.2](#a5)) asks me ten questions about a change before I can call it mine, and the mock-up stage makes me say what I want before anything is built.
+
+</details>
+
+<details><summary><b>H5 · Friction bots: rehearse the hard part</b></summary>
+
+[Mike Kentz](https://mikekentz.substack.com/) builds friction bots for education: chatbots that play a difficult colleague or a struggling student, so people rehearse the hard part and get feedback on it ([Does Practicing on an AI Actually Work?](https://mikekentz.substack.com/p/does-practicing-on-an-ai-actually)). In a counseling study he reviews, practice with feedback improved skills and practice alone did not. In [Make Them Teach It](https://mikekentz.substack.com/p/make-them-teach-it), calculus students teach a bot built to reject jargon and slip back; that is the teaching test from H2 run as a tool. I want my tools to work that way: rehearse the hard part, not skip it.
+
+</details>
+
+</details>
+
+<details><summary><a id="build-loop"></a><b>The build loop: the core workflow, and the quickest way to understand mstack</b></summary>
+
+This is how my agents build a feature, from my first message to a merged pull request (**[build-loop](skills/build-loop/SKILL.md)**). Everything else in mstack, the skills, the tools and the research, serves some part of it, so it is the quickest way into the rest. One orchestrator plans, briefs the other models and brings me only the decisions that are mine. Other models write the tests, the code and the reviews, and programs decide whatever a program can.
+
+A feature goes through up to four stages: a mock-up I approve first, a pilot that tries the idea on a few cases, a structural stage that builds it properly in small slices, and hardening before a release. A0 is the idea underneath; A1 to A8 each open one part with its own diagram, and A9 lists the tools and limits.
 
 <details><summary><a id="a0"></a><b>A0 · Legible cores: the idea under the loop</b></summary>
 
@@ -34,57 +84,13 @@ Code alone is fast but cannot adapt. Inference alone adapts but is slow and impr
 
 </details>
 
-<details><summary><b>A0.2 · The wider habit: transcoding</b></summary>
-
-Every core above takes something costly to read and puts it in a form that is cheap to read. The habit is older than software: [David Eagleman](https://www.eagleman.com/) calls the slice of the world an animal's senses give it its umwelt, and people widen theirs with tools. What a good translation buys is closeness between a cause and its effect, in time, in space and in handling, and each closeness shortens a feedback loop. My working notes, including learning and flow, are in *[research 25](research/25-transcoding.md)*.
-
-Pictures do this best, so this README leans on diagrams and the loop on mock-ups: a state machine or a radar shows in one look what takes paragraphs to say. [paneweft](https://github.com/mikenrafter/paneweft) keeps views of the code inside the code, where they are reused and checked as it changes (*[research 13](research/13-research-direction-views-that-teach.md)*).
-
-</details>
-
-<details><summary><b>A0.3 · Mastery: from a hunch to a mechanism</b></summary>
-
-Mastery moves one way: from logic that is fuzzy and hard to define, toward well-understood dynamical and mechanical explanations. A legible core is where that explanation ends up. Better models let me build better cores, and better cores make the same models more capable: each turn feeds the next.
-
-My test is a twist on [Richard Feynman](https://www.nobelprize.org/prizes/physics/1965/feynman/biographical/)'s: if I can teach it, I understand it; if I cannot, I have not mastered it. For agents, the student is a weaker model. [James Phoenix](https://github.com/jamesaphoenix) hardens a skill by having a weaker model attempt it and fixing the instructions until it succeeds ([model downgrade testing](https://understandingdata.com/posts/model-downgrade-testing-hardens-agent-skills/)). When it succeeds, the intelligence has moved out of the model and into the skill or the core.
-
-Teaching is needed but not enough: mastery also takes flow with the work, and clarity about it.
-
-</details>
-
-<details><summary><b>A0.4 · The intelligence floor</b></summary>
-
-Each task has an intelligence floor: [Skill Transfer](https://arxiv.org/abs/2611.18624) finds one skill can lift a strong model and barely help a weak one, yet it only patches text instructions, far too simple for the case below. [Flyxion](https://github.com/standardgalactic) goes further: difficulty is a relation between task and context, and a task gets easy once its combinatorics are compiled into tools, skills or infrastructure nobody questions ([Noun-Free Cognition](https://standardgalactic.github.io/research-projects/Noun-Free%20Cognition.pdf)). Because one abstraction makes the same work harder than another, I treat confusion as a sign of growth and transcoding (*[research 25](research/25-transcoding.md)*) as the way across.
-
-</details>
-
-<details><summary><b>A0.5 · Friction on purpose: why I run retros</b></summary>
-
-[Geoff Colvin](https://en.wikipedia.org/wiki/Geoff_Colvin)'s [Talent Is Overrated](https://www.penguinrandomhouse.com/books/302153/talent-is-overrated-by-geoff-colvin/) puts expert performance down to deliberate practice: repeated work on one skill, with constant feedback, hard enough that it is not much fun. Most people skip it, which is why doing it pays off. I run **[retros](skills/retro/SKILL.md)** for the same reason: each one turns my recent sessions into feedback I cannot avoid.
-
-So some of my tools add friction on purpose. Good friction makes me learn; bad friction is repetition that teaches nothing ([Building Pi](https://newsletter.pragmaticengineer.com/p/building-pi-and-what-makes-self-modifying)). AI removes both easily, so I try to remove only the bad kind. The review check ([A5.2](#a5)) asks me ten questions about a change before I can call it mine, and the mock-up stage makes me say what I want before anything is built.
-
-</details>
-
-<details><summary><b>A0.6 · Friction bots: rehearse the hard part</b></summary>
-
-[Mike Kentz](https://mikekentz.substack.com/) builds friction bots for education: chatbots that play a difficult colleague or a struggling student, so people rehearse the hard part and get feedback on it ([Does Practicing on an AI Actually Work?](https://mikekentz.substack.com/p/does-practicing-on-an-ai-actually)). In a counseling study he reviews, practice with feedback improved skills and practice alone did not. In [Make Them Teach It](https://mikekentz.substack.com/p/make-them-teach-it), calculus students teach a bot built to reject jargon and slip back; that is the teaching test from A0.3 run as a tool. I want my tools to work that way: rehearse the hard part, not skip it.
-
-</details>
-
-<details><summary><b>A0.7 · How to read the diagrams</b></summary>
+<details><summary><b>A0.2 · How to read the diagrams</b></summary>
 
 Each column is one participant, with me on the left, then the models, then the tools. Time runs down. A tinted box is one agent run, and its caption says what that run is given. Tall diamonds are yes/no questions; a box with labelled ports is a question with more than two answers. Green arrows mean yes, red mean no, and dashed blue arrows are notices. A lettered circle continues at the circle with the same letter. The whole loop is the **[build-loop](skills/build-loop/SKILL.md)** skill.
 
 </details>
 
 </details>
-
-<details><summary><a id="build-loop"></a><b>The build loop: the core workflow, and the quickest way to understand mstack</b></summary>
-
-This is how my agents build a feature, from my first message to a merged pull request (**[build-loop](skills/build-loop/SKILL.md)**). Everything else in mstack, the skills, the tools and the research, serves some part of it, so it is the quickest way into the rest. One orchestrator plans, briefs the other models and brings me only the decisions that are mine. Other models write the tests, the code and the reviews, and programs decide whatever a program can.
-
-A feature goes through up to four stages: a mock-up I approve first, a pilot that tries the idea on a few cases, a structural stage that builds it properly in small slices, and hardening before a release. [A0](#a0), above, is the idea underneath; A1 to A8 each open one part with its own diagram, and A9 lists the tools and limits.
 
 <details><summary><a id="a1"></a><b>A1 · Orchestrator: from my request to a planned stage</b></summary>
 
@@ -357,7 +363,7 @@ Each of these leans on a model or on me for part of its answer, so it is not a c
 
 Two budgets bound this work. Money is tokens, counted against each provider's usage windows by [usagewindow](https://github.com/mikenrafter/usagewindow), plus cloud sandbox hours. Attention is the turns and minutes a feature takes from me. Quality is what judged samples and scored review rounds report. Two regular runs turn both sides into something I can read.
 
-A **[retro](skills/retro/SKILL.md)** reads my recent agent sessions and review ledgers, and estimates what each decision cost. The first one covered ten days and about a dozen projects, and its costliest finding was my own habit: adding acceptance criteria after a build had started. Why I put myself through it is in [A0.5](#a0). The **[practice watch](skills/practice-watch/SKILL.md)** runs every Friday. It collects what the engineers I learn from have published, compares it with these skills, and says what, if anything, I should change.
+A **[retro](skills/retro/SKILL.md)** reads my recent agent sessions and review ledgers, and estimates what each decision cost. The first one covered ten days and about a dozen projects, and its costliest finding was my own habit: adding acceptance criteria after a build had started. Why I put myself through it is in [H4](#habits). The **[practice watch](skills/practice-watch/SKILL.md)** runs every Friday. It collects what the engineers I learn from have published, compares it with these skills, and says what, if anything, I should change.
 
 <details><summary><b>What I have measured so far</b></summary>
 
