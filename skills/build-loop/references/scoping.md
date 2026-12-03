@@ -66,6 +66,12 @@ in the chosen slot.
   Name the flag in the pilot report, say how to flip it, and say what happens to data written
   while it was on. The structural round decides whether the flag stays, becomes a setting, or
   goes.
+- **Base a pilot on what the owner has installed (owner, 2026-12-02).** Branch `pilot/<topic>` from
+  the commit the owner is running, not from the branch the work happened to start on: the newest
+  build on their devices or hosts (the last APK sent, the rev a phoe-nix scout module pins). Find
+  it, name it in the plan, and never develop on the installed branch itself. Work the pilot needs
+  from elsewhere (an unmerged fix) comes in by merge or cherry-pick. Test: the first plan for a new
+  pilot names the installed commit it is based on and a new `pilot/<topic>` branch.
 - **Own branch, kept as a reference (owner, 2026-11-15).** Keep the pilot branch as a reference.
   Start the structural stage fresh from the base on a new branch, carrying over only the code,
   tests and evidence the owner endorsed. Pilot tests encode the pilot design; rebuilding avoids
