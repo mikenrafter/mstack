@@ -45,9 +45,9 @@ This file is a router; detail lives in `references/`. Section numbers are stable
 | `references/nitpicks.md` | When an audit, retro or research finds defects outside a review. |
 | `references/ui.md` | Before any brief that creates or changes a screen, widget, chart or page; before showing the owner UI screenshots or a UI build. |
 
-Scripts in `scripts/`: `review-ledger` (§6 ledger and briefs), `ui-brief-check` (UI briefs), `bot-triage`
-(blocks a push while a bot thread is unanswered), `transcript-check` (reports
-agent-cap and keepalive breaks in session transcripts).
+Scripts in `scripts/`: `review-ledger` (§6 ledger and briefs), `ui-brief-check` (UI briefs), `dequirk-check` (briefs), `bot-triage`
+(blocks a push while a bot thread is unanswered), `transcript-check` (agent-cap and
+keepalive breaks).
 
 ## Dialogue before work advances
 
