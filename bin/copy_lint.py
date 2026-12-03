@@ -9,8 +9,12 @@ setup exits 2 with the reason on stderr and empty stdout.
 
 Spans are half-open UTF-8 byte offsets into the exact draft bytes. An unplaced Vale alert
 has `placed: false`, `span: null`, Vale's line and starting column, and a reason. Its text
-comes from Vale. Only the Python standard library and `vale` on PATH are used. Bundled
-assets live in copy-lint-data/ beside this file.
+comes from Vale. Placement requires exact columns on an eligible source occurrence
+with established inline context. A whole-line alert can use the sole eligible occurrence
+on that line if its literal source text equals Vale's match. Other alerts stay unplaced.
+
+Only the Python standard library and `vale` on PATH are used. Bundled assets live in
+copy-lint-data/ beside this file.
 """
 
 import argparse
@@ -742,144 +746,183 @@ def check_figurative(analysis):
 
 # ---------------------------------------------------------------- vale
 
+# tq-mutant M-147 wrong-constant assumes=A-47 killed-by=test_vale_leaves_alerts_with_misleading_source_copies_unplaced
+# | VALE_TAG = HTML_TAG
+VALE_TAG = re.compile(r"""</?[A-Za-z](?:[^<>"']|"[^"]*"|'[^']*')*>""")
+VALE_DESTINATION = (
+    r"""\([ \t\r\n]*(?:<[^>]*>|(?:\\.|[^()\\\s]|\([^()\\\s]*\))*)"""
+    r"""(?:[ \t\r\n]+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'))?[ \t\r\n]*\)"""
+)
+# tq-mutant M-148 wrong-constant assumes=A-48 killed-by=test_vale_leaves_alerts_with_misleading_source_copies_unplaced
+# | VALE_TARGET = re.compile(VALE_DESTINATION + r"|\[[^\]]*\]")
+VALE_TARGET = re.compile(VALE_DESTINATION + r"|\[(?:\\.|[^\]\\])*\]")
+
+
 # Inline Markdown syntax that can sit between two characters Vale sees as adjacent.
 # A link target may carry a title, so it may hold whitespace.
-# tq-mutant M-129 wrong-constant assumes=A-29 killed-by=test_vale_alert_spanning_a_titled_link_maps_to_the_literal_span
+# tq-mutant M-129 wrong-constant assumes=A-29 killed-by=test_vale_whole_line_requires_a_unique_candidate
 # | MARKUP = r"(?:\*+|_+|~+|`+|\\|\[|\]\([^)\s]*\)|</?[A-Za-z][^>]*>)"
-MARKUP = r"(?:\*+|_+|~+|`+|\\|\[|\]\([^)]*\)|</?[A-Za-z][^>]*>)"
+MARKUP = r"(?:\*+|_+|~+|`+|\\|\[|\](?:" + VALE_TARGET.pattern + r")?|" + VALE_TAG.pattern + ")"
 
 
 def rendered_text_pattern(match):
     """The source form of Vale's rendered text: one group per character or run of blanks, with inline
     markup allowed between them."""
     parts = [r"([ \t]+)" if char.isspace() else "(" + re.escape(char) + ")" for char in match]
-    # tq-mutant M-126 skip-the-branch assumes=A-26 killed-by=test_vale_alert_on_a_formatted_phrase_points_to_its_own_source_bytes
+    # tq-mutant M-126 skip-the-branch assumes=A-26 killed-by=test_vale_whole_line_requires_a_unique_candidate
     # | return re.compile(re.escape(match))
     return re.compile((MARKUP + "*").join(parts))
 
 
 # tq-mutant M-136 wrong-fallback assumes=A-36 killed-by=test_vale_places_prose_after_escaped_or_code_delimiters
-# | VALE_DELIMITER = re.compile(r"`+|\[|\]|" + HTML_TAG.pattern)
-VALE_DELIMITER = re.compile(r"\\[^\w\s]|`+|\[|\]|" + HTML_TAG.pattern)
-# Recognize a simple destination, one level of parentheses, and quoted titles.
-VALE_TARGET = re.compile(
-    r"""\([ \t]*(?:<[^>]*>|(?:\\.|[^()\\\s]|\([^()\\\s]*\))*)"""
-    r"""(?:[ \t]+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'))?[ \t]*\)|\[[^\]]*\]"""
-)
+# | VALE_DELIMITER = re.compile(r"`+|\[|\]|</?[A-Za-z]")
+VALE_DELIMITER = re.compile(r"\\[^\w\s]|`+|\[|\]|</?[A-Za-z]")
+# tq-mutant M-145 wrong-constant assumes=A-45 killed-by=test_vale_leaves_alerts_with_misleading_source_copies_unplaced
+# | VALE_WORD_CHARACTER = re.compile(r"[^\W_]")
+VALE_WORD_CHARACTER = re.compile(r"\w")
 
 
-def unlinted_ranges(line):
-    """Find the inline code, tags and link targets to exclude from Vale placement.
+def unlinted_ranges(text, start, end):
+    """Find excluded inline ranges, with reasons, within the surrounding paragraph.
 
-    Scan delimiters in source order so an escape, code span or target can hide a later
-    delimiter. Link and image labels stay eligible.
+    Scan in source order so an escape, code span, tag or target can hide a delimiter.
+    Scan from the paragraph start so a construct can wrap onto Vale's reported line.
     """
     # tq-mutant M-135 wrong-fallback assumes=A-35 killed-by=test_vale_places_prose_after_escaped_or_code_delimiters
-    # | found = [(m.end(1), m.end()) for m in LINK.finditer(line)]
+    # | found = [(m.end(1), m.end(), "link target") for m in LINK.finditer(text, start, end)]
     found = []
     # tq-mutant M-137 wrong-fallback assumes=A-37 killed-by=test_vale_places_a_phrase_in_image_alt_text
-    # | found.extend(m.span() for m in IMAGE.finditer(line))
-    pos, brackets = 0, 0
-    while delimiter := VALE_DELIMITER.search(line, pos):
+    # | found.extend((*m.span(), "image") for m in IMAGE.finditer(text, start, end))
+    pos, brackets = start, 0
+    while delimiter := VALE_DELIMITER.search(text, pos, end):
         pos = delimiter.end()
         token = delimiter[0]
         if token.startswith("`"):
-            close = re.compile(r"(?<!`)" + token + r"(?!`)").search(line, pos)
+            close = re.compile(r"(?<!`)" + token + r"(?!`)").search(text, pos, end)
             if close:
                 pos = close.end()
-                found.append((delimiter.start(), pos))
+                found.append((delimiter.start(), pos, "inline code"))
         elif token == "[":
             brackets += 1
         elif token == "]" and brackets:
             brackets -= 1
             # tq-mutant M-141 wrong-fallback assumes=A-41 killed-by=test_vale_does_not_place_an_alert_inside_a_complex_link_target
-            # | target = re.compile(r"\([^)]*\)").match(line, pos)
-            target = VALE_TARGET.match(line, pos)
+            # | target = re.compile(r"\([^)]*\)").match(text, pos, end)
+            target = VALE_TARGET.match(text, pos, end)
             if target:
                 pos = target.end()
-                found.append((delimiter.start(), pos))
+                found.append((delimiter.start(), pos, "link target"))
             # tq-mutant M-140 skip-the-branch assumes=A-40 killed-by=test_vale_does_not_place_an_alert_inside_a_complex_link_target
             # | elif False:
-            elif line.startswith("(", pos):
-                # The target may include prose-like text past the first closing paren.
-                found.append((delimiter.start(), len(line)))
+            elif text.startswith(("(", "["), pos, end):
+                found.append((delimiter.start(), end, "unresolved link target"))
                 break
         elif token.startswith("<"):
-            found.append(delimiter.span())
+            tag = VALE_TAG.match(text, delimiter.start(), end)
+            if not tag:
+                found.append((delimiter.start(), end, "unresolved HTML tag"))
+                break
+            pos = tag.end()
+            found.append((*tag.span(), "HTML tag"))
     return found
 
 
-def place_vale_alerts(analysis, alerts):
-    """Return a half-open character span or None for every alert, in alert order.
+def has_vale_word_edges(text, start, end):
+    # CLAIM(copy-lint-vale-spans): the bundled rules match whole phrases
+    # [vale/styles/; test_vale_fallback_does_not_place_a_phrase_inside_a_longer_word].
+    before = text[max(start - 1, 0):start]
+    after = "_" if text.startswith(r"\_", end) else text[end:end + 1]
+    # tq-mutant M-142 skip-the-branch assumes=A-42 killed-by=test_vale_fallback_does_not_place_a_phrase_inside_a_longer_word,test_vale_columns_cannot_place_a_phrase_inside_a_longer_word
+    # | return True
+    return not VALE_WORD_CHARACTER.search(before + after)
 
-    Vale reports a one-based line and an inclusive rune span. Prefer its exact columns
-    when they contain Match in eligible text. For a whole-line alert or columns that
-    point into an excluded range, look for the rendered phrase on that line only.
-    The matched characters must avoid excluded text and the span must avoid other claims.
-    """
+
+def place_whole_line_alert(text, match, start, end, excluded):
+    # tq-mutant M-149 skip-the-branch assumes=A-49 killed-by=test_vale_whole_line_requires_a_unique_candidate
+    # | if False:
+    if any(not excluded(*entity.span()) for entity in ENTITY.finditer(text, start, end)):
+        return None, "A character reference makes the eligible occurrences on Vale's line uncertain."
+    pattern = rendered_text_pattern(match)
+    candidates = []
+    reason = "No source text matches Vale's alert on its reported line."
+    # tq-mutant M-113 boundary assumes=A-13 killed-by=test_unplaceable_vale_alerts_keep_their_coordinates_and_the_rest_of_the_report
+    # | for candidate in pattern.finditer(text, start):
+    for candidate in pattern.finditer(text, start, end):
+        if not has_vale_word_edges(text, *candidate.span()):
+            reason = "Matching text on Vale's line cuts through a word or identifier."
+            continue
+        blocked_by = next(filter(None, (excluded(*candidate.span(group))
+                                       for group in range(1, pattern.groups + 1))), None)
+        # tq-mutant M-127 skip-the-branch assumes=A-27 killed-by=test_vale_whole_line_excludes_code_and_attributes
+        # | if False:
+        if blocked_by:
+            reason = f"Matching text on Vale's line touches excluded Markdown ({blocked_by})."
+            continue
+        candidates.append(candidate)
+    if not candidates:
+        return None, reason
+    # tq-mutant M-144 skip-the-branch assumes=A-44 killed-by=test_vale_whole_line_requires_a_unique_candidate
+    # | if False:
+    if len(candidates) > 1:
+        return None, "Vale reported the whole line and multiple eligible occurrences exist."
+    candidate = candidates[0]
+    # tq-mutant M-143 skip-the-branch assumes=A-43 killed-by=test_vale_leaves_whole_line_formatted_alerts_unplaced,test_vale_alert_spanning_a_titled_link_is_preserved_unplaced
+    # | if False:
+    if candidate[0] != match:
+        return None, "Vale reported the whole line and its only eligible occurrence includes formatting or different spacing."
+    return candidate.span(), None
+
+
+def place_vale_alerts(analysis, alerts):
+    """Yield (character span, reason) pairs in alert order. Exactly one field is set."""
     text = analysis.text
     line_starts = [0] + [m.end() for m in re.finditer("\n", text)]
+    paragraph_starts = [0] + [m.end() for m in re.finditer(r"\n(?:[ \t\r]*\n)+", text)]
+    paragraph_ends = paragraph_starts[1:] + [len(text)]
     unlinted = {}
-
-    def skipped(line, start, end):
-        """True when [start, end) touches text on `line` that Vale does not lint."""
-        if line not in unlinted:
-            first = line_starts[line - 1]
-            last = line_starts[line] - 1 if line < len(line_starts) else len(text)
-            unlinted[line] = [(first + a, first + b) for a, b in unlinted_ranges(text[first:last])]
-        return any(start < b and a < end for a, b in unlinted[line])
-
-    def has_word_edges(start, end):
-        # CLAIM(copy-lint-vale-spans): the bundled rules match whole phrases
-        # [vale/styles/; test_vale_fallback_does_not_place_a_phrase_inside_a_longer_word].
-        # tq-mutant M-142 skip-the-branch assumes=A-42 killed-by=test_vale_fallback_does_not_place_a_phrase_inside_a_longer_word,test_vale_columns_cannot_place_a_phrase_inside_a_longer_word replaces=2
-        # | return True
-        return ((start == 0 or not text[start - 1].isalnum())
-                and (end == len(text) or not text[end].isalnum()))
-
-    spans = [None] * len(alerts)
-    for i, alert in enumerate(alerts):
+    for alert in alerts:
         line = alert["Line"]
         if not 1 <= line <= len(line_starts):
             # tq-mutant M-139 wrong-fallback assumes=A-39 killed-by=test_unplaceable_vale_alerts_keep_their_coordinates_and_the_rest_of_the_report
             # | raise StartupError(f"Vale reported line {line} outside the draft")
+            yield None, "Vale's reported line is outside the draft."
             continue
-        first, last = alert["Span"]  # one-based rune columns, last inclusive
         start = line_starts[line - 1]
         end = line_starts[line] - 1 if line < len(line_starts) else len(text)
+        if text[end - 1:end] == "\r":
+            end -= 1
+        first, last = alert["Span"]  # one-based rune columns, last inclusive
         s, e = start + first - 1, start + last
         # tq-mutant M-138 skip-the-branch assumes=A-38 killed-by=test_unplaceable_vale_alerts_keep_their_coordinates_and_the_rest_of_the_report
         # | if False:
         if not start <= s < e <= end:
+            yield None, "Vale's columns are outside its reported line."
             continue
-        # tq-mutant M-128 condition assumes=A-28 killed-by=test_vale_alert_maps_to_the_prose_occurrence_not_code_or_an_attribute,test_a_vale_alert_with_no_linted_occurrence_is_unplaced
-        # | if analysis.slice(s, e) == alert["Match"] and has_word_edges(s, e):
-        if analysis.slice(s, e) == alert["Match"] and has_word_edges(s, e) and not skipped(line, s, e):
-            spans[i] = (s, e)
-    claimed = [span for span in spans if span]
-    for i, alert in enumerate(alerts):
-        line = alert["Line"]
-        if spans[i] or not 1 <= line <= len(line_starts):
+        paragraph = bisect.bisect_right(paragraph_starts, start) - 1
+        if paragraph not in unlinted:
+            unlinted[paragraph] = unlinted_ranges(text, paragraph_starts[paragraph], paragraph_ends[paragraph])
+        # tq-mutant M-146 wrong-fallback assumes=A-46 killed-by=test_vale_leaves_alerts_with_misleading_source_copies_unplaced
+        # | ranges = unlinted_ranges(text, start, end)
+        ranges = unlinted[paragraph]
+
+        def excluded(left, right):
+            return next((kind for a, b, kind in ranges if left < b and a < right), None)
+
+        match = alert["Match"]
+        if (s, e) == (start, end) and text[s:e] != match:
+            yield place_whole_line_alert(text, match, start, end, excluded)
             continue
-        end = line_starts[line] - 1 if line < len(line_starts) else len(text)
-        pattern = rendered_text_pattern(alert["Match"])
-        # tq-mutant M-113 boundary assumes=A-13 killed-by=test_unplaceable_vale_alerts_keep_their_coordinates_and_the_rest_of_the_report
-        # | for m in pattern.finditer(text, line_starts[line - 1]):
-        for m in pattern.finditer(text, line_starts[line - 1], end):
-            if not has_word_edges(*m.span()):
-                continue
-            # tq-mutant M-127 skip-the-branch assumes=A-27 killed-by=test_vale_alert_maps_to_the_prose_occurrence_not_code_or_an_attribute,test_a_vale_alert_with_no_linted_occurrence_is_unplaced
-            # | if False:
-            if any(skipped(line, *m.span(k)) for k in range(1, pattern.groups + 1)):
-                continue
-            # tq-mutant M-114 skip-the-branch assumes=A-14 killed-by=test_vale_alerts_on_one_line_claim_different_occurrences
-            # | if False:
-            if any(m.start() < ce and cs < m.end() for cs, ce in claimed):
-                continue
-            spans[i] = m.span()
-            claimed.append(spans[i])
-            break
-    return spans
+        blocked_by = excluded(s, e)
+        # tq-mutant M-128 skip-the-branch assumes=A-28 killed-by=test_vale_alert_maps_to_the_prose_occurrence_not_code_or_an_attribute,test_a_vale_alert_with_no_linted_occurrence_is_unplaced
+        # | if False:
+        if blocked_by:
+            yield None, f"Vale's columns touch excluded Markdown ({blocked_by})."
+        elif text[s:e] != match:
+            yield None, "Vale's columns do not match the literal source text."
+        elif not has_vale_word_edges(text, s, e):
+            yield None, "Vale's columns cut through a word or identifier."
+        else:
+            yield (s, e), None
 
 
 def check_vale(analysis):
@@ -912,8 +955,8 @@ def check_vale(analysis):
             raise StartupError(f"bundled Vale rule {alert['Check']} has no skill route in vale-routes.json")
     rows = []
     # tq-mutant M-108 skip-the-branch assumes=A-08 killed-by=test_vale_runs_and_routes_its_matches_to_each_skill
-    # | for alert, span in [x for x in zip(alerts, place_vale_alerts(analysis, alerts)) if not x[0]["Check"].startswith("WritingCopy")]:
-    for alert, span in zip(alerts, place_vale_alerts(analysis, alerts)):
+    # | for alert, (span, reason) in [x for x in zip(alerts, place_vale_alerts(analysis, alerts)) if not x[0]["Check"].startswith("WritingCopy")]:
+    for alert, (span, reason) in zip(alerts, place_vale_alerts(analysis, alerts)):
         check = alert["Check"]
         row = {
             "type": "vale", "evidence": f"vale:{check}", "bound": None, "severity": "advice",
@@ -928,7 +971,7 @@ def check_vale(analysis):
             # tq-mutant M-134 wrong-constant assumes=A-34 killed-by=test_unplaceable_vale_alerts_keep_their_coordinates_and_the_rest_of_the_report
             # | row["column"] = 1
             row["column"] = alert["Span"][0]
-            row["reason"] = "No matching source span on Vale's reported line."
+            row["reason"] = reason
         else:
             row["span"] = analysis.span_of(*span)
             row["text"] = analysis.slice(*span)
