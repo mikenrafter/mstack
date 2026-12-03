@@ -471,10 +471,9 @@ class CopyLint(unittest.TestCase):
                 self.assertEqual((row["placed"], row["span"]), (True, {"start": start, "end": start + len(phrase)}))
 
     def test_vale_leaves_whole_line_formatted_alerts_unplaced(self):
-        # WHY: CLAIM(copy-lint-vale-spans) rendered text can reveal a candidate
-        # without providing the literal source evidence required to place it.
-        # reaches: when Vale reports the whole line for a formatted match, then the row is unplaced.
-        # catches: M-143 places a rendered-only occurrence using whole-line coordinates.
+        # WHY: CLAIM(copy-lint-vale-spans) markup in one block cannot prevent placement in the next.
+        # reaches: when a formatted match has its own block, the plain match gets its span.
+        # catches: M-157 merges blocks across blank lines.
         formatted, plain = "in **order** to", "in order to"
         for source, fragments in (
             (f"Open the app {formatted} retry.\n\nUse the button {plain} save.\n", [plain]),
@@ -485,45 +484,39 @@ class CopyLint(unittest.TestCase):
                 self.assertEqual(self.vale_rows(source),
                                  self.ordered_spans(source, fragments) + [(plain, None)])
 
-    def test_vale_whole_line_does_not_reuse_an_exact_occurrence(self):
-        # WHY: CLAIM(copy-lint-vale-spans) a whole-line alert cannot use a span
-        # another alert identifies exactly. Vale can insert a space before an HTML tag.
-        # reaches: when Vale reports both copies, then only the exact alerts get spans.
-        # catches: M-114 assigns a whole-line alert to the only literal copy despite a second alert.
-        plain = "in order to"
-        cases = (
-            (f"Use {plain} save, then in **order** to print and {plain} go.", [plain, plain]),
-            (f"Use {plain} save, then in _order_ to go.", [plain]),
-            (f"Use in<em>order</em> to retry, or {plain} finish.", [plain]),
-        )
-        for source, fragments in cases:
-            with self.subTest(source=source):
-                self.assertEqual(self.vale_rows(source + "\n"),
-                                 self.ordered_spans(source, fragments) + [(plain, None)])
-
-    def test_vale_whole_line_requires_a_unique_candidate(self):
-        # WHY: CLAIM(copy-lint-vale-spans) a formatted copy creates ambiguity
-        # even when there is only one literal copy of the phrase.
-        # reaches: when several eligible copies share a line, then the alert is unplaced.
-        # catches: M-126 misses a formatted copy.
-        # catches: M-129 misses a copy that crosses a titled link.
-        # catches: M-144 places the first eligible literal copy in the line.
-        # catches: M-149 ignores a character reference that could hide a second copy.
+    def test_vale_reports_every_match_in_a_block_with_markup(self):
+        # WHY: CLAIM(copy-lint-vale-spans) a block with markup can have multiple Vale alerts.
+        # reaches: when Vale reports several alerts in a marked-up block, each stays unplaced.
+        # catches: M-163 allows placement inside a marked-up block.
         phrase = "in order to"
-        for duplicate, reason in (
-            (phrase, "multiple eligible occurrences"),
-            ("in **order** to", "multiple eligible occurrences"),
-            ('in [order](guide.md "Setup guide") to', "multiple eligible occurrences"),
-            ('in <a title="up > down">order</a> to', "multiple eligible occurrences"),
-            ("in&#32;order to", "character reference"),
-        ):
-            source = f"Use {phrase} save and {duplicate} finish."
-            with self.subTest(duplicate=duplicate):
-                process = self.run_with_vale_alerts(source + "\n", (1, [1, len(source)]))
+        cases = (
+            (f"Use {phrase} save, then in **order** to print and {phrase} go.", 3),
+            (f"Use {phrase} save, then in _order_ to go.", 2),
+            (f"Use in<em>order</em> to retry, or {phrase} finish.", 2),
+        )
+        for source, count in cases:
+            with self.subTest(source=source):
+                rows = findings_of(self.report(source + "\n"), "vale")
+                self.assertEqual(
+                    [(row["text"], row["span"], row.get("reason")) for row in rows],
+                    [(phrase, None, "markup in block")] * count,
+                )
+
+    def test_vale_fallback_requires_a_unique_candidate_in_the_block(self):
+        # WHY: CLAIM(copy-lint-vale-spans) a second literal copy makes fallback placement ambiguous.
+        # reaches: when the block contains multiple literal matches, its whole-line alert is unplaced.
+        # catches: M-144 places the first occurrence in a block with multiple copies.
+        phrase = "in order to"
+        first = f"Use {phrase} save."
+        for separator in (" ", "\n"):
+            with self.subTest(separator=separator):
+                source = f"{first}{separator}Retry {phrase} finish."
+                line_width = len(source.splitlines()[0])
+                process = self.run_with_vale_alerts(source + "\n", (1, [1, line_width]))
                 self.assertEqual(process.returncode, 0, process.stderr)
                 row, = findings_of(json.loads(process.stdout), "vale")
                 self.assertEqual((row["placed"], row["span"]), (False, None))
-                self.assertIn(reason, row["reason"])
+                self.assertIn("multiple occurrences", row["reason"])
 
     def prose_counts(self, source):
         rates = self.report(source)["checks"]["rates"]
@@ -715,72 +708,72 @@ class CopyLint(unittest.TestCase):
         env = {**os.environ, "PATH": str(self.directory) + os.pathsep + os.environ["PATH"]}
         return self.run_cli(source, env=env)
 
-    def test_vale_alert_maps_to_the_prose_occurrence_not_code_or_an_attribute(self):
-        # WHY: CLAIM(copy-lint-vale-spans) keep the live controls where Vale
-        # supplies enough evidence and preserve the alerts with misleading columns.
-        # catches: M-128 trusts exact columns that point at unlinted text.
+    def test_vale_alerts_in_code_or_attribute_blocks_remain_unplaced(self):
+        # WHY: CLAIM(copy-lint-vale-spans) even correct columns require a plain block.
+        # reaches: when a live match follows markup on the same line, the alert stays unplaced.
+        # catches: M-163 lets matching columns bypass the block's markup check.
         formatted, plain = "in **order** to", "in order to"
-        control = f"Use `{plain}` as the example, then act {plain} save.\n"
-        start = control.rindex(plain)
         cases = {
-            "code, then formatted prose": (f"Use `{formatted}` as the example, then act {formatted} to save.\n", None),
-            "code, then plain prose": (control, {"start": start, "end": start + len(plain)}),
-            "attribute, then plain prose": (f'<a title="{plain}">link</a> then act {plain} save.\n', None),
-            "attribute, then formatted prose": (f'<a title="{plain}">link</a> then act {formatted} save.\n', None),
+            "code, then formatted prose": f"Use `{formatted}` as the example, then act {formatted} to save.",
+            "code, then plain prose": f"Use `{plain}` as the example, then act {plain} save.",
+            "attribute, then plain prose": f'<a title="{plain}">link</a> then act {plain} save.',
+            "attribute, then formatted prose": f'<a title="{plain}">link</a> then act {formatted} save.',
         }
-        for label, (source, span) in cases.items():
+        for label, source in cases.items():
             with self.subTest(label):
-                self.assertEqual(self.vale_rows(source), [(plain, span)])
+                row, = findings_of(self.report(source + "\n"), "vale")
+                self.assertEqual((row["placed"], row["text"], row["span"], row.get("reason")),
+                                 (False, plain, None, "markup in block"))
 
-    def test_vale_whole_line_excludes_code_and_attributes(self):
-        # WHY: CLAIM(copy-lint-vale-spans) a whole-line alert can place its only
-        # eligible literal copy when an earlier copy occurs inside excluded syntax.
-        # reaches: when only one literal copy is eligible, then the whole-line alert is placed.
-        # catches: M-127 counts hidden copies as candidates.
+    def test_vale_fallback_refuses_a_prose_match_in_a_block_with_markup(self):
+        # WHY: CLAIM(copy-lint-vale-spans) a sole literal match still needs a plain block.
+        # reaches: when the block contains markup, the whole-line alert stays unplaced.
+        # catches: M-163 lets fallback placement bypass the block's markup check.
         phrase = "in order to"
-        for excluded in (f"`{phrase}`", f'<a title="{phrase}">guide</a>'):
-            source = f"See {excluded} and retry {phrase} finish."
-            with self.subTest(excluded=excluded):
+        for markup in ("`show help`", '<a title="setup">guide</a>'):
+            source = f"See {markup} and retry {phrase} finish."
+            with self.subTest(markup=markup):
                 process = self.run_with_vale_alerts(source + "\n", (1, [1, len(source)]))
                 self.assertEqual(process.returncode, 0, process.stderr)
                 row, = findings_of(json.loads(process.stdout), "vale")
-                start = source.rindex(phrase)
-                self.assertEqual((row["placed"], row["span"]),
-                                 (True, {"start": start, "end": start + len(phrase)}))
+                self.assertEqual((row["placed"], row["span"], row.get("reason")), (False, None, "markup in block"))
 
     def test_vale_leaves_alerts_with_misleading_source_copies_unplaced(self):
-        # WHY: CLAIM(copy-lint-vale-spans) the occurrence Vale flags is
-        # formatted prose, while the earlier lookalike is ineligible.
-        # reaches: when a phrase is only literal inside excluded syntax, then the alert is unplaced.
-        # catches: M-145 treats an identifier underscore as a word edge.
-        # catches: M-146 scans only the reported line and loses wrapped context.
-        # catches: M-147 stops a tag at a greater-than sign inside its attribute.
-        # catches: M-148 stops a reference label at an escaped bracket.
-        cases = (
-            ('![The editor selects the text “in order to_save”](editor.png). '
-             'Open the file in **order** to verify it.\n', "formatting"),
-            ('Use the `sample\nin order to` example, then retry in **order** to finish.\n', "inline code"),
-            ('See [the guide](guide.md "optional\nin order to continue") '
-             'and retry in **order** to finish.\n', "link target"),
-            ('See <a title="up > down in order to">the guide</a> '
-             'and retry in **order** to finish.\n', "HTML tag"),
-            (r'See [the guide][label \] in order to], then retry in **order** to finish.'
-             '\n\n' + r'[label \] in order to]: guide.md' + '\n', "link target"),
-        )
-        for source, reason in cases:
-            with self.subTest(reason=reason, source=source):
+        # WHY: CLAIM(copy-lint-vale-spans) matching text inside markup can belong to code or a link.
+        # reaches: when formatted prose has a literal lookalike in markup, the alert stays unplaced.
+        # catches: M-163 lets markup copies supply source spans.
+        cases = {
+            "identifier in alt text": (
+                '![The editor selects the text “in order to_save”](editor.png). '
+                'Open the file in **order** to verify it.\n'
+            ),
+            "wrapped code": 'Use the `sample\nin order to` example, then retry in **order** to finish.\n',
+            "wrapped link title": (
+                'See [the guide](guide.md "optional\nin order to continue") '
+                'and retry in **order** to finish.\n'
+            ),
+            "HTML attribute": (
+                'See <a title="up > down in order to">the guide</a> '
+                'and retry in **order** to finish.\n'
+            ),
+            "escaped reference label": (
+                r'See [the guide][label \] in order to], then retry in **order** to finish.'
+                '\n\n' + r'[label \] in order to]: guide.md' + '\n'
+            ),
+        }
+        for label, source in cases.items():
+            with self.subTest(label=label):
                 row, = findings_of(self.report(source), "vale")
-                self.assertEqual((row.get("placed"), row["text"], row["span"]),
-                                 (False, "in order to", None))
-                self.assertIn(reason, row["reason"])
+                self.assertEqual((row["placed"], row["text"], row["span"], row.get("reason")),
+                                 (False, "in order to", None, "markup in block"))
 
     def test_vale_code_columns_after_a_markdown_boundary_remain_unplaced(self):
         # WHY: CLAIM(copy-lint-vale-spans) Vale's columns can land in code if its
-        # actual match contains formatting. A prior block cannot open that code span.
+        # actual match contains formatting. A plain block after the same boundary can place.
         # reaches: when Vale points to the code example in a new block, then its alert is unplaced.
-        # catches: M-150 lets an ATX heading and the next paragraph share inline delimiters.
-        # catches: M-151 lets neighboring list items share inline delimiters.
-        # catches: M-152 lets a setext underline and the following paragraph share inline delimiters.
+        # catches: M-150 merges an ATX heading with a neighboring paragraph.
+        # catches: M-151 merges neighboring list items.
+        # catches: M-152 merges a setext heading with the following paragraph.
         example = "Use the `in order to` example, then retry in **order** to finish.\n"
         cases = {
             "ATX heading": ("# Explain the ` character\n", 2, 10),
@@ -796,44 +789,37 @@ class CopyLint(unittest.TestCase):
                     (row["placed"], row["span"], row.get("line"), row.get("column"), row["text"]),
                     (False, None, line, column, "in order to"),
                 )
-                self.assertTrue(row.get("reason", "").strip())
+                self.assertEqual(row.get("reason"), "markup in block")
                 control = prefix + "Retry in order to finish.\n"
                 self.assertEqual(self.vale_rows(control), [("in order to", span_of(control, "in order to"))])
 
-    def test_vale_inline_context_requires_a_classified_block_and_balanced_delimiters(self):
-        # WHY: CLAIM(copy-lint-vale-spans) exact columns alone cannot prove eligibility
-        # when the source block or its inline context is uncertain.
-        # reaches: when a block has one balanced prose match, then exact columns can place it.
-        # catches: M-153 lets a paragraph share delimiters with a new blockquote.
-        # catches: M-154 scans fenced text as inline prose.
-        # catches: M-155 treats an unmatched backtick as balanced context.
-        # catches: M-156 assumes that a line leaving a quote is a new paragraph.
-        # catches: M-157 carries inline context across blank lines and fences.
-        # catches: M-158 ignores an open link label at the end of a block.
-        # catches: M-159 ignores a closing bracket at the start of a block.
-        # catches: M-160 ignores an unresolved tag after the reported match.
-        # catches: M-161 treats an uncertain table or indented line as known prose.
-        # catches: M-162 treats a noninitial ordered marker as interrupting a paragraph.
+    def test_vale_requires_a_classified_block(self):
+        # WHY: CLAIM(copy-lint-vale-spans) the block classifier must establish a boundary.
+        # reaches: when a block is uncertain or has markup, the alert keeps no byte span.
+        # catches: M-150 merges an ATX heading with a neighboring paragraph.
+        # catches: M-153 lets a paragraph share its block with a following blockquote.
+        # catches: M-154 classifies fenced text as prose.
+        # catches: M-156 accepts an uncertain list continuation.
+        # catches: M-157 extends a block across a blank line or fence.
+        # catches: M-161 accepts indented code as known prose.
+        # catches: M-162 lets a noninitial ordered marker interrupt a paragraph.
+        # catches: M-168 accepts a block whose boundary is uncertain.
         phrase = "in order to"
-        sample = f"Use the `{phrase}` example."
         prose = f"Retry {phrase} finish."
         cases = (
-            ("new quote", f"Explain the ` key.\n> {sample}", False),
             ("fence", f"~~~\n{prose}\n~~~", False),
-            ("open backtick", f"` {prose}", False),
-            ("open link label", f"[ {prose}", False),
-            ("unmatched closing bracket", f"] {prose}", False),
-            ("unclosed tag", f"{prose} <a", False),
             ("numbered paragraph continuation", f"Explain the change.\n2. {prose}", False),
             ("possible table row", f"| {prose}", False),
             ("indented code", f"    {prose}", False),
             ("lazy quote continuation", f"> Explain the key.\n{prose}", False),
+            ("lazy list continuation", f"- Explain the key.\n{prose}", False),
             ("fresh paragraph", f"> Explain the ` key.\n\n{prose}", True),
             ("after fence", f"~~~\nExplain the ` key.\n~~~\n{prose}", True),
-            ("heading", f"# {prose}", True),
+            ("heading", f"Explain the ` key.\n# {prose}", True),
             ("new list item", f"- Explain the ` key.\n- {prose}", True),
             ("numbered sibling", f"1. Explain the ` key.\n2. {prose}", True),
-            ("new quote prose", f"Explain the ` key.\n> {prose}", True),
+            ("blockquote with marker", f"Explain the key.\n> {prose}", False),
+            ("paragraph before quote", f"{prose}\n> Explain the key.", True),
         )
         for label, source, placed in cases:
             with self.subTest(label=label):
@@ -842,15 +828,16 @@ class CopyLint(unittest.TestCase):
                 column = start - source.rfind("\n", 0, start)
                 process = self.run_with_vale_alerts(source + "\n", (line, [column, column + len(phrase) - 1]))
                 self.assertEqual(process.returncode, 0, process.stderr)
-                rows = findings_of(json.loads(process.stdout), "vale")
-                self.assertEqual(len(rows), 1, rows)
+                row, = findings_of(json.loads(process.stdout), "vale")
                 expected_span = span_of(source, phrase) if placed else None
-                self.assertEqual((rows[0]["placed"], rows[0]["span"]), (placed, expected_span))
+                self.assertEqual((row["placed"], row["span"]), (placed, expected_span))
+                if not placed:
+                    self.assertEqual(row.get("reason"), "markup in block")
 
     def test_a_vale_alert_with_no_linted_occurrence_is_unplaced(self):
         # WHY: CLAIM(copy-lint-vale-spans) an alert remains unplaced if its only source copy is code.
         # reaches: when the only source occurrence is code, then the alert carries Vale's coordinates.
-        # catches: M-128 trusts Vale's exact columns even when they point at an unlinted copy.
+        # catches: M-163 lets matching columns bypass the block's markup check.
         source = "Use `in order to` here.\n"
         for label, span in {"exact columns": [6, 16], "whole line": [1, 23]}.items():
             with self.subTest(label):
@@ -858,63 +845,32 @@ class CopyLint(unittest.TestCase):
                 self.assertEqual(process.returncode, 0, process.stderr)
                 row, = findings_of(json.loads(process.stdout), "vale")
                 self.assertEqual((row["placed"], row["span"]), (False, None))
-                self.assertEqual((row["line"], row["column"]), (1, span[0]))
+                self.assertEqual((row["line"], row["column"], row.get("reason")), (1, span[0], "markup in block"))
 
-    def test_vale_alerts_survive_inline_syntax_the_mapper_may_not_understand(self):
+    def test_vale_alerts_survive_inline_syntax(self):
         # WHY: CLAIM(copy-lint-vale-spans) a live alert survives a source placement failure.
-        # reaches: when Vale flags one filler phrase in the rendered line, then one alert reaches the report.
+        # reaches: when Vale flags a filler phrase in rendered text, the report keeps the alert.
         # catches: M-133 aborts the report when Vale's match crosses a complex link target.
-        phrase = "in order to"
         cases = {
-            "image alt text": ("![Open Settings in order to enable sync](settings.png)", phrase),
-            "link-like syntax inside code": ("Use `[name](` in order to show the prefix in the preview).", phrase),
-            "escaped backticks": (r"Type \`in order to\` to continue.", phrase),
-            "parentheses in title": (
-                'Use in [order](guide.md "Configuration guide (optional)") to save.',
-                'in [order](guide.md "Configuration guide (optional)") to',
-            ),
-            "parentheses in destination": (
-                'Use in [order](guide(v2).md "Configuration guide") to save.',
-                'in [order](guide(v2).md "Configuration guide") to',
-            ),
+            "image alt text": "![Open Settings in order to enable sync](settings.png)",
+            "link-like syntax inside code": "Use `[name](` in order to show the prefix in the preview).",
+            "escaped backticks": r"Type \`in order to\` to continue.",
+            "parentheses in title": 'Use in [order](guide.md "Configuration guide (optional)") to save.',
+            "parentheses in destination": 'Use in [order](guide(v2).md "Configuration guide") to save.',
         }
-        for label, (source, fragment) in cases.items():
+        for label, source in cases.items():
             with self.subTest(label):
                 rows = findings_of(self.report(source + "\n"), "vale")
                 self.assertEqual(len(rows), 1, rows)
-                self.assertEqual(rows[0]["evidence"], "vale:Unslop.FillerInOrderTo")
-                self.assertIn(
-                    (rows[0]["placed"], rows[0]["text"], rows[0]["span"]),
-                    [(True, fragment, span_of(source, fragment)), (False, phrase, None)],
-                )
+                row = rows[0]
+                self.assertEqual(row["evidence"], "vale:Unslop.FillerInOrderTo")
+                self.assertEqual((row["placed"], row["text"], row["span"], row.get("reason")),
+                                 (False, "in order to", None, "markup in block"))
 
-    def test_vale_places_prose_after_escaped_or_code_delimiters(self):
-        # WHY: CLAIM(copy-lint-vale-spans) the filter distinguishes active delimiters from literal ones.
-        # reaches: when Markdown delimiters are literal, then the prose occurrence keeps its byte span.
-        # catches: M-135 treats a link opener inside inline code as active link syntax.
-        # catches: M-136 lets an escaped backtick open inline code.
-        phrase = "in order to"
-        for source in (
-            "Use `[name](` in order to show the prefix in the preview).\n",
-            r"Type \`in order to\` to continue." + "\n",
-        ):
-            with self.subTest(source=source):
-                self.assertEqual(self.vale_rows(source), [(phrase, span_of(source, phrase))])
-
-    def test_vale_places_a_phrase_in_image_alt_text(self):
-        # WHY: CLAIM(copy-lint-vale-spans) Vale flags image alt text, which is eligible for placement.
-        # reaches: when Vale flags an image label, then the alert maps to the label's source bytes.
-        # catches: M-137 excludes image labels from the search.
-        source = "![Open Settings in order to enable sync](settings.png)\n"
-        phrase = "in order to"
-        self.assertEqual(self.vale_rows(source), [(phrase, span_of(source, phrase))])
-
-    def test_vale_does_not_place_an_alert_inside_a_complex_link_target(self):
-        # WHY: CLAIM(copy-lint-vale-spans) a closing parenthesis inside a title or nested
-        # destination need not close the target. Words after it can still belong to the target.
-        # reaches: when Vale's match points inside the target, then the report gives it no source span.
-        # catches: M-140 treats the unrecognized target tail as eligible source text.
-        # catches: M-141 stops the target at the first closing parenthesis.
+    def test_vale_does_not_place_columns_inside_a_complex_link_target(self):
+        # WHY: CLAIM(copy-lint-vale-spans) a link target can contain the same text as the match.
+        # reaches: when Vale's columns point inside the target, the alert stays unplaced.
+        # catches: M-163 lets matching columns bypass the block's markup check.
         phrase = "in order to"
         for target in ('guide.md "(optional) in order to"', 'guide(v(2)).md "in order to"'):
             source = f"Open [the guide]({target}) to continue.\n"
@@ -923,7 +879,7 @@ class CopyLint(unittest.TestCase):
                 process = self.run_with_vale_alerts(source, (1, [start + 1, start + len(phrase)]))
                 self.assertEqual(process.returncode, 0, process.stderr)
                 row, = findings_of(json.loads(process.stdout), "vale")
-                self.assertEqual((row.get("placed"), row["span"]), (False, None))
+                self.assertEqual((row["placed"], row["span"], row.get("reason")), (False, None, "markup in block"))
 
     def test_vale_fallback_does_not_place_a_phrase_inside_a_longer_word(self):
         # WHY: CLAIM(copy-lint-vale-spans) a whole-line alert can place the only
@@ -945,7 +901,7 @@ class CopyLint(unittest.TestCase):
         # WHY: CLAIM(copy-lint-vale-spans) exact columns must point at a whole phrase.
         # reaches: when exact columns land inside a word, then the alert is unplaced.
         # catches: M-142 trusts the exact substring even inside a longer word.
-        source = "Spin order to continue, then use this in **order** to save.\n"
+        source = "Spin order to continue.\n"
         process = self.run_with_vale_alerts(source, (1, [3, 13]))
         self.assertEqual(process.returncode, 0, process.stderr)
         row, = findings_of(json.loads(process.stdout), "vale")
@@ -955,11 +911,13 @@ class CopyLint(unittest.TestCase):
         # WHY: CLAIM(copy-lint-vale-spans) a match crossing a titled link
         # needs more evidence than an alert covering the whole line.
         # reaches: when a match spans link markup, then the whole-line alert is unplaced.
-        # catches: M-143 places a rendered-only occurrence using whole-line coordinates.
+        # catches: M-163 lets placement pass through markup.
         for title in ('"Configuration guide"', "'Configuration guide'"):
             source = f"Use in [order](guide.md {title}) to save.\n"
             with self.subTest(title=title):
-                self.assertEqual(self.vale_rows(source), [("in order to", None)])
+                row, = findings_of(self.report(source), "vale")
+                self.assertEqual((row["placed"], row["text"], row["span"], row.get("reason")),
+                                 (False, "in order to", None, "markup in block"))
 
     def test_a_task_list_checkbox_is_not_prose_and_does_not_move_the_item_width(self):
         # WHY: CLAIM(copy-lint-markdown-prose) "[x]", "[X]" and "[ ]" mark a task, so a checked item counts the
