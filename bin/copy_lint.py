@@ -11,8 +11,9 @@ Spans are half-open UTF-8 byte offsets into the exact draft bytes. An unplaced V
 has `placed: false`, `span: null`, Vale's line and starting column, and a reason. Its text
 comes from Vale. A classified Markdown block is plain if its raw source contains none
 of the characters ` < > [ ] \ * _ & |. Place an alert in a plain block when Vale's
-columns identify the literal phrase or the block contains exactly one whole occurrence. An alert in a block with markup or an uncertain boundary stays unplaced
-with the reason "markup in block".
+columns identify the literal phrase or the block contains exactly one whole occurrence.
+An alert in a block with markup or an uncertain boundary stays unplaced with the reason
+"markup in block".
 
 Only the Python standard library and `vale` on PATH are used. Bundled assets live in
 copy-lint-data/ beside this file.
@@ -887,7 +888,7 @@ def place_vale_alerts(analysis, alerts):
             end -= 1
         first, last = alert["Span"]  # one-based rune columns, last inclusive
         left, right = start + first - 1, start + last
-        # tq-mutant M-138 skip-the-branch assumes=A-38 killed-by=test_unplaceable_vale_alerts_keep_their_coordinates_and_the_rest_of_the_report
+        # tq-mutant M-138 skip-the-branch assumes=A-38 killed-by=test_unplaceable_vale_alerts_keep_their_coordinates_and_the_rest_of_the_report replaces=1
         # | if False:
         if not start <= left < right <= end:
             yield None, "Vale's columns are outside its reported line."

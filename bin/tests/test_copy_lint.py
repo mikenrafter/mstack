@@ -413,7 +413,7 @@ class CopyLint(unittest.TestCase):
     def test_vale_html_and_comments_cannot_lend_code_delimiters(self):
         # WHY: CLAIM(copy-lint-vale-spans) Vale can report the columns of a code
         # sample when its alert actually comes from formatted prose.
-        # reaches: when raw HTML or a comment carries an extra backtick, the alert keeps its coordinates.
+        # reaches: when raw HTML or a comment carries an extra backtick, then the alert keeps its coordinates.
         # catches: M-163 lets matching columns bypass the block's markup check.
         phrase = "in order to"
         body = f"Use the `{phrase}` example, then retry in **order** to finish. The key is " + r"\`."
@@ -439,11 +439,11 @@ class CopyLint(unittest.TestCase):
 
     def test_vale_rejects_markers_anywhere_in_the_raw_block(self):
         # WHY: CLAIM(copy-lint-vale-spans) markup on another line can affect the reported match.
-        # reaches: when a later line has a markup character, the alert on the first line is unplaced.
+        # reaches: when a later line has a markup character, then the alert on the first line is unplaced.
         # catches: M-164 checks only the reported line for markup.
         # catches: M-165 omits a markup character from the check.
         line = "Retry in order to finish."
-        for mark in "`<>[]\\*_&|":
+        for mark in ("`", "<", ">", "[", "]", "\\", "*", "_", "&", "|"):
             with self.subTest(mark=mark):
                 source = f"{line}\nUse the {mark} marker.\n"
                 process = self.run_with_vale_alerts(source, (1, [1, len(line)]))
@@ -454,7 +454,7 @@ class CopyLint(unittest.TestCase):
     def test_vale_places_plain_prose_by_columns_or_unique_block_occurrence(self):
         # WHY: CLAIM(copy-lint-vale-spans) exact columns disambiguate repeats,
         # and a unique literal match can be on another line of the block.
-        # reaches: when a plain block has a unique match, the alert gets a UTF-8 byte span.
+        # reaches: when a plain block has a unique match, then the alert gets a UTF-8 byte span.
         # catches: M-166 searches only the alert's line for the fallback.
         # catches: M-167 requires uniqueness even when exact columns identify the match.
         phrase = "in order to"
@@ -472,7 +472,7 @@ class CopyLint(unittest.TestCase):
 
     def test_vale_leaves_whole_line_formatted_alerts_unplaced(self):
         # WHY: CLAIM(copy-lint-vale-spans) markup in one block cannot prevent placement in the next.
-        # reaches: when a formatted match has its own block, the plain match gets its span.
+        # reaches: when a formatted match has its own block, then the plain match gets its span.
         # catches: M-157 merges blocks across blank lines.
         formatted, plain = "in **order** to", "in order to"
         for source, fragments in (
@@ -486,7 +486,7 @@ class CopyLint(unittest.TestCase):
 
     def test_vale_reports_every_match_in_a_block_with_markup(self):
         # WHY: CLAIM(copy-lint-vale-spans) a block with markup can have multiple Vale alerts.
-        # reaches: when Vale reports several alerts in a marked-up block, each stays unplaced.
+        # reaches: when Vale reports several alerts in a marked-up block, then each stays unplaced.
         # catches: M-163 allows placement inside a marked-up block.
         phrase = "in order to"
         cases = (
@@ -504,7 +504,7 @@ class CopyLint(unittest.TestCase):
 
     def test_vale_fallback_requires_a_unique_candidate_in_the_block(self):
         # WHY: CLAIM(copy-lint-vale-spans) a second literal copy makes fallback placement ambiguous.
-        # reaches: when the block contains multiple literal matches, its whole-line alert is unplaced.
+        # reaches: when the block contains multiple literal matches, then its whole-line alert is unplaced.
         # catches: M-144 places the first occurrence in a block with multiple copies.
         phrase = "in order to"
         first = f"Use {phrase} save."
@@ -710,7 +710,7 @@ class CopyLint(unittest.TestCase):
 
     def test_vale_alerts_in_code_or_attribute_blocks_remain_unplaced(self):
         # WHY: CLAIM(copy-lint-vale-spans) even correct columns require a plain block.
-        # reaches: when a live match follows markup on the same line, the alert stays unplaced.
+        # reaches: when a live match follows markup on the same line, then the alert stays unplaced.
         # catches: M-163 lets matching columns bypass the block's markup check.
         formatted, plain = "in **order** to", "in order to"
         cases = {
@@ -727,7 +727,7 @@ class CopyLint(unittest.TestCase):
 
     def test_vale_fallback_refuses_a_prose_match_in_a_block_with_markup(self):
         # WHY: CLAIM(copy-lint-vale-spans) a sole literal match still needs a plain block.
-        # reaches: when the block contains markup, the whole-line alert stays unplaced.
+        # reaches: when the block contains markup, then the whole-line alert stays unplaced.
         # catches: M-163 lets fallback placement bypass the block's markup check.
         phrase = "in order to"
         for markup in ("`show help`", '<a title="setup">guide</a>'):
@@ -740,7 +740,7 @@ class CopyLint(unittest.TestCase):
 
     def test_vale_leaves_alerts_with_misleading_source_copies_unplaced(self):
         # WHY: CLAIM(copy-lint-vale-spans) matching text inside markup can belong to code or a link.
-        # reaches: when formatted prose has a literal lookalike in markup, the alert stays unplaced.
+        # reaches: when formatted prose has a literal lookalike in markup, then the alert stays unplaced.
         # catches: M-163 lets markup copies supply source spans.
         cases = {
             "identifier in alt text": (
@@ -795,7 +795,7 @@ class CopyLint(unittest.TestCase):
 
     def test_vale_requires_a_classified_block(self):
         # WHY: CLAIM(copy-lint-vale-spans) the block classifier must establish a boundary.
-        # reaches: when a block is uncertain or has markup, the alert keeps no byte span.
+        # reaches: when a block is uncertain or has markup, then the alert keeps no byte span.
         # catches: M-150 merges an ATX heading with a neighboring paragraph.
         # catches: M-153 lets a paragraph share its block with a following blockquote.
         # catches: M-154 classifies fenced text as prose.
@@ -849,7 +849,7 @@ class CopyLint(unittest.TestCase):
 
     def test_vale_alerts_survive_inline_syntax(self):
         # WHY: CLAIM(copy-lint-vale-spans) a live alert survives a source placement failure.
-        # reaches: when Vale flags a filler phrase in rendered text, the report keeps the alert.
+        # reaches: when Vale flags a filler phrase in rendered text, then the report keeps the alert.
         # catches: M-133 aborts the report when Vale's match crosses a complex link target.
         cases = {
             "image alt text": "![Open Settings in order to enable sync](settings.png)",
@@ -869,7 +869,7 @@ class CopyLint(unittest.TestCase):
 
     def test_vale_does_not_place_columns_inside_a_complex_link_target(self):
         # WHY: CLAIM(copy-lint-vale-spans) a link target can contain the same text as the match.
-        # reaches: when Vale's columns point inside the target, the alert stays unplaced.
+        # reaches: when Vale's columns point inside the target, then the alert stays unplaced.
         # catches: M-163 lets matching columns bypass the block's markup check.
         phrase = "in order to"
         for target in ('guide.md "(optional) in order to"', 'guide(v(2)).md "in order to"'):
