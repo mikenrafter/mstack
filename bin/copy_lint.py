@@ -10,8 +10,10 @@ setup exits 2 with the reason on stderr and empty stdout.
 Spans are half-open UTF-8 byte offsets into the exact draft bytes. An unplaced Vale alert
 has `placed: false`, `span: null`, Vale's line and starting column, and a reason. Its text
 comes from Vale. A classified Markdown block is plain if its raw source contains none
-of the characters ` < > [ ] \ * _ & |. Place an alert in a plain block when Vale's
-columns identify the literal phrase or the block contains exactly one whole occurrence.
+of the characters ` < > [ ] \ * _ & | ~. Place an alert in a plain block when Vale's
+columns identify the literal phrase. The fallback requires exactly one whole occurrence
+in the block. If any of its bytes have already been placed, the alert stays unplaced
+with the reason "occurrence already claimed".
 An alert in a block with markup or an uncertain boundary stays unplaced with the reason
 "markup in block".
 
@@ -768,8 +770,8 @@ def check_figurative(analysis):
 # ---------------------------------------------------------------- vale
 
 # tq-mutant M-165 wrong-constant assumes=A-65 killed-by=test_vale_rejects_markers_anywhere_in_the_raw_block
-# | VALE_BLOCK_MARKUP = re.compile(r"[`<>\[\]\\*_&]")
-VALE_BLOCK_MARKUP = re.compile(r"[`<>\[\]\\*_&|]")
+# | VALE_BLOCK_MARKUP = re.compile(r"[`<>\[\]\\*_&~]")
+VALE_BLOCK_MARKUP = re.compile(r"[`<>\[\]\\*_&|~]")
 VALE_WORD_CHARACTER = re.compile(r"\w")
 
 
@@ -856,6 +858,7 @@ def place_vale_alerts(analysis, alerts):
     line_starts = [0] + [m.end() for m in re.finditer("\n", text)]
     blocks = vale_blocks(analysis.prose.vale_lines)
     has_markup = {}
+    claimed_spans = {}
     for alert in alerts:
         line = alert["Line"]
         if not 1 <= line <= len(line_starts):
@@ -873,10 +876,12 @@ def place_vale_alerts(analysis, alerts):
             continue
 
         block_start, block_end, _ = block
-        # tq-mutant M-164 boundary assumes=A-64 killed-by=test_vale_rejects_markers_anywhere_in_the_raw_block
+        # tq-mutant M-164 boundary assumes=A-64 killed-by=test_vale_rejects_markers_anywhere_in_the_raw_block replaces=4
         # | if block_start not in has_markup:
         # |     has_markup[block_start] = VALE_BLOCK_MARKUP.search(text, start, end) is not None
         if block_start not in has_markup:
+            # tq-mutant M-169 wrong-constant assumes=A-69 killed-by=test_vale_preserves_both_alerts_in_a_strikethrough_block,test_vale_rejects_markers_anywhere_in_the_raw_block
+            # | has_markup[block_start] = re.compile(r"[`<>\[\]\\*_&|]").search(text, block_start, block_end) is not None
             has_markup[block_start] = VALE_BLOCK_MARKUP.search(text, block_start, block_end) is not None
         # tq-mutant M-163 skip-the-branch assumes=A-63 killed-by=test_vale_html_and_comments_cannot_lend_code_delimiters,test_vale_reports_every_match_in_a_block_with_markup,test_vale_alerts_in_code_or_attribute_blocks_remain_unplaced,test_vale_fallback_refuses_a_prose_match_in_a_block_with_markup,test_vale_leaves_alerts_with_misleading_source_copies_unplaced,test_a_vale_alert_with_no_linted_occurrence_is_unplaced,test_vale_does_not_place_columns_inside_a_complex_link_target,test_vale_alert_spanning_a_titled_link_is_preserved_unplaced
         # | if False:
@@ -895,14 +900,25 @@ def place_vale_alerts(analysis, alerts):
             continue
 
         match = alert["Match"]
+        claimed = claimed_spans.setdefault(block_start, [])
         # tq-mutant M-167 skip-the-branch assumes=A-67 killed-by=test_vale_places_plain_prose_by_columns_or_unique_block_occurrence
         # | if False:
         if text[left:right] == match and has_vale_word_edges(text, left, right):
-            yield (left, right), None
+            span, reason = (left, right), None
         else:
             # tq-mutant M-166 boundary assumes=A-66 killed-by=test_vale_places_plain_prose_by_columns_or_unique_block_occurrence
-            # | yield place_unique_vale_match(text, match, start, end)
-            yield place_unique_vale_match(text, match, block_start, block_end)
+            # | span, reason = place_unique_vale_match(text, match, start, end)
+            span, reason = place_unique_vale_match(text, match, block_start, block_end)
+            # tq-mutant M-170 skip-the-branch assumes=A-70 killed-by=test_vale_fallback_declines_a_claimed_occurrence replaces=3
+            # | if False:
+            if span is not None and any(
+                span[0] < claimed_end and claimed_start < span[1] for claimed_start, claimed_end in claimed
+            ):
+                yield None, "occurrence already claimed"
+                continue
+        if span is not None:
+            claimed.append(span)
+        yield span, reason
 
 
 def check_vale(analysis):
@@ -1013,8 +1029,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Measure a Markdown draft and route the evidence to the owner's writing rules.",
         epilog="Vale alerts get a span only when their Markdown block is known, contains none of "
-               "` < > [ ] \\ * _ & |, and has either a literal match at Vale's columns or exactly one "
-               "whole occurrence. Unplaced alerts keep Vale's line and column. "
+               "` < > [ ] \\ * _ & | ~, and has either a literal match at Vale's columns or exactly one "
+               "whole occurrence whose bytes are unclaimed. Unplaced alerts keep Vale's line and column. "
                "Input errors or a missing or failing Vale setup exit 2.",
     )
     parser.add_argument("--profile", required=True, help="copy profile, such as public-release-note")
