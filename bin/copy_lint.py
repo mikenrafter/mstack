@@ -184,6 +184,9 @@ def mask_comments(line, in_comment):
     return "".join(out), in_comment
 
 
+# A task-list checkbox opens an item's text. It is masked like the marker, but it is not part of the width
+# that continuation lines indent to.
+TASK_BOX = re.compile(r"\[[ xX]\](?:[ \t]+|$)")
 LIST_ITEM_WIDTH = re.compile(r"[ \t]{0,3}(?:[-*+]|\d{1,9}[.)])[ \t]{1,4}")
 QUOTE_MARK = re.compile(r" {0,3}>[ ]?")
 
@@ -224,6 +227,8 @@ def split_container(line, lists, new_items=True):
             continue
         item = LIST_ITEM_WIDTH.match(rest)
         if new_items and item and LIST_MARK.match(rest) and not HRULE.match(rest):
+            # tq-mutant M-131 wrong-constant assumes=A-31 killed-by=test_a_task_list_checkbox_is_not_prose_and_does_not_move_the_item_width
+            # | lists[kept:] = [LIST_MARK.match(rest).end()]
             lists[kept:] = [item.end()]
             pos, kept, starts_item = pos + item.end(), kept + 1, True
             continue
@@ -312,8 +317,12 @@ class Prose:
             else:
                 lists = open_lists
                 in_table = False
-                blank(chars, start, start + offset)
-                mask_inline(chars, start + offset, end)
+                box = TASK_BOX.match(content) if starts_item else None
+                # tq-mutant M-130 wrong-constant assumes=A-30 killed-by=test_a_task_list_checkbox_is_not_prose_and_does_not_move_the_item_width
+                # | lead = offset
+                lead = offset + (box.end() if box else 0)
+                blank(chars, start, start + lead)
+                mask_inline(chars, start + lead, end)
                 kind = "list" if starts_item else "prose"
             lines.append((start, end, kind))
         self.masked = "".join(chars)
