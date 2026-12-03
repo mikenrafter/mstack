@@ -437,6 +437,16 @@ class CopyLint(unittest.TestCase):
                 self.assertEqual(self.vale_rows(source + "\n"),
                                  self.ordered_spans(source, [plain, plain]) + [(plain, None)])
 
+    def test_vale_whole_line_does_not_reuse_an_exact_occurrence(self):
+        # WHY: CLAIM(copy-lint-vale-spans) Vale inserts a space before this tag.
+        # The literal copy belongs to an exact alert independently of the whole-line alert.
+        # reaches: when Vale reports both copies, then only the exact alert takes a span.
+        # catches: M-114 assigns a whole-line alert to the only literal copy despite a second alert.
+        plain = "in order to"
+        source = f"Use in<em>order</em> to retry, or {plain} finish.\n"
+        self.assertEqual(self.vale_rows(source),
+                         self.ordered_spans(source, [plain]) + [(plain, None)])
+
     def test_vale_whole_line_requires_a_unique_candidate(self):
         # WHY: CLAIM(copy-lint-vale-spans) a formatted copy creates ambiguity
         # even when there is only one literal copy of the phrase.
