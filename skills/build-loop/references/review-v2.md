@@ -13,14 +13,18 @@ has who reviews which round and the commands that enforce it.
 
 ## Authors
 
-`--author sonnet,sol` is a comma list of every model that wrote code in the diff
+`--author sonnet,sol+build` is a comma list of every model that wrote code in the diff
 this round reviews: round 1 and tier 2, everything since base; later rounds,
 everything since the last reviewed sha. Models: sonnet, sol, opus, fable. The
-ledger keeps the union. `round` exits 2 when the reviewer is in the list: a
-reviewer never reviews code it wrote. `next` names the expected reviewer
-(`reviewer: sol, opus or neon, not the author of the fixes since <sha>`, or
-`reviewer: fable`). It cannot name a model: the next author is whoever wrote
-those fixes, so you pick a reviewer who did not.
+ledger keeps the union. Each id may carry its bundle as `model+bundle`
+(`--reviewer sol+review`, `--author-effort sol+build=high`); a bare `sol` leaves the
+bundle unspecified. `round` exits 2 when the reviewer shares a model with an author and
+the bundles are equal or either is unspecified: the same model under a different bundle is
+accepted (slots.md, "Bundles"). The pool and Fable-round checks read the model part only.
+`next` names the expected reviewer
+(`reviewer: sol, opus or neon, not the author bundle of the fixes since <sha>`, or
+`reviewer: fable`). It cannot name a bundle: the next author is whoever wrote
+those fixes, so you pick a reviewer whose bundle differs.
 
 ## Schedule
 

@@ -25,3 +25,4 @@ bundle is allowed when it saves cost, never required. Lean on Sol where budget c
 seats and the hardening pass's final tier 2 are named seats (Fable; a fresh Opus), not separation
 rules. Test: Sonnet red with Sol green is allowed; Sol holdout writer under `sol-build` with Sol green
 under `sol-build` plus `sol-impl` is also allowed; the same bundle in both seats is not.
+`review-ledger round` enforces it for reviewer and author: write ids as `model+bundle` (`--reviewer sol+review --author sonnet,sol+build`); a bare model leaves the bundle unspecified and is refused against the same model.
