@@ -434,3 +434,41 @@ class CopyLint(unittest.TestCase):
         ):
             with self.subTest(source=source):
                 self.assertEqual(self.vale_rows(source), self.ordered_spans(source, fragments))
+
+    def prose_counts(self, source):
+        rates = self.report(source)["checks"]["rates"]
+        return rates["prose_words"], rates["hyphens"], rates["semicolons"]
+
+    def test_fenced_code_inside_a_quote_or_list_item_is_not_prose(self):
+        # WHY: CLAIM(copy-lint-markdown-prose) a fence is found after the container prefix, so sample code
+        # under "10. " or "> " never adds words, hyphens or semicolons.
+        # catches: M-115 looks for a fence only at the start of the raw line.
+        base = "This release adds a retry button.\n"
+        sample = "The sample-only command has a semicolon; the source shows it."
+        cases = {
+            "control: top-level fence": (base + "\n```text\n" + sample + "\n```\n", (6, 0, 0)),
+            "block quote": (base + "\n> ```text\n> " + sample + "\n> ```\n", (6, 0, 0)),
+            "two-digit numbered step": (base + "\n10. Run this command:\n\n    ```text\n    " + sample + "\n    ```\n", (9, 0, 0)),
+            "bullet": (base + "\n- Run this command:\n\n  ```text\n  " + sample + "\n  ```\n", (9, 0, 0)),
+            "quote inside a bullet": (base + "\n- Run it:\n\n  > ~~~\n  > " + sample + "\n  > ~~~\n", (8, 0, 0)),
+            "fence ends with its quote": (
+                base + "\n> ```text\n> " + sample + "\n\nVisible words stay.\n", (9, 0, 0)),
+            "prose after the closed fence": (
+                base + "\n> ```text\n> " + sample + "\n> ```\n> Then retry now.\n", (9, 0, 0)),
+        }
+        for label, (source, expected) in cases.items():
+            with self.subTest(label):
+                self.assertEqual(self.prose_counts(source), expected)
+
+    def test_an_html_comment_masks_only_its_own_range(self):
+        # WHY: CLAIM(copy-lint-markdown-prose) editorial comments are not prose, but the words around them are.
+        # catches: M-116 blanks the whole line (or every line) that touches a comment.
+        cases = {
+            "inline": ("Open the app. <!-- Check screenshot --> Tap retry after the app opens.\n", (9, 0, 0)),
+            "across lines": ("Open the app. <!-- Check\nscreenshot --> Tap retry.\n", (5, 0, 0)),
+            "two on a line": ("Open <!-- a --> the app <!-- b; c-d --> now.\n", (4, 0, 0)),
+            "whole-line comment": ("Open the app.\n<!-- only a note; a-b -->\n\nTap retry now.\n", (6, 0, 0)),
+        }
+        for label, (source, expected) in cases.items():
+            with self.subTest(label):
+                self.assertEqual(self.prose_counts(source), expected)
