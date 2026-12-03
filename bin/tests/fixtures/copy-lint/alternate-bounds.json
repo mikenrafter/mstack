@@ -1,0 +1,11 @@
+{
+  "version": "test-punctuation-bounds",
+  "status": "provisional",
+  "bounds": {
+    "sentence_words": {"min": 5, "max": 40},
+    "paragraph_words": {"min": 12, "max": 200},
+    "hyphens_per_100_words": {"min": 1.25, "max": 2.5},
+    "semicolons_per_100_words": {"min": 1.25, "max": 2.5},
+    "sentence_length_cv": {"min": 0.38, "max": 0.63}
+  }
+}

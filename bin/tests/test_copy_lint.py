@@ -1,0 +1,370 @@
+"""CLI contract from copy-core/research.md, Proposed core and JSON for Sol."""
+
+import hashlib
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "bin" / "copy-lint"
+FIXTURES = Path(__file__).with_name("fixtures") / "copy-lint"
+AUDIENCE = "users upgrading to this release"
+PROFILE = "public-release-note"
+
+
+def fixture(name):
+    return (FIXTURES / f"{name}.md").read_text(encoding="utf-8")
+
+
+def span_of(source, fragment):
+    """Find the first exact match in the immutable source bytes."""
+    needle = fragment.encode("utf-8")
+    start = source.encode("utf-8").index(needle)
+    return {"start": start, "end": start + len(needle)}
+
+
+def findings_of(report, kind):
+    return [finding for finding in report["findings"] if finding["type"] == kind]
+
+
+def bounds_for(report, metric):
+    return [
+        finding for finding in findings_of(report, "bound")
+        if finding["bound"]["metric"] == metric
+    ]
+
+
+def observed(report, metric):
+    return [round(finding["bound"]["observed"], 9) for finding in bounds_for(report, metric)]
+
+
+def paragraph(words):
+    # "We save each order before printing" contributes exactly six words.
+    sentences, remainder = divmod(words, 6)
+    full = ["We save each order before printing."] * sentences
+    if remainder:
+        full.append(" ".join("Print the latest order now".split()[:remainder]) + ".")
+    return " ".join(full)
+
+
+def punctuation_sample(words, hyphens="", semicolons=0):
+    # Each compound is one word. Each semicolon follows a separate "Save".
+    marked = ["re" + hyphen + "open" for hyphen in hyphens] + ["Save;"] * semicolons
+    return " ".join(marked + ["print"] * (words - len(marked))) + ".\n"
+
+
+def rhythm_sample(first_length, second_length):
+    # Alternating lengths keep the mean fixed and put both deviations at equal distance.
+    first = " ".join(["Save"] + ["orders"] * (first_length - 1)) + "."
+    second = " ".join(["Print"] + ["receipts"] * (second_length - 1)) + "."
+    return " ".join([first, second] * 4) + "\n"
+
+
+class CopyLint(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = Path(temporary.name)
+        self.draft = self.directory / "draft.md"
+        self.glossary = self.directory / "audience.json"
+
+    def run_cli(self, source, *, terms=None, bounds=None, env=None):
+        self.draft.write_bytes(source.encode("utf-8"))
+        self.glossary.write_text(json.dumps(terms or {}), encoding="utf-8")
+        command = [
+            str(SCRIPT), "--profile", PROFILE, "--audience", AUDIENCE,
+            "--glossary", str(self.glossary), str(self.draft),
+        ]
+        if bounds is not None:
+            command[1:1] = ["--bounds", str(bounds)]
+        self.assertTrue(SCRIPT.is_file(), f"Expected copy-lint at {SCRIPT}")
+        return subprocess.run(
+            command, cwd=self.directory, env=env, capture_output=True,
+            text=True, encoding="utf-8", timeout=15,
+        )
+
+    def report(self, source, **options):
+        process = self.run_cli(source, **options)
+        self.assertEqual(process.returncode, 0, process.stderr)
+        try:
+            return json.loads(process.stdout)
+        except json.JSONDecodeError as error:
+            self.fail(f"Expected one JSON report: {error}\n{process.stdout}")
+
+    def test_sentence_bounds_include_five_and_forty_words(self):
+        # WHY: CLAIM(copy-lint-sentence-bounds) applies per sentence with inclusive edges.
+        # catches: M-101 reports values equal to the bounds as violations.
+        source = fixture("sentences")
+        short = "We shipped it yesterday."
+        long = (
+            "When your payment fails, open the app and tap the retry button below "
+            "the order total to send the same payment again without typing your "
+            "card details or looking up the address you used for the most recent successful online order."
+        )
+        rows = bounds_for(self.report(source), "sentence_words")
+        self.assertEqual(
+            [(row["text"], row["span"], row["bound"]) for row in rows],
+            [
+                (short, span_of(source, short), {
+                    "metric": "sentence_words", "observed": 4, "min": 5, "max": 40,
+                }),
+                (long, span_of(source, long), {
+                    "metric": "sentence_words", "observed": 41, "min": 5, "max": 40,
+                }),
+            ],
+        )
+
+    def test_paragraph_bounds_include_twelve_and_two_hundred_words(self):
+        # WHY: CLAIM(copy-lint-paragraph-bounds) evaluates each blank-line-separated block.
+        # catches: M-102 reports a paragraph with exactly 12 or 200 words.
+        source = "\n\n".join(paragraph(words) for words in (11, 12, 200, 201)) + "\n"
+        rows = bounds_for(self.report(source), "paragraph_words")
+        self.assertEqual(
+            [(row["text"], row["span"], row["bound"]) for row in rows],
+            [
+                (paragraph(11), span_of(source, paragraph(11)), {
+                    "metric": "paragraph_words", "observed": 11, "min": 12, "max": 200,
+                }),
+                (paragraph(201), span_of(source, paragraph(201)), {
+                    "metric": "paragraph_words", "observed": 201, "min": 12, "max": 200,
+                }),
+            ],
+        )
+
+    def test_shipped_punctuation_bounds_count_three_hyphens_and_any_semicolon(self):
+        # WHY: CLAIM(copy-lint-rates) counts the specified marks per 100 prose words.
+        # catches: M-103 rounds the rate before comparing it, reports an inclusive edge,
+        # or counts ASCII hyphens alone.
+        # The shipped upper edge is exactly 123 marks in 10,000 words.
+        on_upper_edge = "\n".join(
+            punctuation_sample(100, "-" * marks) for marks in ([2] * 23 + [1] * 77)
+        )
+        samples = {
+            "absent": punctuation_sample(81),
+            "at upper edge": on_upper_edge,
+            "short sample": punctuation_sample(49, "-", 1),
+            "first eligible": punctuation_sample(50, "-", 1),
+            "under": punctuation_sample(82, "-"),
+            "over": punctuation_sample(81, "-", 1),
+            "unicode hyphen": punctuation_sample(81, "‐"),
+            "nonbreaking hyphen": punctuation_sample(81, "‑"),
+            "en dash": punctuation_sample(81).replace("print print", "print – print", 1),
+            "em dash": punctuation_sample(81).replace("print print", "print — print", 1),
+        }
+        reports = {label: self.report(source) for label, source in samples.items()}
+        observed_rates = {
+            label: {
+                row["bound"]["metric"]: (
+                    round(row["bound"]["observed"], 9), row["bound"]["min"], row["bound"]["max"]
+                )
+                for row in findings_of(report, "bound")
+                if row["bound"]["metric"] in {"hyphens_per_100_words", "semicolons_per_100_words"}
+            }
+            for label, report in reports.items()
+        }
+        # 100 / 81 is above 1.23, while 100 / 82 is below.
+        hyphen = (1.234567901, 0, 1.23)
+        self.assertEqual(observed_rates, {
+            "absent": {},
+            "at upper edge": {},
+            "short sample": {},
+            "first eligible": {"hyphens_per_100_words": (2, 0, 1.23),
+                               "semicolons_per_100_words": (2, 0, 0)},
+            "under": {},
+            "over": {"hyphens_per_100_words": hyphen,
+                     "semicolons_per_100_words": (1.234567901, 0, 0)},
+            "unicode hyphen": {"hyphens_per_100_words": hyphen},
+            "nonbreaking hyphen": {"hyphens_per_100_words": hyphen},
+            "en dash": {},
+            "em dash": {},
+        })
+        over = reports["over"]
+        hyphen_row = bounds_for(over, "hyphens_per_100_words")[0]
+        semicolon_row = bounds_for(over, "semicolons_per_100_words")[0]
+        self.assertEqual(hyphen_row["supporting_spans"], [{"start": 2, "end": 3}])
+        self.assertEqual(semicolon_row["supporting_spans"], [{"start": 12, "end": 13}])
+
+    def test_supplied_versioned_bounds_allow_both_exact_punctuation_edges(self):
+        # WHY: CLAIM(copy-lint-bounds-file) uses the supplied version, including positive minima.
+        # catches: M-104 substitutes shipped punctuation limits for the explicit file.
+        bounds = FIXTURES / "alternate-bounds.json"
+        reports = [
+            self.report(punctuation_sample(80, "-" * marks, marks), bounds=bounds)
+            for marks in range(4)
+        ]
+        # For 80 words, zero to three marks give rates of 0, 1.25, 2.5 and 3.75.
+        self.assertEqual(
+            [(report["bounds_version"], report["bounds_status"],
+              observed(report, "hyphens_per_100_words"),
+              observed(report, "semicolons_per_100_words")) for report in reports],
+            [
+                ("test-punctuation-bounds", "provisional", [0], [0]),
+                ("test-punctuation-bounds", "provisional", [], []),
+                ("test-punctuation-bounds", "provisional", [], []),
+                ("test-punctuation-bounds", "provisional", [3.75], [3.75]),
+            ],
+        )
+
+    def test_burstiness_uses_population_cv_and_inclusive_edges(self):
+        # WHY: CLAIM(copy-lint-burstiness) measures sentence lengths over the eligible piece.
+        # catches: M-105 uses sample standard deviation or excludes a CV exactly on an edge.
+        # Both lengths are equally frequent, so population SD is their distance to the mean (100).
+        lengths = [(63, 137), (62, 138), (61, 139), (38, 162), (37, 163), (36, 164)]
+        reports = [self.report(rhythm_sample(*pair)) for pair in lengths]
+        rows = [
+            [(round(row["bound"]["observed"], 9), row["bound"]["min"], row["bound"]["max"])
+             for row in bounds_for(report, "sentence_length_cv")]
+            for report in reports
+        ]
+        self.assertEqual(rows, [[(0.37, 0.38, 0.63)], [], [], [], [], [(0.64, 0.38, 0.63)]])
+        seven = " ".join(["We put each order on a separate shelf."] * 7)
+        short_report = self.report(seven)
+        self.assertEqual(short_report["checks"]["burstiness"]["status"], "insufficient_sample")
+        self.assertEqual(observed(short_report, "sentence_length_cv"), [])
+
+    def test_markdown_nonprose_cannot_change_counts_or_sample_eligibility(self):
+        # WHY: CLAIM(copy-lint-markdown-prose) counts only the draft's prose, preserving its offsets.
+        # catches: M-106 counts fenced/table text, splits after Dr., or drops the trailing fragment.
+        source = fixture("markdown")
+        fragment = "The table is ready"
+        report = self.report(source)
+        self.assertEqual(
+            [(row["text"], row["span"], row["bound"]["observed"])
+             for row in bounds_for(report, "sentence_words")],
+            [(fragment, span_of(source, fragment), 4)],
+        )
+        # "Dr." is a word, and the inline command stands in for one prose word.
+        self.assertEqual(observed(report, "paragraph_words"), [11, 4])
+        self.assertEqual(report["checks"]["rates"]["status"], "insufficient_sample")
+        self.assertEqual(report["checks"]["burstiness"]["status"], "insufficient_sample")
+        self.assertEqual(observed(report, "hyphens_per_100_words"), [])
+        self.assertEqual(observed(report, "semicolons_per_100_words"), [])
+
+    def test_missing_explicit_bounds_fails_with_the_path_in_stderr(self):
+        # WHY: CLAIM(copy-lint-bounds-required) errors before any edit can use the wrong version.
+        # catches: M-107 continues with default bounds after the requested file cannot be read.
+        missing = self.directory / "missing-bounds.json"
+        process = self.run_cli(fixture("routing"), bounds=missing)
+        self.assertNotEqual(process.returncode, 0)
+        self.assertIn(str(missing), process.stderr)
+        self.assertEqual(process.stdout, "")
+
+    def test_vale_runs_and_routes_its_matches_to_each_skill(self):
+        # WHY: CLAIM(copy-lint-vale) uses the installed engine and identifies each originating rule.
+        # catches: M-108 replaces Vale with a built-in phrase list or omits one skill's style rules.
+        source = fixture("vale")
+        vale = shutil.which("vale")
+        # Check the product first so red also works on hosts that have yet to install Vale.
+        self.assertTrue(SCRIPT.is_file(), f"Expected copy-lint at {SCRIPT}")
+        self.assertIsNotNone(vale, "Install Vale to run the copy-lint integration tests")
+        invoked = self.directory / "vale-called"
+        executable = self.directory / "vale"
+        executable.write_text(
+            "#!/bin/sh\n"
+            f"touch {shlex.quote(str(invoked))}\n"
+            f"exec {shlex.quote(vale)} \"$@\"\n",
+            encoding="utf-8",
+        )
+        executable.chmod(0o700)
+        env = {**os.environ, "PATH": str(self.directory) + os.pathsep + os.environ["PATH"]}
+        rows = findings_of(self.report(source, env=env), "vale")
+        self.assertTrue(invoked.is_file(), "copy-lint did not invoke Vale on PATH")
+        expected = {
+            "in order to": "unslop#23",
+            "Before the details": "plain-writing#throat-clearing",
+            "To comply with the rule": "writing-copy#rule-5",
+        }
+        self.assertEqual(
+            {row["text"]: (row["rule"], row["span"], row["bound"]) for row in rows},
+            {text: (rule, span_of(source, text), None) for text, rule in expected.items()},
+        )
+
+    def test_context_depends_on_the_audience_and_records_first_use(self):
+        # WHY: CLAIM(copy-lint-context) flags apparatus and unknown acronyms for this audience.
+        # catches: M-109 skips empty glossaries or flags known terms and in-draft definitions.
+        source = fixture("context")
+        empty = findings_of(self.report(source), "context")
+        briefed = findings_of(self.report(source, terms={
+            "round": "a scheduled pass through all orders",
+            "Sol": "the tool that sends the receipt",
+            "QZX": "the receipt identifier for this order",
+        }), "context")
+        flagged = ["rounds", "slices", "holdouts", "ledgers", "agents", "Sol", "QZX"]
+        remaining = ["slices", "holdouts", "ledgers", "agents"]
+        self.assertCountEqual(
+            [(row["text"], row["span"]) for row in empty],
+            [(term, span_of(source, term)) for term in flagged],
+        )
+        self.assertCountEqual(
+            [(row["text"], row["span"]) for row in briefed],
+            [(term, span_of(source, term)) for term in remaining],
+        )
+
+    def test_figurative_spans_are_inventory_for_a_reader(self):
+        # WHY: CLAIM(copy-lint-figurative) hands the exact phrase to a reader for interpretation.
+        # catches: M-110 inventories only metaphor keywords or forces a rewrite of every match.
+        source = fixture("figurative")
+        rows = findings_of(self.report(source), "figurative")
+        phrases = ["north star", "like a spare tire", "move the needle"]
+        self.assertCountEqual(
+            [(row["text"], row["span"], row["bound"], row["severity"]) for row in rows],
+            [(phrase, span_of(source, phrase), None, "review") for phrase in phrases],
+        )
+        self.assertEqual([row.get("suggestion") for row in rows], [None, None, None])
+
+    def test_report_identifies_source_and_routes_unicode_byte_spans(self):
+        # WHY: CLAIM(copy-lint-report) gives an editor the source, span, evidence and applicable edit.
+        # catches: M-111 reports character offsets or gives the two findings the same generic edit.
+        source = fixture("routing")
+        report = self.report(source)
+        self.assertEqual(
+            {key: report[key] for key in (
+                "schema_version", "profile", "audience", "offset_unit",
+                "source_sha256", "bounds_version", "bounds_status",
+            )},
+            {
+                "schema_version": 1,
+                "profile": PROFILE,
+                "audience": AUDIENCE,
+                "offset_unit": "utf8_byte",
+                "source_sha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
+                "bounds_version": "owner-conversation-provisional",
+                "bounds_status": "provisional",
+            },
+        )
+        sentence = {
+            "type": "bound",
+            "evidence": "sentence_word_count",
+            "span": {"start": 38, "end": 60},
+            "text": "The holdout proved it.",
+            "bound": {"metric": "sentence_words", "observed": 4, "min": 5, "max": 40},
+            "severity": "advice",
+            "rule": "plain-writing#mechanics",
+            "suggestion": "Read this with the previous sentence. Keep it short if it states a distinct fact.",
+        }
+        context = {
+            "type": "context",
+            "evidence": "first_use_with_no_audience_glossary_entry",
+            "span": {"start": 42, "end": 49},
+            "text": "holdout",
+            "bound": None,
+            "severity": "review",
+            "rule": "writing-copy#rules-2-4",
+            "suggestion": (
+                "State what the test verified if that detail matters to users. "
+                "Link the test when readers can use it."
+            ),
+        }
+        self.assertEqual(
+            [{key: row[key] for key in sentence} for row in bounds_for(report, "sentence_words")],
+            [sentence],
+        )
+        self.assertEqual(
+            [{key: row[key] for key in context} for row in findings_of(report, "context")],
+            [context],
+        )
