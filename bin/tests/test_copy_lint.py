@@ -472,3 +472,35 @@ class CopyLint(unittest.TestCase):
         for label, (source, expected) in cases.items():
             with self.subTest(label):
                 self.assertEqual(self.prose_counts(source), expected)
+
+    def sentence_count(self, source):
+        return self.report(source)["checks"]["burstiness"]["sentences"]
+
+    def test_punctuation_after_a_bare_url_or_path_still_ends_the_sentence(self):
+        # WHY: CLAIM(copy-lint-sentences) a link is not prose, but the period after it is.
+        # catches: M-117 lets the URL or path pattern swallow the terminator after it.
+        cases = {
+            "url then period": ("Use the link at https://example.org. The app opens.\n", 2),
+            "url then question mark": ("Is it at https://example.org? The app opens.\n", 2),
+            "path then period": ("Edit docs/readme.md. The app opens.\n", 2),
+            "control: url mid-sentence": ("Use https://example.org/a.b to open the app. It works.\n", 2),
+        }
+        for label, (source, expected) in cases.items():
+            with self.subTest(label):
+                self.assertEqual(self.sentence_count(source), expected)
+
+    def test_a_period_before_a_lowercase_word_ends_a_sentence_unless_it_is_an_abbreviation(self):
+        # WHY: CLAIM(copy-lint-sentences) "iOS" and "iPhone" begin sentences; only an abbreviation or an
+        # ellipsis continues one.
+        # catches: M-118 treats any period before a lowercase letter as a continuation.
+        cases = {
+            "iOS": ("Open the app. iOS asks for permission.\n", 2),
+            "iPhone": ("Open the app. iPhone users tap retry.\n", 2),
+            "plain lowercase noun": ("Open the app. npm installs it.\n", 2),
+            "control: Dr.": ("Dr. Lee opens the app. The app asks for permission.\n", 2),
+            "control: e.g.": ("Use a tool, e.g. git, to open it. It works.\n", 2),
+            "control: ellipsis": ("Wait... and then it opens. It works.\n", 2),
+        }
+        for label, (source, expected) in cases.items():
+            with self.subTest(label):
+                self.assertEqual(self.sentence_count(source), expected)
