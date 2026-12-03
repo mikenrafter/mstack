@@ -42,9 +42,10 @@ def transcript_budget(path):
 
 def overwork_events(lines, repos_root, since=float("-inf")):
     """Read timestamped project and interaction events from Claude JSONL for the hook and replay."""
+    # A project's bin/ tool is tool use, not work on that project, so its path does not count.
     path_pattern = re.compile(
         r"(?<![\w./-])" + re.escape(str(repos_root).rstrip("/")) +
-        r"/([^/\s\"'\\`;&|<>:()]+)(?=/|[\s\"'\\`;&|<>:()]|$)")
+        r"/([^/\s\"'\\`;&|<>:()]+)(?=/|[\s\"'\\`;&|<>:()]|$)(?!/bin/)")
     for line in lines:
         try:
             row = json.loads(line)
@@ -66,7 +67,7 @@ def overwork_events(lines, repos_root, since=float("-inf")):
             tool_calls = [block for block in content if block.get("type") == "tool_use"]
             if tool_calls:
                 projects = {
-                    project.removesuffix(".research").removesuffix(".worktrees")
+                    project.rstrip(".,!?").removesuffix(".research").removesuffix(".worktrees")
                     for block in tool_calls
                     for project in path_pattern.findall(tool_paths(block))
                 }

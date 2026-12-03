@@ -71,6 +71,38 @@ class OverworkTests(unittest.TestCase):
             "(ask the owner first) or finish one before starting another.",
         }})
 
+    def bash_row(self, age, command):
+        return (age, [{"type": "tool_use", "name": "Bash", "input": {"command": command}}])
+
+    def test_sentence_ending_period_is_not_a_project(self):
+        # Why: a path at the end of a prompt sentence names the same project.
+        # catches: counting "alpha." as a fourth project beside "alpha"
+        self.write("assistant", [self.bash_row(a, "ls " + str(self.repos / p) + tail)
+                                 for a, p, tail in [(300, "alpha", "/x"), (200, "beta", "/x"),
+                                                    (100, "gamma", "/x"), (1, "alpha", ".")]])
+        self.pad_tool_calls(30)
+        self.assertIsNone(self.run_guard())
+
+    def test_project_bin_tools_are_not_work_on_the_project(self):
+        # Why: running a helper from a project's bin/ is tool use.
+        # catches: counting delta when only delta.research/bin/tool ran
+        self.write("assistant", [self.bash_row(a, "ls " + str(self.repos / p) + "/x")
+                                 for a, p in [(300, "alpha"), (200, "beta"), (100, "gamma")]] +
+                   [self.bash_row(1, str(self.repos / "delta.research/bin/boat-run") + " go"),
+                    self.bash_row(1, str(self.repos / "delta/bin/tool"))])
+        self.pad_tool_calls(30)
+        self.assertIsNone(self.run_guard())
+
+    def test_real_third_and_fourth_projects_still_count(self):
+        # Why: the fixes must not hide genuine overwork.
+        # catches: dropping all punctuated or research paths
+        self.write("assistant", [self.bash_row(a, "ls " + str(self.repos / p) + tail)
+                                 for a, p, tail in [(300, "alpha", "."), (200, "beta.research", "/notes"),
+                                                    (100, "gamma", "/src"), (1, "delta", "/bin2/x")]])
+        self.pad_tool_calls(30)
+        result = self.run_guard()
+        self.assertIn("(alpha, beta, delta, gamma)", result["hookSpecificOutput"]["additionalContext"])
+
     def test_project_aliases(self):
         # Why: a checkout, its worktrees and research count as one project.
         # catches: counting either suffix as its own project
