@@ -577,7 +577,7 @@ class CopyLint(unittest.TestCase):
 
     def test_unplaceable_vale_alerts_keep_their_coordinates_and_the_rest_of_the_report(self):
         # WHY: CLAIM(copy-lint-vale-spans) a failed placement must preserve both alerts and bounds.
-        # reaches: when Vale's columns point off the reported line, then the alert has no source span.
+        # reaches: when the phrase is absent from the reported line, then the alert has no source span.
         # catches: M-113 searches past the reported line into an otherwise unclaimed occurrence.
         # catches: M-133 aborts the report if any alert cannot be placed.
         # catches: M-134 uses a guessed column for an unplaced alert.
