@@ -723,13 +723,13 @@ class CopyLint(unittest.TestCase):
         # catches: M-152 lets a setext underline and the following paragraph share inline delimiters.
         example = "Use the `in order to` example, then retry in **order** to finish.\n"
         cases = {
-            "ATX heading": ("# Explain the ` character\n" + example, 2, 10),
-            "setext heading": ("The ` key\n---------\n" + example, 3, 10),
-            "list item": ("- Explain the ` character.\n- " + example, 2, 12),
+            "ATX heading": ("# Explain the ` character\n", 2, 10),
+            "setext heading": ("The ` key\n---------\n", 3, 10),
+            "list item": ("- Explain the ` character.\n- ", 2, 12),
         }
-        for label, (source, line, column) in cases.items():
+        for label, (prefix, line, column) in cases.items():
             with self.subTest(label=label):
-                rows = findings_of(self.report(source), "vale")
+                rows = findings_of(self.report(prefix + example), "vale")
                 self.assertEqual(len(rows), 1, rows)
                 row = rows[0]
                 self.assertEqual(
@@ -737,6 +737,8 @@ class CopyLint(unittest.TestCase):
                     (False, None, line, column, "in order to"),
                 )
                 self.assertTrue(row.get("reason", "").strip())
+                control = prefix + "Retry in order to finish.\n"
+                self.assertEqual(self.vale_rows(control), [("in order to", span_of(control, "in order to"))])
 
     def test_vale_inline_context_requires_a_classified_block_and_balanced_delimiters(self):
         # WHY: CLAIM(copy-lint-vale-spans) exact columns alone cannot prove eligibility
