@@ -281,7 +281,13 @@
     },
     "tier2-reviewer": {
       "Sol": {
-        "status": "never"
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "sol-verdict",
+          "sol-oracle",
+          "sol-tier2"
+        ],
+        "condition": "Owner budget flex 2026-12-03: any review seat except Fable's and the final fresh-Opus tier 2 of a hardening pass."
       },
       "Opus": {
         "status": "ok-with-interventions",
@@ -685,6 +691,18 @@
       ],
       "orchestrator_checks": [
         "Read the named source or run the named check before relying on a material conclusion. Use a bounded prompt and a clear deliverable."
+      ]
+    },
+    "sol-tier2": {
+      "name": "Sol whole-diff review",
+      "brief_lines": [
+        "Review from the slice base: read the spec and the whole diff before writing findings.",
+        "Lead with one line on the mechanism: is the approach right, or does a family of findings share one cause? Then the findings.",
+        "Every blocker carries a repro or a file:line you read."
+      ],
+      "orchestrator_checks": [
+        "Sol authored no code in the reviewed range (R2).",
+        "Not the final fresh-Opus tier 2 of a hardening pass, and not a Fable seat (round 3, step-back, nit cull)."
       ]
     }
   },
