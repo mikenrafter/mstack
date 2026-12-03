@@ -30,11 +30,29 @@ stopped the whole unit and every agent session in it died too. That setting
 is now in `scout-modules/t3`, but the box is still thrashing the whole time
 before the kill. Keep tests small and capped so it never comes to that.
 
+## Guard a local test run with rss-guard
+
+Before a local test run on sonic or nixed, start `rss-guard` in the background
+from your own shell (so it ends with your session) and stop it when the run ends.
+It kills this user's runaway test process before the kernel OOM-kills something
+that matters: one over its own limit, or the largest match when `MemAvailable`
+falls under `--floor-mb` (default 400).
+
+- `rss-guard` alone uses the flutter preset: `flutter_tester` at 2500 MB, `dart`
+  test and snapshot processes at 4000 MB, `frontend_server` only under the floor.
+- `rss-guard --preset js` watches `node` processes whose command line has `vitest` or `jest`
+  (2500 MB). Repeat `--preset`, or add `--watch '<regex>=<MB>'` (`=0`: floor only).
+- It never touches claude, codex, antigravity, t3code, `apps/server`, uw-daemon,
+  tailscaled or itself, so a test that runs from a path containing one of those
+  words is not covered.
+- It logs each kill to `$XDG_STATE_HOME/rss-guard/rss-guard.log`; `--log` moves it.
+  A test that dies mid-run may have been this guard: read the log before rerunning.
+
 ## Heavy work goes to Boat first
 
 **Prefer Boat (cloud sandboxes) for all heavy work**: test runs beyond one or
 two files, suites, builds, APKs, long benchmarks. Use
-`edge.research/bin/boat-run [--shell PREFIX] <worktree> -- <command>`: it syncs
+`boat-run [--shell PREFIX] <worktree> -- <command>`: it syncs
 the worktree, fixes the Nix socket, runs detached and returns the exit code and
 the log (see the `boat` skill). Queuing heavy runs in qex on these 8GB hosts
 cost 20 to 120 minutes of waiting on 2026-11-11, and Boat has no memory

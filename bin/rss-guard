@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Kill a runaway test process of this user before the kernel OOM-kills something that matters.
+
+rss-guard [--preset flutter|js]... [--watch 'REGEX=MB']... [--floor-mb N]
+          [--log PATH] [--interval S] [--once]
+
+--watch matches a regex against each process's command line (as pgrep -f does).
+A match over its MB limit is killed with SIGKILL. MB 0 means no limit of its own:
+the process is still a candidate when the machine-wide floor is breached. Below
+--floor-mb of MemAvailable the largest matching process goes, so many medium
+processes cannot OOM the box while none is over its own limit.
+With no --preset or --watch the flutter preset applies.
+
+Only this user's processes are considered. A command line containing any of
+EXCLUDED (agent and server processes) or the guard itself is never touched,
+whatever a --watch regex matches.
+"""
+import argparse
+import os
+import re
+import signal
+import sys
+import time
+from pathlib import Path
+
+PRESETS = {
+    "flutter": ["(^|/)flutter_tester( |$)=2500", "(^|/)dart(aotruntime)? .*(test|snapshot)=4000",
+                "frontend_server=0"],
+    "js": ["(^|/)node(js)? .*(vitest|jest)=2500"],
+}
+EXCLUDED = ("claude", "codex", "antigravity", "t3code", "apps/server", "uw-daemon",
+            "tailscaled", "rss-guard", "rss_guard")
+
+
+def parse_watch(text):
+    pattern, sep, limit = text.rpartition("=")
+    if not sep or not pattern or not limit.isdigit():
+        raise ValueError("--watch wants 'REGEX=MB', got %r" % text)
+    return re.compile(pattern), int(limit)
+
+
+def read(path):
+    try:
+        return Path(path).read_text(errors="replace")
+    except OSError:
+        return ""
+
+
+def processes(proc, uid, own_pid):
+    """Yield (pid, cmdline, rss_kb) for this user's processes the guard may touch."""
+    for entry in Path(proc).iterdir():
+        if not entry.name.isdigit() or int(entry.name) == own_pid:
+            continue
+        status = read(entry / "status")
+        owner = re.search(r"^Uid:\s+(\d+)", status, re.M)
+        rss = re.search(r"^VmRSS:\s+(\d+)", status, re.M)
+        if not owner or int(owner[1]) != uid or not rss:
+            continue
+        cmdline = read(entry / "cmdline").replace("\0", " ").strip()
+        lowered = cmdline.lower()
+        if cmdline and not any(word in lowered for word in EXCLUDED):
+            yield int(entry.name), cmdline, int(rss[1])
+
+
+def one_pass(watches, floor_mb, log, proc="/proc", uid=None, kill=os.kill, own_pid=None,
+             now=time.strftime):
+    uid = os.getuid() if uid is None else uid
+    own_pid = os.getpid() if own_pid is None else own_pid
+    matched = []
+    for pid, cmdline, rss in processes(proc, uid, own_pid):
+        for pattern, limit in watches:
+            if pattern.search(cmdline):
+                matched.append((pid, cmdline, rss, limit))
+                break
+    killed = set()
+
+    def note(text):
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("a") as handle:
+            handle.write(now("%F %T ") + text + "\n")
+
+    for pid, cmdline, rss, limit in matched:
+        if limit and rss > limit * 1024:
+            note("killed %d rss=%dkB limit=%dMB %s" % (pid, rss, limit, cmdline[:200]))
+            kill(pid, signal.SIGKILL)
+            killed.add(pid)
+    available = re.search(r"^MemAvailable:\s+(\d+)", read(Path(proc) / "meminfo"), re.M)
+    if available and int(available[1]) < floor_mb * 1024:
+        rest = [item for item in matched if item[0] not in killed]
+        if rest:
+            pid, cmdline, rss, _ = max(rest, key=lambda item: item[2])
+            note("floor: avail=%skB killed largest test process %d rss=%dkB %s"
+                 % (available[1], pid, rss, cmdline[:80]))
+            kill(pid, signal.SIGKILL)
+            killed.add(pid)
+    return killed
+
+
+def main(argv=None):
+    state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local/state")
+    parser = argparse.ArgumentParser(description="Kill runaway test processes by RSS.")
+    parser.add_argument("--preset", action="append", choices=sorted(PRESETS), default=[])
+    parser.add_argument("--watch", action="append", default=[], metavar="REGEX=MB")
+    parser.add_argument("--floor-mb", type=int, default=400)
+    parser.add_argument("--log", type=Path, default=Path(state) / "rss-guard" / "rss-guard.log")
+    parser.add_argument("--interval", type=float, default=1.0)
+    parser.add_argument("--once", action="store_true")
+    args = parser.parse_args(argv)
+    specs = [spec for name in args.preset for spec in PRESETS[name]] + args.watch
+    try:
+        watches = [parse_watch(spec) for spec in specs or PRESETS["flutter"]]
+    except (ValueError, re.error) as error:
+        parser.error(str(error))
+    while True:
+        one_pass(watches, args.floor_mb, args.log)
+        if args.once:
+            return 0
+        time.sleep(args.interval)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
