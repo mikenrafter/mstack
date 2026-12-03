@@ -412,7 +412,7 @@ class CopyLint(unittest.TestCase):
 
     def test_vale_alert_on_a_formatted_phrase_points_to_its_own_source_bytes(self):
         # WHY: CLAIM(copy-lint-vale-spans) Vale matches the rendered phrase, so the source bytes
-        # carry the markup. Each alert maps to its own literal span; nothing is searched for.
+        # carry the markup. For a whole-line alert, look for the formatted phrase on that line.
         # catches: M-126 searches the source for Vale's rendered text, so markup inside the phrase hides it.
         formatted, plain = "in **order** to", "in order to"
         for source, fragments in (
