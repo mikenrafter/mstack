@@ -42,7 +42,7 @@ the local host, which filled `/` on nixed (2026-11-19).
 
 **Drops mock-up details on the way to the build.** Elements, states and interactions in a
 signed-off mock-up go missing from Sol's implementation (owner, 2026-12-01).
-- Roles: green, fix
+- Roles: green, fix (when: ui)
 - Field: S inherit, level 3 to 4.
 - Brief line: "Before coding, list every element, state and interaction in the mock-up. Check each
   off in the build, and name any you dropped and why."
@@ -54,7 +54,7 @@ Sol produces its own version instead (owner, 2026-12-02, two cases in one night)
 #1027 PR body ignored the owner's PR format. The mockup-host kit rebuilt the launcher and colours
 from scratch even though an owner-approved hand version was named as the reference; it used
 non-existent theme variables, and its behaviour-only tests passed.
-- Roles: all
+- Roles: all (when: format)
 - Field: S inherit, level 3 to 4.
 - Brief line: "List every rule in <format sources> and every visible property of <reference>, then
   hand back a checklist mapping each one to where your output meets it."
@@ -75,7 +75,7 @@ replaces an inherited artifact (owner, 2026-12-01; the standalone-tour case in
 
 **Misreads UI requests.** It builds a different UI change from the one asked for (owner,
 2026-12-01).
-- Roles: green, fix
+- Roles: green, fix (when: ui)
 - Field: F, plus E visual, level 3.
 - Brief line: "Restate the UI change: what moves, what changes, what stays. Confirm it before
   building, with a sketch when layout is involved."
