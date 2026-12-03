@@ -32,7 +32,7 @@ before planning around it.
 - Until measured, plan Neon as a scarce role (press release, coherency-critical reviews), not the
   default implementer.
 
-Claude roles run through Antigravity first: `providers.md`.
+Sonnet roles run through Antigravity first: `providers.md`.
 
 ## B5. Back to default roles
 

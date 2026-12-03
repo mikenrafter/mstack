@@ -1,6 +1,6 @@
 # build-loop reference: which provider runs a Claude role
 
-## Claude through Antigravity first (owner, 2026-12-03)
+## Sonnet through Antigravity first (owner, 2026-12-03)
 
 T3's `antigravity` provider serves Claude Opus 5.5 and Sonnet 5.5
 (`providerInstanceId: antigravity`, model `claude-opus-5-5` or `claude-sonnet-5-5`, option
@@ -11,12 +11,13 @@ Google keeps non-Gemini models on a separate fixed rate limit and publishes no s
 ([Antigravity plans](https://antigravity.google/docs/plans)). Codex draws its own ChatGPT plan
 ([Codex limits](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-usage-limits)).
 
-**Rule.** Dispatch every delegated Opus or Sonnet role (green, fixes, tier-1 review, argue, research)
-to `antigravity` first. Use `claudeAgent` instead when:
+**Rule.** Dispatch every delegated Sonnet role to `antigravity` first (model `claude-sonnet-5-5`).
+Opus and Fable stay on `claudeAgent`: the owner's plan is small, and its Claude/GPT pool ran out
+before the first Opus run did any work (2026-12-03, "Third-party quota reached", reset in ~5 h).
+Use `claudeAgent` for a Sonnet role too when:
 
 - Antigravity's Claude quota is low, exhausted or unknown (`antigravity-budget-*` advisories, or a
   rate-limit error on the run; record the reset and fall back, do not wait);
-- the model is Fable, which Antigravity does not offer;
 - the run needs over 64k output tokens in one reply (reported Antigravity cap), or Claude Code
   hooks and plugins.
 
@@ -29,6 +30,6 @@ harness (ending a turn with background work running, the ~4–5 minute cache, a 
 Claude while Gemini refreshes in 5 hours), whether its cache behaves like Neon's, and whether
 Claude runs draw down the Gemini pool. Record each in `slots.md` evidence.
 
-Test: with Antigravity's Claude quota available, the next delegated Opus green or review run has
-`providerInstanceId: antigravity`; when that quota is out, the dispatch goes to `claudeAgent` with a
-one-line reason, and no Fable run ever goes to Antigravity.
+Test: with Antigravity's Claude quota available, the next delegated Sonnet run has
+`providerInstanceId: antigravity`; when that quota is out, it goes to `claudeAgent` with a one-line
+reason; no Opus or Fable run goes to Antigravity.
