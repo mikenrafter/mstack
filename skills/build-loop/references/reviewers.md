@@ -88,6 +88,13 @@ design and behaviour changes) takes the small-RFC route:
    (`no-unsolicited-upstream`). Add a re-check date; a stale RFC is noticed, not
    rebased forever.
 
+Phases for RFC work (owner, 2026-12-03): run it as a pilot (pilot bars). Run the
+structural phase only when the feature changes a stored data format, a protocol or
+IPC contract, or concurrency and lifecycle, where a rough pilot could mislead the
+RFC's readers about feasibility. Never run hardening for it; hardening opens only if
+upstream asks for a PR. Upstream often ships its own version or the owner moves
+on; an early feature and shared ideas are the goal.
+
 Test: the next upstream feature plan for a vision-driven project records the
 level with linked evidence, and its first step is an RFC draft that meets 1–3.
 

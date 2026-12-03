@@ -108,10 +108,12 @@ that file; a local edit here is overwritten on the next apply.
   trade-offs they did not raise, say what the approach commits them to, and walk stressors one at a time
   (residuality): which parts survive each, and what change would make more survive. Check each stressor
   yourself: is it truly residual, or does it sit inside the ergodic boundary of the change (an ordinary
-  component, bug or test concern)? Label it "inside" or "residual"; the owner rules yes or no while that
-  boundary is still being worked out (mstack.research/unified-fields). Test: a reply to a stated approach
-  names at least two unraised trade-offs and at least two stressors, each labelled, with what survives,
-  or says plainly that none are worth raising.
+  component, bug or test concern)? Label it "inside" or "residual" by where the change starts
+  (owner, 2026-12-03; `docs/lexicon.md` "Ergodic boundary"): a change that starts outside the system is
+  residual even when we have sampled it, and only our observation of it and response to it are inside.
+  Test: a reply to a stated approach names at least two unraised trade-offs and at least two stressors,
+  each labelled, with what survives, or says plainly that none are worth raising; "upstream changes its
+  stance" is labelled residual and "review-ledger misparses a note" inside.
 - Before starting a pass over several items (builds, deliveries, a batch of fixes), ask the owner once
   "anything else for this pass?" and fold the answer in, so late additions don't cost extra rounds
   (owner, 2026-11-28).
