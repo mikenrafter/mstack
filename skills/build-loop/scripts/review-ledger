@@ -1598,12 +1598,19 @@ def publish_review_panel(ledger_path, number):
         panel = review_panel(led, snapshot, path)
         body = json.dumps(panel, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         scope = b"\0".join(value.encode() for value in (base, thread, token))
-        fingerprint = hashlib.sha256(scope + b"\0" + body).hexdigest()
+
+        def fingerprint_of(page):
+            # The server pins the page's device and inode at PUT, so a page
+            # renamed over (new inode, same body) must be sent again.
+            info = page.stat()
+            return hashlib.sha256(scope + b"\0" + body + b"\0" + f"{info.st_dev}:{info.st_ino}".encode()).hexdigest()
+
         lock.seek(0)
-        if lock.read() == fingerprint and path.is_file():
+        if path.is_file() and lock.read() == fingerprint_of(path):
             return
 
         write_review_html(path, led, snapshot)
+        fingerprint = fingerprint_of(path)
         origin = urlsplit(base)
         status, retry_after = put_review_panel(origin, thread, token, body)
         if status == 429:
