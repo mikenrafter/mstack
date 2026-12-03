@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "bin" / "copy-lint"
 FIXTURES = Path(__file__).with_name("fixtures") / "copy-lint"
+EDGE_BOUNDS = FIXTURES / "edge-bounds.json"
 AUDIENCE = "users upgrading to this release"
 PROFILE = "public-release-note"
 
@@ -106,7 +107,7 @@ class CopyLint(unittest.TestCase):
             "the order total to send the same payment again without typing your "
             "card details or looking up the address you used for the most recent successful online order."
         )
-        rows = bounds_for(self.report(source), "sentence_words")
+        rows = bounds_for(self.report(source, bounds=EDGE_BOUNDS), "sentence_words")
         self.assertEqual(
             [(row["text"], row["span"], row["bound"]) for row in rows],
             [
@@ -123,7 +124,7 @@ class CopyLint(unittest.TestCase):
         # WHY: CLAIM(copy-lint-paragraph-bounds) evaluates each blank-line-separated block.
         # catches: M-102 reports a paragraph with exactly 12 or 200 words.
         source = "\n\n".join(paragraph(words) for words in (11, 12, 200, 201)) + "\n"
-        rows = bounds_for(self.report(source), "paragraph_words")
+        rows = bounds_for(self.report(source, bounds=EDGE_BOUNDS), "paragraph_words")
         self.assertEqual(
             [(row["text"], row["span"], row["bound"]) for row in rows],
             [
@@ -136,11 +137,11 @@ class CopyLint(unittest.TestCase):
             ],
         )
 
-    def test_shipped_punctuation_bounds_count_three_hyphens_and_any_semicolon(self):
+    def test_punctuation_bounds_count_three_hyphens_and_any_semicolon(self):
         # WHY: CLAIM(copy-lint-rates) counts the specified marks per 100 prose words.
         # catches: M-103 rounds the rate before comparing it, reports an inclusive edge,
         # or counts ASCII hyphens alone.
-        # The shipped upper edge is exactly 123 marks in 10,000 words.
+        # The fixture upper edge is exactly 123 marks in 10,000 words.
         on_upper_edge = "\n".join(
             punctuation_sample(100, "-" * marks) for marks in ([2] * 23 + [1] * 77)
         )
@@ -156,7 +157,7 @@ class CopyLint(unittest.TestCase):
             "en dash": punctuation_sample(81).replace("print print", "print – print", 1),
             "em dash": punctuation_sample(81).replace("print print", "print — print", 1),
         }
-        reports = {label: self.report(source) for label, source in samples.items()}
+        reports = {label: self.report(source, bounds=EDGE_BOUNDS) for label, source in samples.items()}
         observed_rates = {
             label: {
                 row["bound"]["metric"]: (
@@ -215,7 +216,7 @@ class CopyLint(unittest.TestCase):
         # catches: M-105 uses sample standard deviation or excludes a CV exactly on an edge.
         # Both lengths are equally frequent, so population SD is their distance to the mean (100).
         lengths = [(63, 137), (62, 138), (61, 139), (38, 162), (37, 163), (36, 164)]
-        reports = [self.report(rhythm_sample(*pair)) for pair in lengths]
+        reports = [self.report(rhythm_sample(*pair), bounds=EDGE_BOUNDS) for pair in lengths]
         rows = [
             [(round(row["bound"]["observed"], 9), row["bound"]["min"], row["bound"]["max"])
              for row in bounds_for(report, "sentence_length_cv")]
@@ -223,7 +224,7 @@ class CopyLint(unittest.TestCase):
         ]
         self.assertEqual(rows, [[(0.37, 0.38, 0.63)], [], [], [], [], [(0.64, 0.38, 0.63)]])
         seven = " ".join(["We put each order on a separate shelf."] * 7)
-        short_report = self.report(seven)
+        short_report = self.report(seven, bounds=EDGE_BOUNDS)
         self.assertEqual(short_report["checks"]["burstiness"]["status"], "insufficient_sample")
         self.assertEqual(observed(short_report, "sentence_length_cv"), [])
 
@@ -232,7 +233,7 @@ class CopyLint(unittest.TestCase):
         # catches: M-106 counts fenced/table text, splits after Dr., or drops the trailing fragment.
         source = fixture("markdown")
         fragment = "The table is ready"
-        report = self.report(source)
+        report = self.report(source, bounds=EDGE_BOUNDS)
         self.assertEqual(
             [(row["text"], row["span"], row["bound"]["observed"])
              for row in bounds_for(report, "sentence_words")],
@@ -321,7 +322,7 @@ class CopyLint(unittest.TestCase):
         # WHY: CLAIM(copy-lint-report) gives an editor the source, span, evidence and applicable edit.
         # catches: M-111 reports character offsets or gives the two findings the same generic edit.
         source = fixture("routing")
-        report = self.report(source)
+        report = self.report(source, bounds=EDGE_BOUNDS)
         self.assertEqual(
             {key: report[key] for key in (
                 "schema_version", "profile", "audience", "offset_unit",
@@ -333,7 +334,7 @@ class CopyLint(unittest.TestCase):
                 "audience": AUDIENCE,
                 "offset_unit": "utf8_byte",
                 "source_sha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
-                "bounds_version": "owner-conversation-provisional",
+                "bounds_version": "test-edge-bounds",
                 "bounds_status": "provisional",
             },
         )
@@ -367,4 +368,32 @@ class CopyLint(unittest.TestCase):
         self.assertEqual(
             [{key: row[key] for key in context} for row in findings_of(report, "context")],
             [context],
+        )
+
+    def test_omitting_bounds_uses_the_shipped_untuned_defaults(self):
+        # WHY: CLAIM(copy-lint-default-bounds) reports and applies the Q-6 ranges in bounds-defaults.md.
+        # catches: M-112 ships the provisional bounds or mislabels the untuned defaults.
+        # One four-word sentence in its own paragraph and seven seven-word sentences
+        # give 53 words and a sentence length CV of 3 * sqrt(7) / 53, below 0.35.
+        # Two hyphens and one semicolon in 53 words exceed both rate maxima.
+        source = (
+            "We shipped it yesterday.\n\n"
+            "Please re-open the app; re-send both orders.\n"
+            + "We put each order on separate shelves.\n" * 6
+        )
+        report = self.report(source)
+        self.assertEqual(
+            (report["bounds_version"], report["bounds_status"]),
+            ("defaults-2026-12-03", "default-untuned"),
+        )
+        self.assertCountEqual(
+            [(row["bound"]["metric"], row["bound"]["min"], row["bound"]["max"])
+             for row in findings_of(report, "bound")],
+            [
+                ("sentence_words", 5, 30),
+                ("paragraph_words", 20, 150),
+                ("hyphens_per_100_words", 0, 2),
+                ("semicolons_per_100_words", 0, 0.5),
+                ("sentence_length_cv", 0.35, 0.75),
+            ],
         )
