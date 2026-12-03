@@ -815,7 +815,7 @@ def unlinted_ranges(text, start, end):
                 pos = target.end()
                 found.append((delimiter.start(), pos, "link target"))
             # tq-mutant M-140 skip-the-branch assumes=A-40 killed-by=test_vale_does_not_place_an_alert_inside_a_complex_link_target
-            # | elif False:
+            # | elif text.startswith(("(", "["), pos, end) and False:
             elif text.startswith(("(", "["), pos, end):
                 found.append((delimiter.start(), end, "unresolved link target"))
                 break
@@ -887,7 +887,7 @@ def place_vale_alerts(analysis, alerts):
         line = alert["Line"]
         if not 1 <= line <= len(line_starts):
             # tq-mutant M-139 wrong-fallback assumes=A-39 killed-by=test_unplaceable_vale_alerts_keep_their_coordinates_and_the_rest_of_the_report
-            # | raise StartupError(f"Vale reported line {line} outside the draft")
+            # | raise StartupError("Vale's reported line is outside the draft.")
             yield None, "Vale's reported line is outside the draft."
             continue
         start = line_starts[line - 1]

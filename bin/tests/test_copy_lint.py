@@ -425,27 +425,21 @@ class CopyLint(unittest.TestCase):
                 self.assertEqual(self.vale_rows(source),
                                  self.ordered_spans(source, fragments) + [(plain, None)])
 
-    def test_vale_exact_alerts_do_not_disambiguate_a_whole_line_alert(self):
-        # WHY: CLAIM(copy-lint-vale-spans) a whole-line alert has no occurrence
-        # evidence even when other alerts on that line do have exact columns.
-        # reaches: when several candidates exist, then only the exact alerts are placed.
-        # catches: M-144 picks the first literal candidate on an ambiguous line.
-        plain = "in order to"
-        for emphasis in ("**order**", "_order_"):
-            source = f"Use {plain} to save, then in {emphasis} to print and {plain} go."
-            with self.subTest(emphasis=emphasis):
-                self.assertEqual(self.vale_rows(source + "\n"),
-                                 self.ordered_spans(source, [plain, plain]) + [(plain, None)])
-
     def test_vale_whole_line_does_not_reuse_an_exact_occurrence(self):
-        # WHY: CLAIM(copy-lint-vale-spans) Vale inserts a space before this tag.
-        # The literal copy belongs to an exact alert independently of the whole-line alert.
-        # reaches: when Vale reports both copies, then only the exact alert takes a span.
+        # WHY: CLAIM(copy-lint-vale-spans) a whole-line alert cannot use a span
+        # another alert identifies exactly. Vale can insert a space before an HTML tag.
+        # reaches: when Vale reports both copies, then only the exact alerts get spans.
         # catches: M-114 assigns a whole-line alert to the only literal copy despite a second alert.
         plain = "in order to"
-        source = f"Use in<em>order</em> to retry, or {plain} finish.\n"
-        self.assertEqual(self.vale_rows(source),
-                         self.ordered_spans(source, [plain]) + [(plain, None)])
+        cases = (
+            (f"Use {plain} save, then in **order** to print and {plain} go.", [plain, plain]),
+            (f"Use {plain} save, then in _order_ to go.", [plain]),
+            (f"Use in<em>order</em> to retry, or {plain} finish.", [plain]),
+        )
+        for source, fragments in cases:
+            with self.subTest(source=source):
+                self.assertEqual(self.vale_rows(source + "\n"),
+                                 self.ordered_spans(source, fragments) + [(plain, None)])
 
     def test_vale_whole_line_requires_a_unique_candidate(self):
         # WHY: CLAIM(copy-lint-vale-spans) a formatted copy creates ambiguity
@@ -639,6 +633,7 @@ class CopyLint(unittest.TestCase):
                     (placed.get("placed"), placed["text"], placed["span"]),
                     (True, "in order to", {"start": span["start"] + len("Print "), "end": span["end"]}),
                 )
+                self.assertEqual((lost.get("placed"), lost["span"]), (False, None))
                 self.assertEqual(
                     {key: lost[key] for key in ("placed", "span", "text", "line", "column", "rule", "suggestion")},
                     {"placed": False, "span": None, "text": "in order to", "line": line, "column": columns[0],
@@ -722,7 +717,6 @@ class CopyLint(unittest.TestCase):
     def test_a_vale_alert_with_no_linted_occurrence_is_unplaced(self):
         # WHY: CLAIM(copy-lint-vale-spans) an alert remains unplaced if its only source copy is code.
         # reaches: when the only source occurrence is code, then the alert carries Vale's coordinates.
-        # catches: M-127 searches the reported line without skipping inline code and HTML attributes.
         # catches: M-128 trusts Vale's exact columns even when they point at an unlinted copy.
         source = "Use `in order to` here.\n"
         for label, span in {"exact columns": [6, 16], "whole line": [1, 23]}.items():
