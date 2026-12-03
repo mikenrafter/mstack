@@ -410,6 +410,66 @@ class CopyLint(unittest.TestCase):
             cursor = start + len(fragment)
         return expected
 
+    def test_vale_html_and_comments_cannot_lend_code_delimiters(self):
+        # WHY: CLAIM(copy-lint-vale-spans) Vale can report the columns of a code
+        # sample when its alert actually comes from formatted prose.
+        # reaches: when raw HTML or a comment carries an extra backtick, the alert keeps its coordinates.
+        # catches: M-163 lets matching columns bypass the block's markup check.
+        phrase = "in order to"
+        body = f"Use the `{phrase}` example, then retry in **order** to finish. The key is " + r"\`."
+        cases = {
+            "pre": "<pre>Show the ` character</pre>\n" + body,
+            "script": "<script>\n// Show the ` character\n</script>\n" + body,
+            "declaration": "<!DOCTYPE rehearsal `>\n" + body,
+            "processing instruction": "<?example `?>\n" + body,
+            "inline comment": body.replace("the `", "<!-- mention the ` key --> `"),
+        }
+        for label, source in cases.items():
+            with self.subTest(label=label):
+                start = source.index(phrase)
+                line = source.count("\n", 0, start) + 1
+                column = start - source.rfind("\n", 0, start)
+                rows = findings_of(self.report(source + "\n"), "vale")
+                self.assertEqual(len(rows), 1, rows)
+                row = rows[0]
+                self.assertEqual(
+                    (row["placed"], row["span"], row.get("line"), row.get("column"), row["text"], row.get("reason")),
+                    (False, None, line, column, phrase, "markup in block"),
+                )
+
+    def test_vale_rejects_markers_anywhere_in_the_raw_block(self):
+        # WHY: CLAIM(copy-lint-vale-spans) markup on another line can affect the reported match.
+        # reaches: when a later line has a markup character, the alert on the first line is unplaced.
+        # catches: M-164 checks only the reported line for markup.
+        # catches: M-165 omits a markup character from the check.
+        line = "Retry in order to finish."
+        for mark in "`<>[]\\*_&|":
+            with self.subTest(mark=mark):
+                source = f"{line}\nUse the {mark} marker.\n"
+                process = self.run_with_vale_alerts(source, (1, [1, len(line)]))
+                self.assertEqual(process.returncode, 0, process.stderr)
+                row, = findings_of(json.loads(process.stdout), "vale")
+                self.assertEqual((row["placed"], row["span"], row.get("reason")), (False, None, "markup in block"))
+
+    def test_vale_places_plain_prose_by_columns_or_unique_block_occurrence(self):
+        # WHY: CLAIM(copy-lint-vale-spans) exact columns disambiguate repeats,
+        # and a unique literal match can be on another line of the block.
+        # reaches: when a plain block has a unique match, the alert gets a UTF-8 byte span.
+        # catches: M-166 searches only the alert's line for the fallback.
+        # catches: M-167 requires uniqueness even when exact columns identify the match.
+        phrase = "in order to"
+        for label, opening, line, columns in (
+            ("exact columns", f"Retry {phrase} print.", 2, [7, 17]),
+            ("unique occurrence", "Vérifiez le reçu.", 1, [1, 17]),
+        ):
+            with self.subTest(label=label):
+                source = f"{opening}\r\nRetry {phrase} finish.\r\n"
+                process = self.run_with_vale_alerts(source, (line, columns))
+                self.assertEqual(process.returncode, 0, process.stderr)
+                row, = findings_of(json.loads(process.stdout), "vale")
+                start = source.encode().rindex(phrase.encode())
+                self.assertEqual((row["placed"], row["span"]), (True, {"start": start, "end": start + len(phrase)}))
+
     def test_vale_leaves_whole_line_formatted_alerts_unplaced(self):
         # WHY: CLAIM(copy-lint-vale-spans) rendered text can reveal a candidate
         # without providing the literal source evidence required to place it.
