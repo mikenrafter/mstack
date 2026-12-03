@@ -679,3 +679,20 @@ class CopyLint(unittest.TestCase):
             for box in ("[ ]", "[x]", "[X]"):
                 with self.subTest(label, box=box):
                     self.assertEqual(self.prose_counts(template.format(box, box)), expected)
+
+    def test_an_acronym_expansion_stays_inside_one_list_item_or_paragraph(self):
+        # WHY: CLAIM(copy-lint-context) the expansion sits beside the acronym in one prose block. A list marker
+        # starts a new block, so the previous item's words are not an expansion; a wrapped line inside one item is.
+        # catches: M-132 checks the gap between the words and "(NA)" but not the block they sit in.
+        cases = {
+            "separate bullets": ("- Network address\n- (NA) shows the local setting.\n", ["NA"]),
+            "separate numbered items": ("1. Network address\n2. (NA) shows the local setting.\n", ["NA"]),
+            "paragraph, then an item": ("Network address\n- (NA) shows the local setting.\n", ["NA"]),
+            "item, then a nested item": ("- Network address\n  - (NA) shows the local setting.\n", ["NA"]),
+            "control: wrapped inside one item": ("- Network address\n  (NA) shows the local setting.\n", []),
+            "control: wrapped inside one paragraph": ("Network address\n(NA) shows the local setting.\n", []),
+            "control: one line in an item": ("- The network address (NA) shows the local setting.\n", []),
+        }
+        for label, (source, expected) in cases.items():
+            with self.subTest(label):
+                self.assertEqual(self.undefined_acronyms(source), expected)
