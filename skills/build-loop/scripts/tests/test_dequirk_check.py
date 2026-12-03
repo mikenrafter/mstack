@@ -74,9 +74,11 @@ CHECKLIST = """# Run checklist
 
 def run(brief, *options, model="sol", role="green", checklist=None, script=SCRIPT):
     with tempfile.TemporaryDirectory() as directory:
-        brief_path = Path(directory) / "brief.md"
-        brief_path.write_text(brief, encoding="utf-8")
-        command = [sys.executable, "-I", str(script), str(brief_path)]
+        command = [sys.executable, "-I", str(script)]
+        if brief is not None:
+            brief_path = Path(directory) / "brief.md"
+            brief_path.write_text(brief, encoding="utf-8")
+            command.append(str(brief_path))
         if model is not None:
             command.extend(("--model", model))
         if role is not None:
@@ -93,7 +95,7 @@ class DequirkCheck(unittest.TestCase):
         # why: Markdown and wrapping commonly change exact source formatting.
         # catches: literal substring comparison against source Markdown.
         brief = GREEN.upper().replace(" ", "  \t").replace(";", " —").replace("WAIT", "\nWAIT")
-        result = run(brief, checklist=CHECKLIST)
+        result = run(brief, "--ui", "--format", checklist=CHECKLIST)
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
 
     def test_each_missing_green_line_or_injection_reports_its_source(self):
@@ -113,7 +115,7 @@ class DequirkCheck(unittest.TestCase):
         )
         for present, item, expected, locator in cases:
             with self.subTest(item=item):
-                result = run(GREEN.replace(present, "Please do what is needed."))
+                result = run(GREEN.replace(present, "Please do what is needed."), "--ui", "--format")
                 self.assertEqual(
                     (result.returncode, result.stdout), (1, f"{item}: {expected} ({locator})\n")
                 )
@@ -121,9 +123,9 @@ class DequirkCheck(unittest.TestCase):
     def test_placeholder_requires_fixed_words_in_order(self):
         # why: placeholder substitution must preserve every fixed segment.
         # catches: matching only the text before the first or after the last placeholder.
-        self.assertEqual(run(GREEN).returncode, 0)
+        self.assertEqual(run(GREEN, "--format").returncode, 0)
         wrong = WITH_REFERENCES.replace("and every visible property of", "as well as")
-        result = run(GREEN.replace(WITH_REFERENCES, wrong))
+        result = run(GREEN.replace(WITH_REFERENCES, wrong), "--format")
         self.assertEqual(
             (result.returncode, result.stdout),
             (1, f"ignores-written-format-and-look-references: {FORMAT} ({REFERENCES / 'quirks-sol.md'}:59)\n"),
@@ -242,6 +244,90 @@ class DequirkCheck(unittest.TestCase):
         ])
         self.assertEqual([line.rsplit(":", 1)[-1] for line in output], ["4)", "5)", "6)"])
 
+    def test_conditions_select_independently_and_explain_skips(self):
+        # why: UI and format cues apply only when the corresponding work is in scope.
+        # catches: requiring both flags to activate either condition.
+        brief = "\n".join((BUILD, REUSE, RECEIPT, TERMINAL, BASELINE, TOOL))
+        source = REFERENCES / "quirks-sol.md"
+        mockup_id = "drops-mock-up-details-on-the-way-to-the-build"
+        format_id = "ignores-written-format-and-look-references"
+        ui_id = "misreads-ui-requests"
+        mockup_skip = f"{mockup_id}: skipped: needs --ui\n"
+        format_skip = f"{format_id}: skipped: needs --format\n"
+        ui_skip = f"{ui_id}: skipped: needs --ui\n"
+        cases = (
+            ((), 0, "", mockup_skip + format_skip + ui_skip),
+            (("--ui",), 1,
+             f"{mockup_id}: {MOCKUP} ({source}:47)\n{ui_id}: {UI} ({source}:80)\n",
+             format_skip),
+            (("--format",), 1, f"{format_id}: {FORMAT} ({source}:59)\n", mockup_skip + ui_skip),
+        )
+        for flags, code, stdout, stderr in cases:
+            with self.subTest(flags=flags):
+                result = run(brief, *flags, "--verbose")
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (code, stdout, stderr))
+        result = run(REVIEW, "--ui", "--format", "--verbose", role="review")
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+
+    def test_print_emits_the_exact_selected_phrases(self):
+        # why: the output is pasted into a brief without filtering out diagnostics or headings.
+        # catches: printing every conditional phrase regardless of flags or omitting injections.
+        for flags, phrases in (
+            ((), (BUILD, REUSE, RECEIPT, TERMINAL, BASELINE, CORRECTION, TOOL)),
+            (("--ui", "--format"),
+             (BUILD, MOCKUP, FORMAT, REUSE, UI, RECEIPT, TERMINAL, BASELINE, CORRECTION, TOOL)),
+        ):
+            with self.subTest(flags=flags):
+                options = (*flags, "--injections", "correction")
+                result = run(None, "--print", *options)
+                self.assertEqual(
+                    (result.returncode, result.stdout, result.stderr),
+                    (0, "\n".join(phrases) + "\n", ""),
+                )
+                self.assertEqual(run(result.stdout, *options).returncode, 0)
+
+    def test_final_checklist_rejects_todo_markers(self):
+        # why: dispatch permits pending layers and final acceptance requires them to be resolved.
+        # catches: accepting TODO after a layer label or treating it as invalid at dispatch.
+        pending = CHECKLIST.replace("3. Local tests passed.", "3. TODO").replace(
+            "5. Receipts verified.", "5. Receipts: TODO."
+        )
+        self.assertEqual(run(GREEN, checklist=pending).returncode, 0)
+        self.assertEqual(run(GREEN, "--final", checklist=CHECKLIST).returncode, 0)
+        result = run(GREEN, "--final", checklist=pending)
+        output = result.stdout.splitlines()
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual([line.split(":", 1)[0] for line in output], ["checklist-3", "checklist-5"])
+        self.assertEqual([line.rsplit(":", 1)[-1] for line in output], ["4)", "6)"])
+
+    def test_reference_commands_use_the_cli(self):
+        # why: the documented invocation needs the same choices and flags as the executable.
+        # catches: instructions dropping the mandatory model flag or a supported option.
+        reference = (REFERENCES / "dequirk.md").read_text(encoding="utf-8")
+        command_line = next(line for line in reference.splitlines() if line.startswith("Run `scripts/dequirk-check"))
+        examples = [part for part in command_line.split("`") if part.startswith("scripts/dequirk-check")]
+        self.assertEqual(len(examples), 2)
+        brief_file = "<brief>"
+        checklist_file = "<run>-dequirk.md"
+        with tempfile.TemporaryDirectory() as directory:
+            brief_path = Path(directory) / "brief.md"
+            brief_path.write_text(GREEN, encoding="utf-8")
+            checklist_path = Path(directory) / "run-dequirk.md"
+            checklist_path.write_text(CHECKLIST, encoding="utf-8")
+            substitutions = {
+                brief_file: str(brief_path), checklist_file: str(checklist_path),
+                "<model>": "sol", "<role>": "green", "<ids>": "tool",
+            }
+            expected = "\n".join((BUILD, MOCKUP, FORMAT, REUSE, UI, RECEIPT, TERMINAL, BASELINE, TOOL)) + "\n"
+            for example, stdout in zip(examples, ("", expected)):
+                options = example.replace("[", "").replace("]", "").split()[1:]
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPT), *(substitutions.get(option, option) for option in options)],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, stdout, ""))
+
     def test_usage_errors_return_two(self):
         # why: callers distinguish an invalid invocation from a missing brief line.
         # catches: treating unknown choices as an empty set of checks.
@@ -252,6 +338,7 @@ class DequirkCheck(unittest.TestCase):
             ((), "sol", "other", "invalid choice"),
             (("--injections", "terminal,other"), "sol", "red", "other"),
             (("--checklist", "does-not-exist.md"), "sol", "fix", "does-not-exist.md"),
+            (("--final",), "sol", "green", "--final requires --checklist"),
         )
         for options, model, role, problem in cases:
             with self.subTest(options=options, model=model, role=role):
