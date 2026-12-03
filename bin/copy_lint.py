@@ -339,6 +339,12 @@ class Prose:
                 self.blocks.append(current)
             else:
                 current[1] = end
+        self.block_starts = [block[0] for block in self.blocks]
+
+    def block_at(self, position):
+        """Index of the prose block that holds the character at `position`, or None."""
+        index = bisect.bisect_right(self.block_starts, position) - 1
+        return index if index >= 0 and position < self.blocks[index][1] else None
 
 
 # ---------------------------------------------------------------- words and sentences
@@ -611,7 +617,8 @@ def spells(acronym, words):
 ADJACENT = re.compile(r"(?:[\w'’‐‑-]|[ \t]|\n(?![ \t]*\n))*")
 
 
-def is_defined_acronym(masked, tokens, index):
+def is_defined_acronym(prose, tokens, index):
+    masked = prose.masked
     token = tokens[index]
     word = token.group(0)
     before = masked[token.start() - 1:token.start()]
@@ -622,6 +629,11 @@ def is_defined_acronym(masked, tokens, index):
             # tq-mutant M-120 skip-the-branch assumes=A-20 killed-by=test_an_acronym_cannot_borrow_words_from_an_earlier_sentence_or_paragraph
             # | if False:
             if not ADJACENT.fullmatch(gap):
+                continue
+            # A list marker starts a new block, so the previous item's words are not an expansion.
+            # tq-mutant M-132 skip-the-branch assumes=A-32 killed-by=test_an_acronym_expansion_stays_inside_one_list_item_or_paragraph
+            # | if False:
+            if prose.block_at(tokens[first].start()) != prose.block_at(token.start()):
                 continue
             if spells(word, [t.group(0) for t in tokens[first:index]]):
                 return True
@@ -646,7 +658,7 @@ def check_context(analysis, glossary):
         if ACRONYM.fullmatch(word) and word not in COMMON_ACRONYMS:
             key, evidence = word, "first_use_of_undefined_acronym"
             familiar = word.lower() in known
-            defined = is_defined_acronym(masked, tokens, index)
+            defined = is_defined_acronym(analysis.prose, tokens, index)
             if key in seen:
                 continue
             seen.add(key)
