@@ -444,15 +444,22 @@ class CopyLint(unittest.TestCase):
         # catches: M-126 misses a formatted copy.
         # catches: M-129 misses a copy that crosses a titled link.
         # catches: M-144 places the first eligible literal copy in the line.
+        # catches: M-149 ignores a character reference that could hide a second copy.
         phrase = "in order to"
-        for duplicate in (phrase, "in **order** to", 'in [order](guide.md "Setup guide") to'):
+        for duplicate, reason in (
+            (phrase, "multiple eligible occurrences"),
+            ("in **order** to", "multiple eligible occurrences"),
+            ('in [order](guide.md "Setup guide") to', "multiple eligible occurrences"),
+            ('in <a title="up > down">order</a> to', "multiple eligible occurrences"),
+            ("in&#32;order to", "character reference"),
+        ):
             source = f"Use {phrase} save and {duplicate} finish."
             with self.subTest(duplicate=duplicate):
                 process = self.run_with_vale_alerts(source + "\n", (1, [1, len(source)]))
                 self.assertEqual(process.returncode, 0, process.stderr)
                 row, = findings_of(json.loads(process.stdout), "vale")
                 self.assertEqual((row["placed"], row["span"]), (False, None))
-                self.assertIn("multiple eligible occurrences", row["reason"])
+                self.assertIn(reason, row["reason"])
 
     def prose_counts(self, source):
         rates = self.report(source)["checks"]["rates"]
