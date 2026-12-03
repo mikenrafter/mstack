@@ -29,3 +29,6 @@
    checks run in a disposable copy when needed.
 7. **Quirks.** Sol's known quirks and the defined responses are in `quirks-sol.md`. On an
    `item overdue` for a Sol review, read the child once for a `VERDICT:` line before waiting longer.
+8. **Dequirked.** Every Sol run is dequirked (`dequirk.md`): brief lines and injections, armed detectors,
+   gates, rerouting, acceptance against receipts and event scoring, with a `<run>-dequirk.md` checklist
+   next to the brief.

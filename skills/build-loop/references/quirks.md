@@ -50,7 +50,9 @@ record: `mstack.research/unified-fields/` (quirk-field.md, walkthrough.md).
 - Gemini Neon: `quirks-neon.md`.
 - Claude Sonnet as a T3 delegate: below.
 
-A brief to a model loads that model's file and this one (entry rules, field tags).
+A brief to a model loads that model's file and this one (entry rules, field tags). Every run of a model
+with a quirks file is dequirked: all response fields of each applicable entry, not only its brief line
+(`dequirk.md`, owner 2026-12-03).
 
 ## Claude Sonnet as a T3 delegate (seen 2026-11-26)
 
