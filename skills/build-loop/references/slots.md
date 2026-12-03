@@ -18,9 +18,9 @@ pass. Test: a structural-phase tier 2 with Claude low goes to Sol with `sol-tier
 hardening pass's last tier 2 never do.
 
 **Bundles (owner, 2026-12-03).** A model plus its intervention set is one identity, a bundle (for
-example Sol with `sol-build`, or Sol with `sol-verdict` and `sol-oracle`). Red against green, and
-tier-1 rounds 1-2 and 4-5 against the code's author, need different bundles, not different models;
-lean on Sol for those seats. Holdout writer against green, the spec gate against the spec author,
-Fable's seats and the hardening pass's final fresh-Opus tier 2 still need different models. Test:
-Sol red under `sol-build` and Sol green under `sol-build` plus `sol-impl` is allowed; a Sol holdout
-writer with Sol green is not.
+example Sol with `sol-build`, or Sol with `sol-verdict` and `sol-oracle`). Wherever two seats must be
+held apart (red and green, holdout writer and green, spec gate and spec author, reviewer and author),
+the bundles must differ; the models may be the same. Lean on Sol. Fable's seats and the hardening
+pass's final tier 2 are named seats (Fable; a fresh Opus), not separation rules. Test: Sol holdout
+writer under `sol-build` and Sol green under `sol-build` plus `sol-impl` is allowed; the same bundle
+in both seats is not.
