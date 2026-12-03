@@ -11,7 +11,8 @@ Spans are half-open UTF-8 byte offsets into the exact draft bytes. An unplaced V
 has `placed: false`, `span: null`, Vale's line and starting column, and a reason. Its text
 comes from Vale. Placement requires exact columns on an eligible source occurrence
 with established inline context. A whole-line alert can use the sole eligible occurrence
-on that line if its literal source text equals Vale's match. Other alerts stay unplaced.
+on that line if its literal source text equals Vale's match. A second alert for the same
+check and match on that line makes whole-line placement ambiguous. Other alerts stay unplaced.
 
 Only the Python standard library and `vale` on PATH are used. Bundled assets live in
 copy-lint-data/ beside this file.
@@ -27,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from fractions import Fraction
 from itertools import accumulate
 from pathlib import Path
@@ -880,6 +882,7 @@ def place_vale_alerts(analysis, alerts):
     paragraph_starts = [0] + [m.end() for m in re.finditer(r"\n(?:[ \t\r]*\n)+", text)]
     paragraph_ends = paragraph_starts[1:] + [len(text)]
     unlinted = {}
+    repetitions = Counter((alert["Line"], alert["Check"], alert["Match"]) for alert in alerts)
     for alert in alerts:
         line = alert["Line"]
         if not 1 <= line <= len(line_starts):
@@ -910,7 +913,12 @@ def place_vale_alerts(analysis, alerts):
 
         match = alert["Match"]
         if (s, e) == (start, end) and text[s:e] != match:
-            yield place_whole_line_alert(text, match, start, end, excluded)
+            # tq-mutant M-114 skip-the-branch assumes=A-14 killed-by=test_vale_whole_line_does_not_reuse_an_exact_occurrence
+            # | if False:
+            if repetitions[line, alert["Check"], match] > 1:
+                yield None, "Vale reported this match more than once on the line."
+            else:
+                yield place_whole_line_alert(text, match, start, end, excluded)
             continue
         blocked_by = excluded(s, e)
         # tq-mutant M-128 skip-the-branch assumes=A-28 killed-by=test_vale_alert_maps_to_the_prose_occurrence_not_code_or_an_attribute,test_a_vale_alert_with_no_linted_occurrence_is_unplaced
