@@ -724,24 +724,46 @@ MARKUP = r"(?:\*+|_+|~+|`+|\\|\[|\]\([^)\s]*\)|</?[A-Za-z][^>]*>)"
 
 
 def rendered_text_pattern(match):
-    """The source form of Vale's rendered text: its characters with inline markup allowed between them."""
-    parts = [r"[ \t]+" if char.isspace() else re.escape(char) for char in match]
+    """The source form of Vale's rendered text: one group per character or run of blanks, with inline
+    markup allowed between them."""
+    parts = [r"([ \t]+)" if char.isspace() else "(" + re.escape(char) + ")" for char in match]
     # tq-mutant M-126 skip-the-branch assumes=A-26 killed-by=test_vale_alert_on_a_formatted_phrase_points_to_its_own_source_bytes
     # | return re.compile(re.escape(match))
     return re.compile((MARKUP + "*").join(parts))
 
 
+def unlinted_ranges(line):
+    """Half-open ranges of one source line that Vale does not lint: inline code, images, link targets
+    and HTML tags (so their attributes)."""
+    found = [m.span() for pattern in (CODE_SPAN, IMAGE, HTML_TAG) for m in pattern.finditer(line)]
+    for pattern in (LINK, REFLINK):
+        found += [(m.end(1), m.end()) for m in pattern.finditer(line)]
+    return found
+
+
 def place_vale_alerts(analysis, alerts):
     """One half-open (start, end) character span in the draft per alert, in alert order.
 
-    Vale reports a one-based line and an inclusive rune span. When those bytes equal its Match, the
-    alert is placed exactly there. When markup hides the match (the source reads "in **order** to"),
-    Vale reports the whole line instead, so the alert takes the first markup-tolerant match of its text
-    inside that line that no other alert owns. Nothing outside the reported line is ever searched, and an
-    alert that finds no match there stops the run.
+    Vale reports a one-based line and an inclusive rune span. When those bytes equal its Match and sit
+    in text Vale lints, the alert is placed exactly there. Vale also reports exact columns that point at
+    an unlinted copy of the phrase (inline code, an HTML attribute), and it reports the whole line when
+    markup hides the match (the source reads "in **order** to"). Both alerts take the first
+    markup-tolerant match of their text inside the reported line that is prose and that no other alert
+    owns. Nothing outside the reported line is ever searched, and an alert that finds no match there
+    stops the run.
     """
     text = analysis.text
     line_starts = [0] + [m.end() for m in re.finditer("\n", text)]
+    unlinted = {}
+
+    def skipped(line, start, end):
+        """True when [start, end) touches text on `line` that Vale does not lint."""
+        if line not in unlinted:
+            first = line_starts[line - 1]
+            last = line_starts[line] - 1 if line < len(line_starts) else len(text)
+            unlinted[line] = [(first + a, first + b) for a, b in unlinted_ranges(text[first:last])]
+        return any(start < b and a < end for a, b in unlinted[line])
+
     spans = [None] * len(alerts)
     for i, alert in enumerate(alerts):
         line = alert["Line"]
@@ -749,7 +771,9 @@ def place_vale_alerts(analysis, alerts):
             raise StartupError(f"Vale reported line {line}, but the draft has {len(line_starts)} lines")
         first, last = alert["Span"]  # one-based rune columns, last inclusive
         s, e = line_starts[line - 1] + first - 1, line_starts[line - 1] + last
-        if analysis.slice(s, e) == alert["Match"]:
+        # tq-mutant M-128 condition assumes=A-28 killed-by=test_vale_alert_maps_to_the_prose_occurrence_not_code_or_an_attribute,test_a_vale_alert_with_no_linted_occurrence_exits_2
+        # | if analysis.slice(s, e) == alert["Match"]:
+        if analysis.slice(s, e) == alert["Match"] and not skipped(line, s, e):
             spans[i] = (s, e)
     claimed = [span for span in spans if span]
     for i, alert in enumerate(alerts):
@@ -757,9 +781,14 @@ def place_vale_alerts(analysis, alerts):
             continue
         line = alert["Line"]
         end = line_starts[line] - 1 if line < len(line_starts) else len(text)
+        pattern = rendered_text_pattern(alert["Match"])
         # tq-mutant M-113 boundary assumes=A-13 killed-by=test_an_unplaceable_vale_alert_exits_2_instead_of_using_another_line
-        # | for m in rendered_text_pattern(alert["Match"]).finditer(text, line_starts[line - 1]):
-        for m in rendered_text_pattern(alert["Match"]).finditer(text, line_starts[line - 1], end):
+        # | for m in pattern.finditer(text, line_starts[line - 1]):
+        for m in pattern.finditer(text, line_starts[line - 1], end):
+            # tq-mutant M-127 skip-the-branch assumes=A-27 killed-by=test_vale_alert_maps_to_the_prose_occurrence_not_code_or_an_attribute,test_a_vale_alert_with_no_linted_occurrence_exits_2
+            # | if False:
+            if any(skipped(line, *m.span(k)) for k in range(1, pattern.groups + 1)):
+                continue
             # tq-mutant M-114 skip-the-branch assumes=A-14 killed-by=test_vale_alerts_on_one_line_claim_different_occurrences
             # | if False:
             if any(m.start() < ce and cs < m.end() for cs, ce in claimed):
