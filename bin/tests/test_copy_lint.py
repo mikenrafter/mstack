@@ -661,3 +661,21 @@ class CopyLint(unittest.TestCase):
             with self.subTest(title=title):
                 self.assertEqual(
                     self.vale_rows(source), [(fragment, {"start": start, "end": start + len(fragment)})])
+
+    def test_a_task_list_checkbox_is_not_prose_and_does_not_move_the_item_width(self):
+        # WHY: CLAIM(copy-lint-markdown-prose) "[x]", "[X]" and "[ ]" mark a task, so a checked item counts the
+        # same prose as an unchecked one. The checkbox is not part of the item's indentation, so a fence
+        # indented under the item still belongs to it.
+        # catches: M-130 leaves "[x]" and "[X]" in the prose, where each adds a word.
+        # catches: M-131 widens the item by its checkbox, so a fence at the item's own indent escapes it.
+        cases = {
+            "two items": ("- {} Open the app and retry.\n- {} Check the output.\n", (8, 0, 0)),
+            "numbered": ("1. {} Open the app and retry.\n2. {} Check the output.\n", (8, 0, 0)),
+            "fence under an item": (
+                "- {} Run this command:\n\n  ```text\n  The sample-only command; the source shows it.\n  ```\n", (3, 0, 0)),
+            "item with a following line": ("- {} Open the app\n  and retry now.\n", (6, 0, 0)),
+        }
+        for label, (template, expected) in cases.items():
+            for box in ("[ ]", "[x]", "[X]"):
+                with self.subTest(label, box=box):
+                    self.assertEqual(self.prose_counts(template.format(box, box)), expected)
