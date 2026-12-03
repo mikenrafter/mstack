@@ -442,14 +442,57 @@ class CopyLint(unittest.TestCase):
         # reaches: when a later line has a markup character, then the alert on the first line is unplaced.
         # catches: M-164 checks only the reported line for markup.
         # catches: M-165 omits a markup character from the check.
+        # catches: M-169 admits tildes in the raw block.
         line = "Retry in order to finish."
-        for mark in ("`", "<", ">", "[", "]", "\\", "*", "_", "&", "|"):
+        for mark in ("`", "<", ">", "[", "]", "\\", "*", "_", "&", "|", "~"):
             with self.subTest(mark=mark):
                 source = f"{line}\nUse the {mark} marker.\n"
                 process = self.run_with_vale_alerts(source, (1, [1, len(line)]))
                 self.assertEqual(process.returncode, 0, process.stderr)
                 row, = findings_of(json.loads(process.stdout), "vale")
                 self.assertEqual((row["placed"], row["span"], row.get("reason")), (False, None, "markup in block"))
+
+    def test_vale_preserves_both_alerts_in_a_strikethrough_block(self):
+        # WHY: CLAIM(copy-lint-vale-spans) Vale renders strikeout and can report
+        # one whole-line alert alongside an exact alert for the later literal copy.
+        # reaches: when Vale reports both copies, then both keep their coordinates without byte spans.
+        # catches: M-169 admits tildes, allowing both alerts to take the later copy's span.
+        phrase = "in order to"
+        prefix = "Retry in ~~order~~ to go then retry "
+        source = f"{prefix}{phrase} finish.\n"
+        rows = findings_of(self.report(source), "vale")
+        self.assertCountEqual(
+            [(row["evidence"], row["text"], row["placed"], row["span"],
+              row.get("line"), row.get("column"), row.get("reason")) for row in rows],
+            [("vale:Unslop.FillerInOrderTo", phrase, False, None, 1, column, "markup in block")
+             for column in (1, len(prefix) + 1)],
+        )
+
+    def test_vale_fallback_declines_a_claimed_occurrence(self):
+        # WHY: CLAIM(copy-lint-vale-spans) one span can only satisfy one fallback claim.
+        # reaches: when a previous alert placed the only literal occurrence, then the later fallback is unplaced.
+        # catches: M-170 lets a fallback reuse an earlier exact or fallback placement.
+        phrase = "in order to"
+        source = f"Retry {phrase} finish.\nThen print the receipt.\n"
+        first_line, second_line = source.splitlines()
+        for first_columns in ([7, 17], [1, len(first_line)]):
+            with self.subTest(first_columns=first_columns):
+                process = self.run_with_vale_alerts(
+                    source, (1, first_columns), (2, [1, len(second_line)]),
+                )
+                self.assertEqual(process.returncode, 0, process.stderr)
+                rows = findings_of(json.loads(process.stdout), "vale")
+                self.assertEqual(len(rows), 2, rows)
+                placed, unplaced = rows
+                self.assertEqual(
+                    (placed["text"], placed["placed"], placed["span"]),
+                    (phrase, True, span_of(source, phrase)),
+                )
+                self.assertEqual(
+                    (unplaced["text"], unplaced["placed"], unplaced["span"],
+                     unplaced.get("line"), unplaced.get("column"), unplaced.get("reason")),
+                    (phrase, False, None, 2, 1, "occurrence already claimed"),
+                )
 
     def test_vale_places_plain_prose_by_columns_or_unique_block_occurrence(self):
         # WHY: CLAIM(copy-lint-vale-spans) exact columns disambiguate repeats,
