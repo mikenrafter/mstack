@@ -746,16 +746,31 @@ class CopyLint(unittest.TestCase):
         # catches: M-154 scans fenced text as inline prose.
         # catches: M-155 treats an unmatched backtick as balanced context.
         # catches: M-156 assumes that a line leaving a quote is a new paragraph.
+        # catches: M-157 carries inline context across blank lines and fences.
+        # catches: M-158 ignores an open link label at the end of a block.
+        # catches: M-159 ignores a closing bracket at the start of a block.
+        # catches: M-160 ignores an unresolved tag after the reported match.
+        # catches: M-161 places text after a boundary that could be prose or a block marker.
         phrase = "in order to"
         sample = f"Use the `{phrase}` example."
         prose = f"Retry {phrase} finish."
         cases = (
             ("new quote", f"Explain the ` key.\n> {sample}", False),
             ("fence", f"~~~\n{prose}\n~~~", False),
-            ("open delimiter", f"` {prose}", False),
+            ("open backtick", f"` {prose}", False),
+            ("open link label", f"[ {prose}", False),
+            ("unmatched closing bracket", f"] {prose}", False),
+            ("unclosed tag", f"{prose} <a", False),
+            ("numbered paragraph continuation", f"Explain the change.\n2. {prose}", False),
+            ("possible table row", f"| {prose}", False),
+            ("indented code", f"    {prose}", False),
             ("lazy quote continuation", f"> Explain the key.\n{prose}", False),
             ("fresh paragraph", f"> Explain the ` key.\n\n{prose}", True),
             ("after fence", f"~~~\nExplain the ` key.\n~~~\n{prose}", True),
+            ("heading", f"# {prose}", True),
+            ("new list item", f"- Explain the ` key.\n- {prose}", True),
+            ("numbered sibling", f"1. Explain the ` key.\n2. {prose}", True),
+            ("new quote prose", f"Explain the ` key.\n> {prose}", True),
         )
         for label, source, placed in cases:
             with self.subTest(label=label):
