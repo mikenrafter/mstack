@@ -223,6 +223,26 @@ class ReviewLedgerPanels(unittest.TestCase):
         self.record(SECOND)
         self.assertEqual(self.put()[2]["data"]["rounds"][-1]["name"], "R2")
 
+    def test_page_renamed_over_with_an_unchanged_body_is_sent_once_more(self):
+        # why: the server pins the page's inode at PUT and answers 404 once it changes.
+        # catches: skips on an unchanged body alone, leaving a replaced page unregistered.
+        self.server()
+        self.record(FIRST)
+        _, _, panel, _ = self.put()
+        page = Path(panel["html"]["path"])
+        swap = page.with_name("swap.tmp")
+        swap.write_bytes(page.read_bytes())
+        before = page.stat().st_ino
+        swap.replace(page)
+        self.assertNotEqual(page.stat().st_ino, before)
+        for sent in (1, 0):
+            replay = subprocess.run([sys.executable, str(SCRIPT), "--publish-review-panel", str(self.ledger), "1"],
+                                    env=self.env, capture_output=True, text=True, timeout=5)
+            self.assertEqual(replay.returncode, 0, replay.stderr)
+            if sent:
+                self.assertEqual(self.put()[2], panel)
+            self.assertTrue(self.requests.empty())
+
     def test_wire_projection_caps_counts_and_utf16_lengths(self):
         # why: a long ledger and a non-BMP reviewer name still need a decodable panel.
         # catches: slices Python code points as UTF-16 units or sends every axis and round.
