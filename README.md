@@ -126,7 +126,9 @@ Pilots come first. As I put it to the agents: "launch things as pilots first, be
 
 A pilot skips the slice loop. One run writes all the tests, one run writes all the code, and only the tests the change touches are run. I get a build to try as soon as those pass, and the scored review follows my feedback. Fable, the strongest reviewer (a Claude model), sees every pilot at round 2, even when round 1 passed, because a pilot is where a wrong approach is cheapest to drop.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/build-loop/a2-dark.svg"><img alt="A2 · Pilot: diagram" src="docs/build-loop/a2-light.svg"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/build-loop/a2-1-dark.svg"><img alt="A2 · Pilot: diagram, part 1" src="docs/build-loop/a2-1-light.svg"></picture>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/build-loop/a2-2-dark.svg"><img alt="A2 · Pilot: diagram, part 2" src="docs/build-loop/a2-2-light.svg"></picture>
 
 | Skills |
 |---|
@@ -231,7 +233,9 @@ Hardening happens once, just before an upstream pull request or a release. It ta
 
 After the pull request opens, review bots comment on each push. Their own labels don't track how much a finding matters, so each one is sorted by its real weight. Real bugs get fixed in every place they occur, with a test that fails without the fix. Everything else gets a one-line reply. All fixes for one bot pass go in one push, since every push starts another pass, and after three passes only real bugs are fixed.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/build-loop/a5-dark.svg"><img alt="A5 · Hardening: diagram" src="docs/build-loop/a5-light.svg"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/build-loop/a5-1-dark.svg"><img alt="A5 · Hardening: diagram, part 1" src="docs/build-loop/a5-1-light.svg"></picture>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/build-loop/a5-2-dark.svg"><img alt="A5 · Hardening: diagram, part 2" src="docs/build-loop/a5-2-light.svg"></picture>
 
 | Skills |
 |---|
@@ -289,9 +293,11 @@ When a hidden test fails, the builder is told which behaviour failed, never the 
 
 <details><summary><a id="a8"></a><b>A8 · Choosing a model: who builds, who reviews, and why they alternate</b></summary>
 
-Each model has its own strengths, its own budget window and its own prompt-cache lifetime, so the choice follows rules instead of habit. A builder first reuses its last thread if that thread has room and a warm cache. Otherwise Sonnet takes the work if the single Claude worker slot is free and Claude's budget allows, and Sol takes it if not. Sol writes the tests by default.
+Each model has its own strengths, its own budget window and its own prompt-cache lifetime, so the choice follows rules instead of habit. A builder first reuses its last thread if that thread has room and a warm cache. Otherwise a Claude model builds if Claude's budget allows: Sonnet runs through Antigravity first, which bills a separate Claude pool, and Opus stays on the Claude plan. Sol writes the tests by default.
 
-Reviewers follow the round. Fable decides whether to ship (round 2 of a pilot, round 3 otherwise). A second opinion is a fresh Opus, or Fable if Opus wrote the code. The other rounds rotate between Sol, Opus and Neon, never the author, switching model maker from round to round and skipping any provider that is low on budget. The spec check is always done by a model that didn't write the tests.
+A model plus the interventions in its brief is one identity, a bundle, and it behaves differently from the bare model. Wherever two seats must be kept apart, such as red and green or a reviewer and the code's author, the bundles must differ. The models usually differ too, but the same model may fill both seats when that saves budget. Fable's seats and the hardening pass's last fresh-Opus review are named for those models.
+
+Neon reads each mock-up for legibility and sits out general review rounds. That is a budget choice, since its pool is the smallest, not a judgement of its reviews.
 
 The quirks behind these rules, such as Sol running on after its verdict or Neon's short cache, are recorded with evidence in *[quirks.md](skills/build-loop/references/quirks.md)*.
 
@@ -299,11 +305,11 @@ The quirks behind these rules, such as Sol running on after its verdict or Neon'
 
 | Skills |
 |---|
-| **[build-loop](skills/build-loop/SKILL.md)** (*[roles.md](skills/build-loop/references/roles.md)*, *[quirks.md](skills/build-loop/references/quirks.md)*, *[budget.md](skills/build-loop/references/budget.md)*) |
+| **[build-loop](skills/build-loop/SKILL.md)** (*[roles.md](skills/build-loop/references/roles.md)*, *[slots.md](skills/build-loop/references/slots.md)*, *[providers.md](skills/build-loop/references/providers.md)*, *[budget.md](skills/build-loop/references/budget.md)*) |
 
 <details><summary><b>A8.1 · Why alternate models</b></summary>
 
-Each model has its own blind spots, and a mistake one model makes is often one another model would catch. So the model that writes the code never wrote its tests, never reviews it, and fixes alternate too. Sol leans toward writing tests because it is the sharper adversary for them. Review rounds switch model maker so no maker's blind spot gets passed twice, which is Anthropic's ["many independent catches"](https://alignment.anthropic.com/2025/bumpers/) applied to review. It also spreads the work across three providers' budget windows, so one running low slows the loop instead of stopping it.
+Each model has its own blind spots, and a mistake one model makes is often one another model would catch. Switching model maker between rounds keeps one maker's blind spot from passing twice. It also spreads the work across providers' budget windows, so one running low slows the loop instead of stopping it.
 
 </details>
 
