@@ -9,10 +9,12 @@ setup exits 2 with the reason on stderr and empty stdout.
 
 Spans are half-open UTF-8 byte offsets into the exact draft bytes. An unplaced Vale alert
 has `placed: false`, `span: null`, Vale's line and starting column, and a reason. Its text
-comes from Vale. Placement requires exact columns on an eligible source occurrence
-with established inline context. A whole-line alert can use the sole eligible occurrence
-on that line if its literal source text equals Vale's match. A second alert for the same
-check and match on that line makes whole-line placement ambiguous. Other alerts stay unplaced.
+comes from Vale. Placement requires balanced inline delimiters in a classified Markdown
+block. Headings, list-item and blockquote starts, fences, and blank lines bound the scan.
+Exact columns must identify an eligible source occurrence. A whole-line alert can use
+the sole eligible occurrence on that line if its literal text equals Vale's match.
+A second alert for the same check and match on that line makes whole-line placement
+ambiguous. Other alerts stay unplaced.
 
 Only the Python standard library and `vale` on PATH are used. Bundled assets live in
 copy-lint-data/ beside this file.
@@ -118,6 +120,7 @@ def exact(number):
 
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 HEADING = re.compile(r"^ {0,3}#{1,6}(?:[ \t]+(.*?))?[ \t#]*$")
+SETEXT_UNDERLINE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
 HRULE = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
 REFDEF = re.compile(r"^ {0,3}\[[^\]]+\]:[ \t]")
 TABLE_ROW = re.compile(r"^[ \t]*\|")
@@ -196,6 +199,7 @@ def mask_comments(line, in_comment):
 # that continuation lines indent to.
 TASK_BOX = re.compile(r"\[[ xX]\](?:[ \t]+|$)")
 LIST_ITEM_WIDTH = re.compile(r"[ \t]{0,3}(?:[-*+]|\d{1,9}[.)])[ \t]{1,4}")
+ORDERED_MARK = re.compile(r"(\d{1,9})[.)][ \t]")
 QUOTE_MARK = re.compile(r" {0,3}>[ ]?")
 
 
@@ -250,6 +254,7 @@ class Prose:
         self.text = text
         chars = list(text)
         self.headings = []  # (start, end, text)
+        self.inline_lines = []  # (start, end, kind, quote depth, list widths, starts item)
         lines = []  # (start, end, kind) with kind in {"prose", "list", "blank"}
         pos = 0
         raw = text.split("\n")
@@ -262,7 +267,7 @@ class Prose:
         for index, line in enumerate(raw):
             start, end = pos, pos + len(line)
             pos = end + 1
-            kind = "blank"
+            kind, inline_kind = "blank", None
             if in_front:
                 blank(chars, start, end)
                 if index > 0 and line.rstrip() == "---":
@@ -284,6 +289,9 @@ class Prose:
                             and not line[offset:].strip().strip(fence[0][0]):
                         fence = None
                     lines.append((start, end, kind))
+                    # tq-mutant M-154 skip-the-branch assumes=A-54 killed-by=test_vale_inline_context_requires_a_classified_block_and_balanced_delimiters replaces=1
+                    # | self.inline_lines.append((start, end, "paragraph", quotes, open_lists, False))
+                    # | continue
                     continue
             line, in_comment = mask_comments(line, in_comment)
             for i, char in enumerate(line):
@@ -302,10 +310,12 @@ class Prose:
                     "|" in content and (in_table or (index + 1 < len(raw) and TABLE_SEP.match(
                         raw[index + 1][split_container(raw[index + 1], open_lists)[0]:])
                         and "|" in raw[index + 1]))):
+                inline_kind = "uncertain"
                 lists = open_lists
                 in_table = True
                 blank(chars, start, end)
             elif HEADING.match(content):
+                inline_kind = "heading"
                 lists = open_lists
                 in_table = False
                 m = HEADING.match(content)
@@ -314,6 +324,7 @@ class Prose:
                     self.headings.append((start + offset + m.start(1), start + offset + m.end(1),
                                           text[start + offset + m.start(1):start + offset + m.end(1)]))
             elif HRULE.match(content) or REFDEF.match(content):
+                inline_kind = "separator"
                 lists = open_lists
                 in_table = False
                 blank(chars, start, end)
@@ -332,6 +343,16 @@ class Prose:
                 blank(chars, start, start + lead)
                 mask_inline(chars, start + lead, end)
                 kind = "list" if starts_item else "prose"
+                if SETEXT_UNDERLINE.match(content.rstrip("\r")):
+                    inline_kind = "separator"
+                elif indent_width(content, 4) is not None:
+                    inline_kind = "uncertain"
+                elif starts_item and any(int(mark[1]) != 1 for mark in ORDERED_MARK.finditer(line, 0, offset)):
+                    inline_kind = "ordered item not starting at one"
+                else:
+                    inline_kind = "paragraph"
+            if inline_kind:
+                self.inline_lines.append((start, end, inline_kind, quotes, open_lists, starts_item))
             lines.append((start, end, kind))
         self.masked = "".join(chars)
         self.blocks = []  # (start, end, is_list)
@@ -784,11 +805,56 @@ VALE_DELIMITER = re.compile(r"\\[^\w\s]|`+|\[|\]|</?[A-Za-z]")
 VALE_WORD_CHARACTER = re.compile(r"\w")
 
 
+def vale_inline_blocks(lines):
+    """Map each line start to the shared [start, end, boundary_known] of its block."""
+    blocks = {}
+    block = None
+    previous_heading, previous_quotes, previous_lists = False, 0, []
+    for start, end, kind, quotes, lists, starts_item in lines:
+        # tq-mutant M-152 skip-the-branch assumes=A-52 killed-by=test_vale_code_columns_after_a_markdown_boundary_remain_unplaced
+        # | if False:
+        if kind == "separator":
+            continue
+        # tq-mutant M-150 wrong-constant assumes=A-50 killed-by=test_vale_code_columns_after_a_markdown_boundary_remain_unplaced
+        # | heading = False
+        heading = kind == "heading"
+        # tq-mutant M-153 wrong-constant assumes=A-53 killed-by=test_vale_inline_context_requires_a_classified_block_and_balanced_delimiters
+        # | new_quote = False
+        new_quote = quotes > previous_quotes
+        # tq-mutant M-157 boundary assumes=A-57 killed-by=test_vale_inline_context_requires_a_classified_block_and_balanced_delimiters
+        # | separated = block is None
+        separated = block is None or start != block[1] + 1
+        # tq-mutant M-162 wrong-constant assumes=A-62 killed-by=test_vale_inline_context_requires_a_classified_block_and_balanced_delimiters replaces=4
+        # | may_continue_paragraph = False
+        may_continue_paragraph = (
+            kind == "ordered item not starting at one" and len(lists) > len(previous_lists)
+            and not (separated or previous_heading or new_quote)
+        )
+        # tq-mutant M-151 wrong-constant assumes=A-51 killed-by=test_vale_code_columns_after_a_markdown_boundary_remain_unplaced
+        # | new_item = False
+        new_item = starts_item and not may_continue_paragraph
+        if separated or heading or previous_heading or new_item or new_quote:
+            block = [start, end, True]
+        else:
+            block[1] = end
+            # tq-mutant M-156 skip-the-branch assumes=A-56 killed-by=test_vale_inline_context_requires_a_classified_block_and_balanced_delimiters
+            # | if False:
+            if quotes < previous_quotes or lists != previous_lists:
+                block[2] = False
+        # tq-mutant M-161 skip-the-branch assumes=A-61 killed-by=test_vale_inline_context_requires_a_classified_block_and_balanced_delimiters
+        # | if False:
+        if kind == "uncertain":
+            block[2] = False
+        blocks[start] = block
+        previous_heading, previous_quotes, previous_lists = heading, quotes, lists
+    return blocks
+
+
 def unlinted_ranges(text, start, end):
-    """Find excluded inline ranges, with reasons, within the surrounding paragraph.
+    """Return excluded inline ranges in one block, or None for unbalanced delimiters.
 
     Scan in source order so an escape, code span, tag or target can hide a delimiter.
-    Scan from the paragraph start so a construct can wrap onto Vale's reported line.
+    Constructs can wrap within the block.
     """
     # tq-mutant M-135 wrong-fallback assumes=A-35 killed-by=test_vale_places_prose_after_escaped_or_code_delimiters
     # | found = [(m.end(1), m.end(), "link target") for m in LINK.finditer(text, start, end)]
@@ -801,12 +867,21 @@ def unlinted_ranges(text, start, end):
         token = delimiter[0]
         if token.startswith("`"):
             close = re.compile(r"(?<!`)" + token + r"(?!`)").search(text, pos, end)
-            if close:
-                pos = close.end()
-                found.append((delimiter.start(), pos, "inline code"))
+            # tq-mutant M-155 skip-the-branch assumes=A-55 killed-by=test_vale_inline_context_requires_a_classified_block_and_balanced_delimiters replaces=2
+            # | if not close:
+            # |     continue
+            if not close:
+                return None
+            pos = close.end()
+            found.append((delimiter.start(), pos, "inline code"))
         elif token == "[":
             brackets += 1
-        elif token == "]" and brackets:
+        elif token == "]":
+            # tq-mutant M-159 wrong-fallback assumes=A-59 killed-by=test_vale_inline_context_requires_a_classified_block_and_balanced_delimiters
+            # | if not brackets:
+            # |     continue
+            if not brackets:
+                return None
             brackets -= 1
             # tq-mutant M-141 wrong-fallback assumes=A-41 killed-by=test_vale_does_not_place_an_alert_inside_a_complex_link_target
             # | target = re.compile(r"\([^)]*\)").match(text, pos, end)
@@ -815,18 +890,21 @@ def unlinted_ranges(text, start, end):
                 pos = target.end()
                 found.append((delimiter.start(), pos, "link target"))
             # tq-mutant M-140 skip-the-branch assumes=A-40 killed-by=test_vale_does_not_place_an_alert_inside_a_complex_link_target
-            # | elif text.startswith(("(", "["), pos, end) and False:
+            # | elif False:
             elif text.startswith(("(", "["), pos, end):
-                found.append((delimiter.start(), end, "unresolved link target"))
-                break
+                return None
         elif token.startswith("<"):
             tag = VALE_TAG.match(text, delimiter.start(), end)
+            # tq-mutant M-160 wrong-fallback assumes=A-60 killed-by=test_vale_inline_context_requires_a_classified_block_and_balanced_delimiters
+            # | if not tag:
+            # |     break
             if not tag:
-                found.append((delimiter.start(), end, "unresolved HTML tag"))
-                break
+                return None
             pos = tag.end()
             found.append((*tag.span(), "HTML tag"))
-    return found
+    # tq-mutant M-158 wrong-constant assumes=A-58 killed-by=test_vale_inline_context_requires_a_classified_block_and_balanced_delimiters
+    # | return found
+    return found if brackets == 0 else None
 
 
 def has_vale_word_edges(text, start, end):
@@ -879,8 +957,7 @@ def place_vale_alerts(analysis, alerts):
     """Yield (character span, reason) pairs in alert order. Exactly one field is set."""
     text = analysis.text
     line_starts = [0] + [m.end() for m in re.finditer("\n", text)]
-    paragraph_starts = [0] + [m.end() for m in re.finditer(r"\n(?:[ \t\r]*\n)+", text)]
-    paragraph_ends = paragraph_starts[1:] + [len(text)]
+    blocks = vale_inline_blocks(analysis.prose.inline_lines)
     unlinted = {}
     repetitions = Counter((alert["Line"], alert["Check"], alert["Match"]) for alert in alerts)
     for alert in alerts:
@@ -901,12 +978,19 @@ def place_vale_alerts(analysis, alerts):
         if not start <= s < e <= end:
             yield None, "Vale's columns are outside its reported line."
             continue
-        paragraph = bisect.bisect_right(paragraph_starts, start) - 1
-        if paragraph not in unlinted:
-            unlinted[paragraph] = unlinted_ranges(text, paragraph_starts[paragraph], paragraph_ends[paragraph])
+        block = blocks.get(start)
+        if block is None or not block[2]:
+            yield None, "Vale's reported line has no established Markdown block context."
+            continue
+        block_start, block_end, _ = block
+        if block_start not in unlinted:
+            unlinted[block_start] = unlinted_ranges(text, block_start, block_end)
         # tq-mutant M-146 wrong-fallback assumes=A-46 killed-by=test_vale_leaves_alerts_with_misleading_source_copies_unplaced
-        # | ranges = unlinted_ranges(text, start, end)
-        ranges = unlinted[paragraph]
+        # | ranges = unlinted_ranges(text, start, end) or []
+        ranges = unlinted[block_start]
+        if ranges is None:
+            yield None, "Vale's reported block has unresolved inline delimiters."
+            continue
 
         def excluded(left, right):
             return next((kind for a, b, kind in ranges if left < b and a < right), None)

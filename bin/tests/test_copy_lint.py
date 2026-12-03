@@ -750,7 +750,8 @@ class CopyLint(unittest.TestCase):
         # catches: M-158 ignores an open link label at the end of a block.
         # catches: M-159 ignores a closing bracket at the start of a block.
         # catches: M-160 ignores an unresolved tag after the reported match.
-        # catches: M-161 places text after a boundary that could be prose or a block marker.
+        # catches: M-161 treats an uncertain table or indented line as known prose.
+        # catches: M-162 treats a noninitial ordered marker as interrupting a paragraph.
         phrase = "in order to"
         sample = f"Use the `{phrase}` example."
         prose = f"Retry {phrase} finish."
