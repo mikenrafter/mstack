@@ -352,6 +352,51 @@ class Author(unittest.TestCase):
                 self.assertIn("bundle", err.lower())
                 self.assertEqual(L.data()["rounds"], [])
 
+    def test_tier2_re_review_advice_keeps_the_named_reviewers_bundle(self):
+        # why: a caller copies the reviewer id that `next` prints into `round`; the id must survive the bundle check
+        #      when the fixes were written under another bundle of the same model (slots.md, "Bundles").
+        # proves: bundle separation
+        # catches: advice that renders the bare model, which round then refuses as an unspecified bundle
+        L = ledger(self)
+        L.rnd_ok("sha1", CLEAN_PASS, "sol+review", "sonnet")
+        L.checkpoint()
+        L.rnd_ok("sha2", BELOW, "opus+review", "sonnet", tier=2)
+        out = L.nxt()
+        self.assertTrue(out.startswith("ROUND: tier 2 re-review"), out)
+        advised = out.rsplit("reviewer: ", 1)[-1]
+        self.assertEqual(advised, "opus+review")
+        code, _, err = L.rnd("sha3", CLEAN_PASS, advised, "opus+build", tier=2)
+        self.assertEqual(code, 0, err)
+
+    def test_tier2_re_review_advice_stays_bare_for_a_reviewer_recorded_without_a_bundle(self):
+        # why: historical rounds and bare ids carry no bundle; advice must not invent one.
+        # proves: bundle separation
+        # catches: advice that prints "opus+None" or a made-up bundle
+        L = ledger(self)
+        L.rnd_ok("sha1", CLEAN_PASS, "sol", "sonnet")
+        L.checkpoint()
+        L.rnd_ok("sha2", BELOW, "opus", "sonnet", tier=2)
+        self.assertTrue(L.nxt().endswith("reviewer: opus"), L.nxt())
+
+    def test_the_refusal_says_which_side_leaves_its_bundle_unspecified(self):
+        # why: "shares its bundle" is false when one side gave a bare model; the caller needs to know which id to qualify.
+        # proves: bundle separation
+        # catches: one message for both causes, so a bare id is told it shares a bundle with the other side
+        for author, reviewer, said, other, named in (
+                ("sol+build", "sol", "bundle unspecified", "same bundle", ("reviewer sol",)),
+                ("sol", "sol+build", "bundle unspecified", "same bundle", ("author sol",)),
+                ("sol", "sol", "bundle unspecified", "same bundle", ("reviewer sol", "author sol")),
+                ("sol+build", "sol+build", "same bundle", "bundle unspecified", ("sol+build",))):
+            with self.subTest(author=author, reviewer=reviewer):
+                L = ledger(self)
+                code, _, err = L.rnd("sha1", BELOW, reviewer, author)
+                self.assertEqual(code, 2, err)
+                self.assertIn(said, err)
+                self.assertNotIn(other, err)
+                self.assertNotIn("shares its model and bundle", err)  # the old wording claimed a shared bundle in every case
+                for text in named:
+                    self.assertIn(text, err)
+
     def test_the_tier1_pool_check_uses_the_model_part_only(self):
         # why: the pool and the Fable round name models; a bundle suffix must not make sol or fable unknown.
         # proves: bundle separation
