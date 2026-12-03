@@ -570,3 +570,32 @@ class CopyLint(unittest.TestCase):
         self.assertEqual(process.returncode, 2)
         self.assertIn(str(bounds), process.stderr)
         self.assertNotIn("missing-draft.md", process.stderr)
+
+    def test_an_unplaceable_vale_alert_exits_2_instead_of_using_another_line(self):
+        # WHY: CLAIM(copy-lint-vale-spans) a Vale alert maps inside the line Vale reported, or the run fails
+        # loud. A stub engine reports line 1, whose text lacks the match; a later line holds the phrase.
+        # catches: M-113 searches past the reported line and attaches the alert to a later occurrence.
+        source = "Open the app now.\n\nSave in order to retry.\n"
+        stub = self.directory / "vale"
+
+        def run_with(line, span):
+            alert = {"Check": "Unslop.FillerInOrderTo", "Line": line, "Span": span,
+                     "Match": "in order to", "Message": "Filler phrase.", "Severity": "warning"}
+            (self.directory / "stub.json").write_text(json.dumps({"draft.md": [alert]}), encoding="utf-8")
+            stub.write_text(
+                "#!/bin/sh\n"
+                f"case \"$1\" in --version) echo 'vale version 3.0.0';; *) cat {shlex.quote(str(self.directory / 'stub.json'))};; esac\n",
+                encoding="utf-8")
+            stub.chmod(0o700)
+            env = {**os.environ, "PATH": str(self.directory) + os.pathsep + os.environ["PATH"]}
+            return self.run_cli(source, env=env)
+
+        placed = run_with(3, [6, 16])
+        self.assertEqual(placed.returncode, 0, placed.stderr)
+        rows = [(row["text"], row["span"]) for row in json.loads(placed.stdout)["findings"] if row["type"] == "vale"]
+        self.assertEqual(rows, [("in order to", span_of(source, "in order to"))])
+        lost = run_with(1, [1, 17])
+        self.assertEqual(lost.returncode, 2)
+        self.assertEqual(lost.stdout, "")
+        self.assertIn("in order to", lost.stderr)
+        self.assertIn("line 1", lost.stderr)
