@@ -134,6 +134,15 @@ a Luna-like implementer for well-bounded tasks with a measured result (a port, a
 fixture-driven rule), when Sol and Sonnet are busy or out of budget. Not for open design, structural
 rounds or work without a harness that checks it. Review its diffs for size.
 
+**Unlocking a slot (owner, 2026-12-03).** The default roles stay (Sol red, Claude green; Fable and
+Opus hold the round-3, tier-2 and nitpick-pick seats) until a model's quirks for that slot have proper
+interventions. A cell in `slot-matrix.json` becomes fillable by budget when (1) every quirk that blocks
+it has an intervention that `scripts/slot-brief` prints (brief lines and orchestrator checks), and
+(2) a trial with those interventions meets the cell's pass bar on ledger evidence (rounds to the bar,
+findings fixed against disputed, time against P80). Until both hold, the cell stays `not-yet` or
+role-rule, whatever the budget. Test: Sol green stays unavailable for budget routing until its
+"struggles in implementation" quirk has a slot-brief intervention and a recorded trial passes.
+
 **Switch by budget.** Claude usage low: Sol implements, Opus reviews and
 verifies. Sol low or at its limit: Sonnet implements, Opus reviews or waits
 for Sol (§8). Never quietly substitute a model for a role the user pinned.
