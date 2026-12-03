@@ -413,7 +413,7 @@ class CopyLint(unittest.TestCase):
     def test_vale_alert_on_a_formatted_phrase_points_to_its_own_source_bytes(self):
         # WHY: CLAIM(copy-lint-vale-spans) Vale matches the rendered phrase, so the source bytes
         # carry the markup. Each alert maps to its own literal span; nothing is searched for.
-        # catches: M-113 searches the draft for Vale's rendered text and fails or reuses another match.
+        # catches: M-126 searches the source for Vale's rendered text, so markup inside the phrase hides it.
         formatted, plain = "in **order** to", "in order to"
         for source, fragments in (
             (f"Open the app {formatted} retry.\n\nUse the button {plain} save.\n", [formatted, plain]),
@@ -442,8 +442,8 @@ class CopyLint(unittest.TestCase):
     def test_fenced_code_inside_a_quote_or_list_item_is_not_prose(self):
         # WHY: CLAIM(copy-lint-markdown-prose) a fence is found after the container prefix, so sample code
         # under "10. " or "> " never adds words, hyphens or semicolons.
-        # catches: M-115 looks for a fence only at the start of the raw line; M-123 keeps a fence open after
-        # its quote or list item ends.
+        # catches: M-115 looks for a fence only at the start of the raw line.
+        # catches: M-123 keeps a fence open after its quote or list item ends.
         base = "This release adds a retry button.\n"
         sample = "The sample-only command has a semicolon; the source shows it."
         cases = {
@@ -479,7 +479,8 @@ class CopyLint(unittest.TestCase):
 
     def test_punctuation_after_a_bare_url_or_path_still_ends_the_sentence(self):
         # WHY: CLAIM(copy-lint-sentences) a link is not prose, but the period after it is.
-        # catches: M-117 lets the URL pattern swallow the terminator after it; M-124 does the same for a path.
+        # catches: M-117 lets the URL pattern swallow the terminator after it.
+        # catches: M-124 lets the path pattern swallow the terminator after it.
         cases = {
             "url then period": ("Use the link at https://example.org. The app opens.\n", 2),
             "url then question mark": ("Is it at https://example.org? The app opens.\n", 2),
@@ -511,8 +512,8 @@ class CopyLint(unittest.TestCase):
 
     def test_an_acronym_is_defined_by_the_words_that_spell_it_beside_it(self):
         # WHY: CLAIM(copy-lint-context) "Terms of Service (TOS)" defines TOS, and "of" counts as the O.
-        # catches: M-119 drops connector words from the initials, so a spelled-out O never matches;
-        # M-125 requires every connector to carry a letter.
+        # catches: M-119 drops connector words from the initials, so a spelled-out O never matches.
+        # catches: M-125 requires every connector to carry a letter.
         cases = {
             "connector spelled in the acronym": ("Read the Terms of Service (TOS) before using the site.\n", []),
             "acronym first": ("Read the TOS (Terms of Service) before using the site.\n", []),
@@ -546,8 +547,8 @@ class CopyLint(unittest.TestCase):
     def test_a_bounds_file_with_a_non_finite_number_fails_before_the_draft_is_read(self):
         # WHY: CLAIM(copy-lint-bounds-file) a tuning file is checked as a whole, so an overflowing
         # exponent exits 2 for every draft, naming the file and the metric.
-        # catches: M-121 accepts the infinity that "1e309" parses to, then crashes or passes by draft;
-        # M-122 reads the draft first.
+        # catches: M-121 accepts the infinity that "1e309" parses to, then crashes or passes by draft.
+        # catches: M-122 reads the draft first.
         cases = {
             "overflowing max": ('"max": 30', '"max": 1e309', "sentence_words"),
             "overflowing min": ('"min": 20', '"min": 1e309', "paragraph_words"),

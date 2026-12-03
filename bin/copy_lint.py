@@ -726,6 +726,8 @@ MARKUP = r"(?:\*+|_+|~+|`+|\\|\[|\]\([^)\s]*\)|</?[A-Za-z][^>]*>)"
 def rendered_text_pattern(match):
     """The source form of Vale's rendered text: its characters with inline markup allowed between them."""
     parts = [r"[ \t]+" if char.isspace() else re.escape(char) for char in match]
+    # tq-mutant M-126 skip-the-branch assumes=A-26 killed-by=test_vale_alert_on_a_formatted_phrase_points_to_its_own_source_bytes
+    # | return re.compile(re.escape(match))
     return re.compile((MARKUP + "*").join(parts))
 
 
