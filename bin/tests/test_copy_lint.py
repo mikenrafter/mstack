@@ -534,3 +534,39 @@ class CopyLint(unittest.TestCase):
         for label, (source, expected) in cases.items():
             with self.subTest(label):
                 self.assertEqual(self.undefined_acronyms(source), expected)
+
+    def bounds_with(self, replacement):
+        text = (ROOT / "bin" / "copy-lint-data" / "bounds.json").read_text(encoding="utf-8")
+        path = self.directory / "tuned-bounds.json"
+        path.write_text(text.replace(*replacement), encoding="utf-8")
+        return path
+
+    def test_a_bounds_file_with_a_non_finite_number_fails_before_the_draft_is_read(self):
+        # WHY: CLAIM(copy-lint-bounds-file) a tuning file is checked as a whole, so an overflowing
+        # exponent exits 2 for every draft, naming the file and the metric.
+        # catches: M-121 accepts the infinity that "1e309" parses to, then crashes or passes by draft.
+        cases = {
+            "overflowing max": ('"max": 30', '"max": 1e309', "sentence_words"),
+            "overflowing min": ('"min": 20', '"min": 1e309', "paragraph_words"),
+            "negative infinity": ('"min": 0.35', '"min": -1e309', "sentence_length_cv"),
+        }
+        drafts = ["Save it after the sync completes.\n", "# Settings\n"]
+        for label, (old, new, metric) in cases.items():
+            bounds = self.bounds_with((old, new))
+            self.assertIn(new, bounds.read_text(encoding="utf-8"), label)
+            for source in drafts:
+                with self.subTest(label, draft=source):
+                    process = self.run_cli(source, bounds=bounds)
+                    self.assertEqual(process.returncode, 2, process.stderr)
+                    self.assertEqual(process.stdout, "")
+                    self.assertIn(str(bounds), process.stderr)
+                    self.assertIn(metric, process.stderr)
+                    self.assertNotIn("Traceback", process.stderr)
+        # An unreadable draft does not hide a bad bounds file: the bounds are checked first.
+        bounds = self.bounds_with(('"max": 30', '"max": 1e309'))
+        command = [str(SCRIPT), "--profile", PROFILE, "--audience", AUDIENCE,
+                   "--bounds", str(bounds), str(self.directory / "missing-draft.md")]
+        process = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=15)
+        self.assertEqual(process.returncode, 2)
+        self.assertIn(str(bounds), process.stderr)
+        self.assertNotIn("missing-draft.md", process.stderr)
