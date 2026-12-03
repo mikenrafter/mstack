@@ -504,3 +504,33 @@ class CopyLint(unittest.TestCase):
         for label, (source, expected) in cases.items():
             with self.subTest(label):
                 self.assertEqual(self.sentence_count(source), expected)
+
+    def undefined_acronyms(self, source):
+        return [row["text"] for row in findings_of(self.report(source), "context")]
+
+    def test_an_acronym_is_defined_by_the_words_that_spell_it_beside_it(self):
+        # WHY: CLAIM(copy-lint-context) "Terms of Service (TOS)" defines TOS, and "of" counts as the O.
+        # catches: M-119 drops connector words from the initials, so a spelled-out O never matches.
+        cases = {
+            "connector spelled in the acronym": ("Read the Terms of Service (TOS) before using the site.\n", []),
+            "acronym first": ("Read the TOS (Terms of Service) before using the site.\n", []),
+            "connector skipped": ("Read the Department of Water (DW) notice today.\n", []),
+            "control: no connector": ("Annual recurring revenue (ARR) rose in April.\n", []),
+            "control: wrong initials": ("Read the Terms of Use (TOS) before using the site.\n", ["TOS"]),
+        }
+        for label, (source, expected) in cases.items():
+            with self.subTest(label):
+                self.assertEqual(self.undefined_acronyms(source), expected)
+
+    def test_an_acronym_cannot_borrow_words_from_an_earlier_sentence_or_paragraph(self):
+        # WHY: CLAIM(copy-lint-context) the expansion sits beside the acronym, inside one sentence.
+        # catches: M-120 matches initials of any preceding words, even across a sentence boundary.
+        cases = {
+            "previous sentence": ("Use the network address. (NA) shows the local setting.\n", ["NA"]),
+            "previous paragraph": ("Use the network address\n\n(NA) shows the local setting.\n", ["NA"]),
+            "previous clause": ("Use the network address, then (NA) shows the local setting.\n", ["NA"]),
+            "control: same sentence": ("Use the network address (NA) to show the local setting.\n", []),
+        }
+        for label, (source, expected) in cases.items():
+            with self.subTest(label):
+                self.assertEqual(self.undefined_acronyms(source), expected)
