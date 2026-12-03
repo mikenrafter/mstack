@@ -290,8 +290,10 @@ brought back.
 vigil polls provider usage itself while a hold is live and shows each window in advice and in
 `vigil usage` (Claude 5-hour and weekly, Codex weekly, Antigravity's Claude/GPT and Gemini pools).
 A failed or stale poll reads `unknown` with its reason, never an older number. Pass
-`--meta model=<id>` and, for a run outside its home harness, `--meta harness=<name>` on
-`hold add`, so the dispatch forecast uses the right pool. The role switches for a low window are in
+`--meta model=<id>` and, for a run outside its home harness, `--meta harness=<name>` (`claude`,
+`claude-code`, `codex`, `antigravity`, `agy` or `gemini`) on `hold add`, so the dispatch forecast
+uses the right pool. An unknown name falls back to the model's provider with a
+`forecast-unknown-harness` warning. The role switches for a low window are in
 build-loop `references/budget.md`.
 
 Do not add `usage-budget-probe` or `antigravity-budget-probe` advisories: vigil warns
