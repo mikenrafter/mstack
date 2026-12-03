@@ -397,3 +397,40 @@ class CopyLint(unittest.TestCase):
                 ("sentence_length_cv", 0.35, 0.75),
             ],
         )
+
+    def vale_rows(self, source):
+        return [(row["text"], row["span"]) for row in findings_of(self.report(source), "vale")]
+
+    def ordered_spans(self, source, fragments):
+        """Each fragment's literal (text, span), searching forward so repeats stay distinct."""
+        cursor, expected = 0, []
+        for fragment in fragments:
+            start = source.index(fragment, cursor)
+            expected.append((fragment, {"start": start, "end": start + len(fragment)}))
+            cursor = start + len(fragment)
+        return expected
+
+    def test_vale_alert_on_a_formatted_phrase_points_to_its_own_source_bytes(self):
+        # WHY: CLAIM(copy-lint-vale-spans) Vale matches the rendered phrase, so the source bytes
+        # carry the markup. Each alert maps to its own literal span; nothing is searched for.
+        # catches: M-113 searches the draft for Vale's rendered text and fails or reuses another match.
+        formatted, plain = "in **order** to", "in order to"
+        for source, fragments in (
+            (f"Open the app {formatted} retry.\n\nUse the button {plain} save.\n", [formatted, plain]),
+            (f"Use the button {plain} save.\n\nOpen the app {formatted} retry.\n", [plain, formatted]),
+            (f"Open the app {formatted} retry.\n", [formatted]),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(self.vale_rows(source), self.ordered_spans(source, fragments))
+
+    def test_vale_alerts_on_one_line_claim_different_occurrences(self):
+        # WHY: CLAIM(copy-lint-vale-spans) one line holds a formatted and a plain match. Vale reports the
+        # plain one exactly and the formatted one as the whole line; the two must not collapse onto one span.
+        # catches: M-114 gives a whole-line alert the first occurrence even when another alert owns it.
+        for source, fragments in (
+            ("Use in order to save, then in **order** to print and in order to go.\n",
+             ["in order to", "in **order** to", "in order to"]),
+            ("Use in order to save, then in _order_ to go.\n", ["in order to", "in _order_ to"]),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(self.vale_rows(source), self.ordered_spans(source, fragments))
