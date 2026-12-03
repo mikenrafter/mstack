@@ -464,7 +464,7 @@ def main(argv=None):
     git=lambda *a: subprocess.check_output(['git','-C',str(directory),*a]).decode().strip()
     branch=git('branch','--show-current') or 'detached-'+git('rev-parse','--short=12','HEAD')
     name=safe_name(args.name) if args.name else safe_name(branch)+'-'+hashlib.sha256(str(directory).encode()).hexdigest()[:8]
-    logs=Path(os.environ.get('BOAT_RUN_LOGS','/tmp/boat-run')); logs.mkdir(parents=True,exist_ok=True)
+    logs=Path(os.environ.get('BOAT_RUN_LOGS') or os.environ.get('REMOTE_RUN_LOGS') or '/tmp/boat-run'); logs.mkdir(parents=True,exist_ok=True)
     sb=args.sandbox; started=time.monotonic(); created_now=False
     if args.own:
         owners=logs/'owned'; owners.mkdir(exist_ok=True); record=owners/(name+'.json')

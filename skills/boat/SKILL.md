@@ -110,6 +110,12 @@ example `| python3 -c 'import json,sys; d=json.loads(sys.stdin.readline()); prin
   `BOAT_SANDBOX`), or `--own`. They refuse other projects' sandboxes, and
   start a stopped one only with `--resume`, because each start uses a launch.
   Put the sandbox ID in every brief that runs Boat.
+- **edge's harness takes the runner from config.** edge's
+  `test/official_export/harness/run_remote.py` and `tool/guides` read the
+  runner from `EDGE_REMOTE_RUNNER`, because the public fork names no host
+  tools. Run them as `EDGE_REMOTE_RUNNER=boat-run python3 -I …/run_remote.py
+  --sandbox ID --logs DIR -- …`. `boat-run` reads `REMOTE_RUN_LOGS` as well as
+  `BOAT_RUN_LOGS`.
 - **Size is not a saving (owner, 2026-11-21).** Do not hold back from `large`
   to save money. When a job needs the RAM, or a smaller size would force a
   resize (which costs a start), use `large`.
