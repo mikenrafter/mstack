@@ -720,7 +720,10 @@ def check_figurative(analysis):
 # ---------------------------------------------------------------- vale
 
 # Inline Markdown syntax that can sit between two characters Vale sees as adjacent.
-MARKUP = r"(?:\*+|_+|~+|`+|\\|\[|\]\([^)\s]*\)|</?[A-Za-z][^>]*>)"
+# A link target may carry a title, so it may hold whitespace.
+# tq-mutant M-129 wrong-constant assumes=A-29 killed-by=test_vale_alert_spanning_a_titled_link_maps_to_the_literal_span
+# | MARKUP = r"(?:\*+|_+|~+|`+|\\|\[|\]\([^)\s]*\)|</?[A-Za-z][^>]*>)"
+MARKUP = r"(?:\*+|_+|~+|`+|\\|\[|\]\([^)]*\)|</?[A-Za-z][^>]*>)"
 
 
 def rendered_text_pattern(match):
