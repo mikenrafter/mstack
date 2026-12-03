@@ -627,14 +627,15 @@ def split_id(ident):
 
 
 def bundle_clash(reviewer, authors):
-    """The first author the reviewer is not held apart from, or None.
+    """(author, why) for the first author the reviewer is not held apart from, or None; why is "unspecified"
+    (a bare id on either side) or "same" (equal bundles).
     Seats are separated by bundle (model + intervention set; slots.md "Bundles"): the same model is fine under
     a different bundle, and a bare id leaves the bundle unspecified, which stays conservative (refused)."""
     r_model, r_bundle = split_id(reviewer)
     for author in authors:
         a_model, a_bundle = split_id(author)
         if a_model == r_model and (r_bundle is None or a_bundle is None or r_bundle == a_bundle):
-            return author
+            return author, ("unspecified" if r_bundle is None or a_bundle is None else "same")
     return None
 
 
@@ -722,7 +723,7 @@ def _next_step(led):
         return "STOP-AGREED", f"tier 2 at {last['score']:g}/10, bar {led['bar']}, nothing blocking"
     if len(t2) >= TIER2_CAP:
         return "STOP-STUCK", "tier 2 re-review used; show both sides to the user"
-    return "ROUND", f"tier 2 re-review (diff-only since {last['sha'][:10]})" + (f"; reviewer: {last['reviewer']}" if v2 else "")
+    return "ROUND", f"tier 2 re-review (diff-only since {last['sha'][:10]})" + (f"; reviewer: {last['reviewer']}" + (f"+{last['reviewer_bundle']}" if last.get("reviewer_bundle") else "") if v2 else "")
 
 
 def next_id(led):
@@ -1666,9 +1667,15 @@ def cmd_round(a):
             sys.exit(_refuse("schema 2 requires --author with every model that wrote code in the reviewed diff"))
         clash = bundle_clash(a.reviewer, authors)
         if clash:
-            sys.exit(_refuse(f"reviewer {a.reviewer} shares its model and bundle with author {clash} (author list: "
-                             f"{', '.join(authors)}); use another model, or the same model under a different bundle "
-                             "(model+bundle, e.g. sol+review against sol+build; a bare model leaves the bundle unspecified)"))
+            author, why = clash
+            fix = "use another model, or the same model under a different bundle (model+bundle, e.g. sol+review against sol+build)"
+            if why == "same":
+                sys.exit(_refuse(f"reviewer {a.reviewer} and author {author} have the same bundle (author list: "
+                                 f"{', '.join(authors)}); {fix}"))
+            bare = [f"reviewer {a.reviewer}"] * (split_id(a.reviewer)[1] is None) + \
+                   [f"author {author}"] * (split_id(author)[1] is None)
+            sys.exit(_refuse(f"bundle unspecified for {' and '.join(bare)}: reviewer {a.reviewer} and author {author} "
+                             f"share a model (author list: {', '.join(authors)}); qualify the bare id as model+bundle, or {fix}"))
         if a.requested_effort not in EFFORTS:
             sys.exit(_refuse("schema 2 requires --requested-effort " + "|".join(EFFORTS)
                              + " (the owner's word if given, else high or low by task complexity)"))

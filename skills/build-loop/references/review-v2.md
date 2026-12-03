@@ -23,8 +23,9 @@ the bundles are equal or either is unspecified: the same model under a different
 accepted (slots.md, "Bundles"). The pool and Fable-round checks read the model part only.
 `next` names the expected reviewer
 (`reviewer: sol, opus or neon, not the author bundle of the fixes since <sha>`, or
-`reviewer: fable`). It cannot name a bundle: the next author is whoever wrote
-those fixes, so you pick a reviewer whose bundle differs.
+`reviewer: fable`). For tier 1 it cannot name a bundle: the next author is whoever wrote
+those fixes, so you pick a reviewer whose bundle differs. The tier-2 re-review line names
+the previous reviewer with its bundle (`reviewer: opus+review`); pass it to `round` as printed.
 
 ## Schedule
 
