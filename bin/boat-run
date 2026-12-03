@@ -1,0 +1,635 @@
+#!/usr/bin/env -S python3 -I
+"""Run a worktree on Boat, retaining branch caches and syncing source deltas.
+
+boat-run (--sandbox ID | --own) [--resume] [--shell PREFIX] [--name NAME] [--large] [--fresh]
+         [--own] [--suite] [--shards N] [--jobs N] [--test-timeout DURATION]
+         [--no-test-report] <worktree> [-- <command...>]
+boat-run --suite [--shards N] <worktree> -- <test paths...>
+A sandbox must be named: --sandbox ID (or BOAT_SANDBOX), or --own. There is no
+default. Other projects' sandboxes (PROTECTED_SANDBOXES) are refused. A stopped
+sandbox is only started with --resume, since each start uses a daily launch.
+BOAT_RUN_OWN=1 selects --own. New owned VMs use edge-ready-2 (override with
+BOAT_RUN_SNAPSHOT), or BOAT_RUN_FORK_FROM. Owned VM names start with
+BOAT_RUN_NAME_PREFIX (default edge-); the default shell is BOAT_RUN_SHELL. Only locally recorded owned VMs
+are reused. BOAT_RUN_SYNC=full forces the full tar transfer fallback.
+Suite mode partitions files by saved durations and runs known timeout files last.
+--test-timeout (or BOAT_RUN_TEST_TIMEOUT) defaults to 120s, enforced by a
+private test_api overlay in suite mode only. Focused runs use stock test_api.
+One argument is a shell string; multiple arguments are quoted argv.
+
+Subset suites: --suite with paths after `--` runs only those test files (a file,
+a directory, or a glob; relative to the worktree). Same outputs as a full suite
+(errors.json, summary.json, files.csv, durations.json) and the same failure
+listing at the end. Shards default to 1 for a subset (3 on 16 GB+ for a full
+suite) unless --shards is given. A path that matches no *_test.dart is an error.
+Prefer this over a custom `flutter test ... | tail`: it keeps every test result.
+
+Custom commands keep their complete output: the command's own stdout+stderr is
+tee'd (before any outer pipe) to .boat-run/run-<stamp>/full.log on the sandbox
+and copied back as <name>-<stamp>-full.log (path printed at the end). A pipe
+INSIDE the command (bash -c '... | tail') still loses data inside that shell, so
+every `flutter test` the command runs (also via a nested bash) gets
+`--file-reporter json:...` injected; the per-test results come back as
+<name>-<stamp>-tests-N.jsonl plus <name>-<stamp>-errors.json / -tests-summary.json
+and the failing tests are listed. Commands containing `flutter test` print a
+warning to use --suite. --no-test-report (or BOAT_RUN_NO_INJECT=1) turns the
+injection off; the warning stays.
+"""
+import argparse
+import base64
+import concurrent.futures
+import contextlib
+import fcntl
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import signal
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import uuid
+
+os.environ['PATH'] = str(Path.home()/'.local/bin') + ':' + os.environ['PATH']
+os.environ['BOAT_NO_UPDATE'] = '1'
+active_sandbox=None
+active_owned=False
+# Other projects' sandboxes (owner rule): never run on, resume or sync to them.
+PROTECTED_SANDBOXES={'bx_a63fbxmp','bx_pmjsbz57'}
+result_timeout_label='timeout cap none (stock test_api)'
+
+
+def boat(*args, timeout=360, check=True):
+    process = subprocess.Popen(['boat', *map(str,args)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+    try:
+        stdout,stderr=process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        # A stalled scp may have spawned SSH children. They belong to this call's
+        # new process group; terminate the group before starting an API fallback.
+        os.killpg(process.pid,signal.SIGTERM)
+        try: process.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid,signal.SIGKILL); process.communicate()
+        raise
+    p=subprocess.CompletedProcess(process.args,process.returncode,stdout,stderr)
+    if check and p.returncode:
+        raise RuntimeError(p.stderr.strip() or p.stdout.strip() or f'boat {args[0]} failed ({p.returncode})')
+    return p
+
+
+def remote(sb, code, *args, timeout=300):
+    p=boat('exec',sb,'--timeout',str(timeout),'--','python3','-c',code,*args,timeout=timeout+30)
+    d=json.loads(p.stdout)
+    if d.get('exitCode',d.get('exit_code',0)) or d.get('timedOut'):
+        raise RuntimeError(d.get('stderr') or d.get('stdout') or str(d))
+    if d.get('stdoutTruncated'):
+        raise RuntimeError('Boat truncated command output')
+    return d.get('stdout') or ''
+
+
+def upload(sb, path, content):
+    if os.environ.get('BOAT_RUN_TRANSFER') == 'scp' or (len(content)>256*1024 and os.environ.get('BOAT_RUN_TRANSFER','auto')=='auto'):
+        with tempfile.NamedTemporaryFile() as f:
+            f.write(content); f.flush()
+            try:
+                boat('scp', f.name, sb+':'+path, timeout=60)
+                return
+            except (RuntimeError,subprocess.SubprocessError):
+                if os.environ.get('BOAT_RUN_TRANSFER')=='scp': raise
+                print('TRANSFER scp unavailable; using API chunks',flush=True)
+    # CLAIM(api-upload): command arguments bypass SSH; pwrite offsets allow bounded
+    # parallel chunks without append races [boat-run-test.py transfer test].
+    remote(sb,"import os,sys; p=sys.argv[1]; os.makedirs(os.path.dirname(p),exist_ok=True); open(p,'wb').close()",path)
+    chunks=[(i,content[i:i+72*1024]) for i in range(0,len(content),72*1024)]
+    def send(item):
+        offset,chunk=item
+        data=base64.b64encode(chunk).decode()
+        for attempt in range(4):
+            try:
+                remote(sb,"import os,sys,base64; f=os.open(sys.argv[1],os.O_WRONLY); os.pwrite(f,base64.b64decode(''.join(sys.argv[3:])),int(sys.argv[2])); os.close(f)",path,str(offset),*[data[i:i+60000] for i in range(0,len(data),60000)])
+                return
+            except (RuntimeError,subprocess.SubprocessError):
+                if attempt==3: raise
+                time.sleep(.5*2**attempt)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(send,chunks))
+    actual=remote(sb,"import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())",path).strip()
+    if actual!=hashlib.sha256(content).hexdigest(): raise RuntimeError('Upload checksum mismatch: '+path)
+
+
+def download(sb,path):
+    size=int(remote(sb,"import os,sys; print(os.stat(sys.argv[1]).st_size)",path))
+    def get(offset):
+        return base64.b64decode(remote(sb,"import sys,base64; f=open(sys.argv[1],'rb'); f.seek(int(sys.argv[2])); print(base64.b64encode(f.read(32768)).decode())",path,str(offset)))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        return b''.join(pool.map(get,range(0,size,32768)))
+
+
+def safe_name(value):
+    clean=re.sub(r'[^a-zA-Z0-9_.-]+','-',value).strip('.-')[:100]
+    if not clean: raise ValueError('Run name must contain a letter or digit')
+    return clean
+
+
+@contextlib.contextmanager
+def lock(path,seconds=3600):
+    with open(path,'a') as f:
+        end=time.monotonic()+seconds
+        while True:
+            try: fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB); break
+            except BlockingIOError:
+                if time.monotonic()>=end: raise RuntimeError(f'Busy: {path}')
+                time.sleep(.2)
+        yield
+
+
+# The remote manifest is authoritative. A new local caller must not assume a
+# cache is still present, and removals must precede extracting replacement files.
+SYNC = r'''
+import sys,json,pathlib,tarfile,os,shutil
+root=pathlib.Path(sys.argv[1]); bundle=pathlib.Path(sys.argv[2]); root.mkdir(parents=True,exist_ok=True)
+with tarfile.open(bundle) as archive:
+    manifest=json.load(archive.extractfile('.boat-sync-manifest.json'))
+    oldpath=root/'.boat-run-source.json'
+    try: old=json.loads(oldpath.read_text())
+    except (FileNotFoundError,ValueError): old={}
+    def remove(p):
+        target=root/p
+        if target.is_symlink() or target.is_file(): target.unlink()
+        elif target.is_dir(): shutil.rmtree(target)
+    if not oldpath.exists():
+        for p in root.iterdir():
+            if p.name not in ('.dart_tool','build','target','.boat-run'): remove(p.name)
+    for p in sorted(set(old)-set(manifest),key=len,reverse=True): remove(p)
+    for m in archive.getmembers():
+        if m.name=='.boat-sync-manifest.json': continue
+        # Source paths are relative Git entries. Never extract through an old symlink.
+        p=pathlib.PurePosixPath(m.name)
+        if p.is_absolute() or '..' in p.parts: raise ValueError(m.name)
+        cursor=root
+        for part in p.parts[:-1]:
+            cursor=cursor/part
+            if cursor.is_symlink() or (cursor.exists() and not cursor.is_dir()): remove(str(cursor.relative_to(root)))
+            cursor.mkdir(exist_ok=True)
+        remove(m.name)
+        archive.extract(m,root)
+    new=oldpath.with_suffix('.new'); new.write_text(json.dumps(manifest)); new.replace(oldpath)
+bundle.unlink()
+'''
+
+# Forks restore the disk, not its processes. Empty inherited run leases cannot
+# represent live jobs in a newly created private VM. Never apply this to an
+# existing running sandbox or remove a non-empty directory.
+CLEAN_INHERITED_LEASES = r'''
+import pathlib,sys
+root=pathlib.Path(sys.argv[1]); cleared=[]
+for path in root.glob('*.lock'):
+    if path.is_symlink(): continue
+    try: path.rmdir(); cleared.append(path.name)
+    except OSError: pass
+print(len(cleared))
+'''
+
+def new_owned_vm(source,name,size):
+    opts=['--type',size,'--ttl','900','--no-env','--json']
+    if source:opts.append('--wait')
+    p=boat(*(['fork',source] if source else ['new','--from',os.environ.get('BOAT_RUN_SNAPSHOT','edge-ready-2'),'--name',os.environ.get('BOAT_RUN_NAME_PREFIX','edge-')+name]),*opts,timeout=180,check=False)
+    events=[json.loads(line) for line in p.stdout.splitlines() if line.startswith('{')]
+    # Only a created event proves ownership after a failed request; an error's
+    # id may name the source sandbox. Never stop that source while cleaning up.
+    created=next((e.get('id') or e.get('sandbox',{}).get('id') for e in events if e.get('event')=='created'),None)
+    if p.returncode:
+        if created:
+            boat('stop',created,check=False)
+            print('OWN provisioning failed; stop requested for '+created,flush=True)
+        raise RuntimeError(p.stderr.strip() or p.stdout.strip() or 'Sandbox creation failed')
+    sb=next((e.get('id') or e.get('sandbox',{}).get('id') for e in events if e.get('id') or e.get('sandbox',{}).get('id')),None)
+    if not sb:raise RuntimeError('No sandbox id in create response: '+p.stdout)
+    try:cleared=remote(sb,CLEAN_INHERITED_LEASES,'/home/user/runs').strip()
+    except Exception:
+        boat('stop',sb,check=False)
+        raise
+    if cleared!='0':print('OWN cleared inherited empty leases='+cleared,flush=True)
+    return sb
+
+
+PREPARE = r'''
+import hashlib,json,pathlib,subprocess,sys,os
+fresh=sys.argv[1]=='1'; state=pathlib.Path('.boat-run'); state.mkdir(exist_ok=True)
+def digest(paths):
+    h=hashlib.sha256()
+    for p in sorted(paths):
+        h.update(str(p).encode()); h.update(b'\0'); h.update(p.read_bytes() if p.exists() else b'<missing>')
+    return h.hexdigest()
+def step(name,paths,args,ready):
+    stamp=state/(name+'.stamp'); key=digest(paths)
+    if not fresh and ready() and stamp.exists() and stamp.read_text()==key:
+        print('CACHE '+name+': hit',flush=True); return
+    print('CACHE '+name+': refresh',flush=True)
+    # Remove a stale stamp first so failures can never certify new inputs.
+    stamp.unlink(missing_ok=True)
+    subprocess.run(args,check=True)
+    key=digest(paths); tmp=stamp.with_suffix('.new'); tmp.write_text(key); tmp.replace(stamp)
+step('pub',[pathlib.Path(x) for x in ('pubspec.yaml','pubspec.lock','pubspec_overrides.yaml')],['flutter','pub','get'],lambda:pathlib.Path('.dart_tool/package_config.json').exists())
+config=pathlib.Path('l10n.yaml')
+step('l10n',[config,*pathlib.Path('lib/l10n').glob('*.arb')],['flutter','gen-l10n'],lambda:any(pathlib.Path('lib').rglob('app_localizations.dart')) or pathlib.Path('.dart_tool/flutter_gen/gen_l10n/app_localizations.dart').exists())
+'''
+
+SUITE_HELPERS = "import json,pathlib,statistics,heapq,math\n\ndef partition_files(paths,count,durations,timed_out=()):\n    paths=sorted(paths)\n    weights={p:float(durations[p]) for p in paths if isinstance(durations.get(p),(int,float)) and math.isfinite(durations[p]) and durations[p]>0}\n    timed_out=set(timed_out)\n    groups=[[] for _ in range(count)]; loads=[0.0]*count\n    def finish():\n        for group in groups: group.sort(key=lambda p:p in timed_out)\n        return groups,loads,'duration-balanced' if weights else 'round-robin'\n    if not weights:\n        for i,path in enumerate(paths): groups[i%count].append(path)\n        return finish()\n    unknown=statistics.median(weights.values())\n    heap=[(0.0,i) for i in range(count)]; heapq.heapify(heap)\n    # Longest estimated files first keeps the tail small. Unknown files get the\n    # median observed duration so they cannot all accumulate in one group.\n    for path in sorted(paths,key=lambda p:(-weights.get(p,unknown),p)):\n        load,i=heapq.heappop(heap); groups[i].append(path)\n        loads[i]=load+weights.get(path,unknown); heapq.heappush(heap,(loads[i],i))\n    return finish()\n\ndef duration_manifest(logs,roots,mode):\n    observations={}; timeout_files=set()\n    for i,(log,root) in enumerate(zip(logs,roots)):\n        suites={}; tests={}; bounds={}\n        def mark(sid,stamp):\n            if sid not in suites or not isinstance(stamp,(int,float)): return\n            path=suites[sid]\n            if path not in bounds: bounds[path]=[stamp,stamp]\n            else: bounds[path]=[min(bounds[path][0],stamp),max(bounds[path][1],stamp)]\n        for line in pathlib.Path(log).read_text().splitlines():\n            try: e=json.loads(line)\n            except ValueError: continue\n            if not isinstance(e,dict): continue\n            kind=e.get('type')\n            if kind=='suite':\n                path=pathlib.Path(e['suite']['path'])\n                try: path=path.relative_to(root)\n                except ValueError: pass\n                suites[e['suite']['id']]=str(path)\n            elif kind=='testStart':\n                t=e['test']; tests[t['id']]=t['suiteID']; mark(t['suiteID'],e.get('time'))\n            elif kind=='testDone': mark(tests.get(e.get('testID')),e.get('time'))\n            elif kind=='error' and ('TimeoutException' in e.get('error','') or 'test timed out' in e.get('error','').lower()):\n                sid=tests.get(e.get('testID'))\n                if sid in suites: timeout_files.add(suites[sid])\n        for path,(first,last) in bounds.items():\n            observations.setdefault(path,{})[str(i)]=max(0.001,(last-first)/1000)\n    # Case shards each load the file. Their maximum observed lifecycle is a\n    # reproducible weight, not a claim of isolated CPU time. File mode refreshes\n    # this with the whole file's observed lifecycle in its single process.\n    return dict(schema=1,mode=mode,unit='seconds',estimator='maximum-observed-file-lifecycle',\n                files={p:dict(seconds=max(v.values()),per_group_seconds=v,timed_out=p in timeout_files) for p,v in sorted(observations.items())})\n\ndef timeout_microseconds(value):\n    import re\n    match=re.fullmatch(r'(\\d+(?:\\.\\d+)?)(ms|s|m|h)',value)\n    if not match or float(match[1])<=0: raise ValueError('Test timeout must be positive, e.g. 120s or 2m')\n    return max(1,round(float(match[1])*dict(ms=1000,s=1000000,m=60000000,h=3600000000)[match[2]]))\n\ndef install_timeout_cap(source,value):\n    import hashlib,shutil,urllib.parse\n    config_path=source/'.dart_tool/package_config.json'; config=json.loads(config_path.read_text())\n    package=next((p for p in config.get('packages',[]) if p['name']=='test_api'),None)\n    if package is None: raise RuntimeError('No test_api package; cannot enforce Flutter widget timeout')\n    uri=urllib.parse.urlparse(urllib.parse.urljoin(config_path.as_uri(),package['rootUri']))\n    if uri.scheme!='file': raise RuntimeError('test_api package must have a file root URI')\n    original=pathlib.Path(urllib.parse.unquote(uri.path)); rel='lib/src/backend/invoker.dart'\n    text=(original/rel).read_text(); needle='var timeout = liveTest.test.metadata.timeout.apply(defaultTimeout);'\n    if text.count(needle)!=1: raise RuntimeError('Unsupported test_api timeout implementation; refusing an ineffective cap')\n    micros=timeout_microseconds(value)\n    replacement='// Generated Boat per-test cap, including widget and scaffold defaults.\\n    final boatRequestedTimeout = liveTest.test.metadata.timeout.apply(defaultTimeout);\\n    const boatCap = Duration(microseconds: '+str(micros)+');\\n    final Duration timeout = boatRequestedTimeout == null || boatRequestedTimeout > boatCap ? boatCap : boatRequestedTimeout;'\n    key=hashlib.sha256((str(original)+text+replacement).encode()).hexdigest()\n    overlay=source/'.boat-run/timeout/test_api'; stamp=overlay.parent/'stamp'\n    if not stamp.exists() or stamp.read_text()!=key:\n        temporary=overlay.with_name('test_api.new'); shutil.rmtree(temporary,ignore_errors=True)\n        temporary.parent.mkdir(parents=True,exist_ok=True); shutil.copytree(original,temporary)\n        (temporary/rel).write_text(text.replace(needle,replacement).replace('    if (timeout == null) return;\\n',''))\n        shutil.rmtree(overlay,ignore_errors=True); temporary.rename(overlay); stamp.write_text(key)\n    package['rootUri']=overlay.as_uri()+'/'\n    return json.dumps(config,indent=2)\n\ndef timeout_event(error,cap_seconds):\n    import re\n    message=error.get('error','')\n    timed_out='TimeoutException' in message or 'test timed out' in message.lower()\n    match=re.search(r'TimeoutException after (\\d+):(\\d+):(\\d+(?:\\.\\d+)?)',message)\n    seconds=sum(float(match[i])*factor for i,factor in [(1,3600),(2,60),(3,1)]) if match else None\n    cap_hit=timed_out and 'test timed out' in message.lower() and cap_seconds is not None and seconds is not None and abs(seconds-cap_seconds)<.01\n    return timed_out,cap_hit\n\ndef parse_suite_logs(logs,roots,groups=None,cap_seconds=None):\n    rows={}; incomplete=[]; errors=[]\n    def normalize(path,root):\n        try:return str(pathlib.Path(path).relative_to(root))\n        except ValueError:return path\n    for i,(log,root) in enumerate(zip(logs,roots)):\n        suites={}; tests={}; finished=set(); done=False; timeouts={}\n        for line in pathlib.Path(log).read_text().splitlines():\n            try:e=json.loads(line)\n            except ValueError:continue\n            if not isinstance(e,dict):continue\n            kind=e.get('type')\n            if kind=='suite':suites[e['suite']['id']]=normalize(e['suite']['path'],root)\n            elif kind=='testStart':tests[e['test']['id']]=e['test']\n            elif kind=='error':\n                timed_out,cap_hit=timeout_event(e,cap_seconds)\n                if timed_out:timeouts[e.get('testID')]=cap_hit\n                test=tests.get(e.get('testID'),{})\n                errors.append(dict(shard=i,file=suites.get(test.get('suiteID')),test=test.get('name'),classification='timeout cap hit' if cap_hit else 'timeout' if timed_out else 'failure',event=e))\n            elif kind=='testDone':\n                t=tests[e['testID']]; finished.add(e['testID']); hidden=e.get('hidden',t.get('hidden',False))\n                if hidden and e['result']=='success':continue\n                path=suites.get(t['suiteID'],'<runner>')\n                row=rows.setdefault(path,dict(passed=0,skipped=0,failed=0,timed_out=0,cap_hits=0))\n                key='skipped' if e.get('skipped') else 'passed' if e['result']=='success' else 'timed_out' if e['testID'] in timeouts else 'failed'\n                row[key]+=1\n                if key=='timed_out' and timeouts[e['testID']]:row['cap_hits']+=1\n            elif kind=='done':done=True\n        pending=[t['name'] for k,t in tests.items() if k not in finished]\n        loaded=set(suites.values()); expected=set(groups[i]) if groups is not None else loaded\n        missing=sorted(expected-loaded); unexpected=sorted(loaded-expected)\n        if not done or pending or missing or unexpected:\n            incomplete.append(dict(shard=i,done=done,pending=pending,missing_files=missing,unexpected_files=unexpected))\n    return rows,incomplete,errors\n"
+
+# Subset selection shared by the local pre-check and the remote suite runner.
+SELECT_HELPERS = r'''
+def select_tests(test_files,paths,source=None):
+    import fnmatch,os
+    if not paths: return list(test_files)
+    chosen=set(); bad=[]
+    for raw in paths:
+        p=raw
+        if source is not None and os.path.isabs(p):
+            try: p=os.path.relpath(p,source)
+            except ValueError: pass
+        p=os.path.normpath(p)
+        if p.startswith('..') or os.path.isabs(p): bad.append(raw); continue
+        hits=[f for f in test_files if f==p or f.startswith(p.rstrip('/')+'/') or fnmatch.fnmatchcase(f,p)]
+        if not hits: bad.append(raw)
+        chosen.update(hits)
+    if bad: raise RuntimeError('No *_test.dart file under test/ matches: '+', '.join(bad))
+    return sorted(chosen)
+'''
+
+# Runs on the sandbox after a custom command: gzips the full log, parses any
+# injected --file-reporter jsonl with the suite parser, prunes old run dirs.
+REPORT = SUITE_HELPERS + r'''
+import gzip,shutil,sys
+root=pathlib.Path(sys.argv[1]); run=pathlib.Path(sys.argv[2])
+out=dict(full=False,tests=[],summary=None,failures=[])
+for old in sorted((d for d in run.parent.glob('run-*') if d.is_dir() and d!=run),key=lambda d:d.name)[:-9]: shutil.rmtree(old,ignore_errors=True)
+full=run/'full.log'
+if full.is_file(): (run/'full.log.gz').write_bytes(gzip.compress(full.read_bytes())); out['full']=True
+logs=sorted(run.glob('tests-*.jsonl'))
+if logs:
+    try:
+        rows,incomplete,errors=parse_suite_logs(logs,[root]*len(logs))
+        totals={k:sum(r[k] for r in rows.values()) for k in ('passed','skipped','failed','timed_out')}
+        out['summary']=dict(**totals,files=len(rows),invocations=len(logs),incomplete=incomplete)
+        (run/'errors.json').write_text(json.dumps(errors,indent=2))
+        (run/'tests-summary.json').write_text(json.dumps(out['summary'],indent=2))
+        seen=set()
+        for e in errors:
+            key=(e['file'],e['test'])
+            if key not in seen: seen.add(key); out['failures'].append(dict(file=e['file'],test=e['test'],classification=e['classification']))
+        out['failures']=out['failures'][:300]
+    except Exception as exc: out['parse_error']=repr(exc)
+    for l in logs:
+        (run/(l.name+'.gz')).write_bytes(gzip.compress(l.read_bytes())); out['tests'].append(l.name)
+print(json.dumps(out))
+'''
+
+# Sourced inside the run's shell and exported with export -f, so the function
+# also reaches nested bash -c. It only adds a file reporter: stdout is unchanged.
+SHIM = r'''flutter() {
+  if [ "${1-}" = test ] && [ -n "${BOAT_RUN_DIR-}" ]; then
+    local a skip=
+    for a in "$@"; do case "$a" in --file-reporter|--file-reporter=*|-h|--help) skip=1;; esac; done
+    if [ -z "$skip" ]; then
+      shift
+      command flutter test --file-reporter "json:$BOAT_RUN_DIR/tests-$(date +%s%N)-$$.jsonl" "$@"
+      return
+    fi
+  fi
+  command flutter "$@"
+}
+'''
+
+
+def print_failures(errors,where):
+    seen=set(); rows=[]
+    for e in errors:
+        key=(e.get('file'),e.get('test'))
+        if key not in seen: seen.add(key); rows.append(e)
+    if not rows: return
+    print(f'FAILURES ({len(rows)}) -> {where}')
+    for e in rows[:60]: print(f"  FAIL {e.get('file') or '<unknown file>'} :: {e.get('test') or '<unknown test>'} [{e.get('classification','failure')}]")
+    if len(rows)>60: print(f'  ... {len(rows)-60} more in {where}')
+
+
+SUITE = SUITE_HELPERS + SELECT_HELPERS + r'''
+import concurrent.futures,csv,json,os,pathlib,subprocess,sys,time,shutil,hashlib
+shards,jobs=map(int,sys.argv[1:3]); test_timeout=sys.argv[3] if len(sys.argv)>3 else "120s"; output=pathlib.Path('.boat-run/suite').resolve(); output.mkdir(parents=True,exist_ok=True)
+# Flutter runs inside FHS; this explicit path lets Dart tzset find zoneinfo.
+import glob
+zones=[os.environ.get('TZDIR',''),*sorted(glob.glob('/nix/store/*-tzdata-*/share/zoneinfo')),'/usr/share/zoneinfo','/etc/zoneinfo']
+zone=next((p for p in zones if p and pathlib.Path(p,'America/Denver').is_file()),None)
+if zone is None: raise RuntimeError('No usable tzdata directory with America/Denver')
+os.environ['TZDIR']=zone
+print('SUITE shards=%s jobs=%s TZDIR=%s'%(shards,jobs,os.environ['TZDIR']),flush=True)
+start=time.monotonic(); peak=0; available=None
+def oom_count():
+    try: return int(next(x.split()[1] for x in pathlib.Path('/proc/vmstat').read_text().splitlines() if x.startswith('oom_kill ')))
+    except (OSError,StopIteration,ValueError): return None
+oom_before=oom_count()
+
+# Independent Flutter processes mutate build/unit_test_assets. Give each shard
+# its own source mirror, .dart_tool and build cache; sync source without touching
+# those caches on the next suite. Shared package downloads stay in the pub cache.
+source=pathlib.Path.cwd(); inputs={}
+capped_config=install_timeout_cap(source,test_timeout)
+test_files=sorted(str(p.relative_to(source)) for p in (source/'test').rglob('*_test.dart') if p.is_file())
+if not test_files: raise RuntimeError('No test files under test/')
+subset=sys.argv[4:]
+if subset:
+    test_files=select_tests(test_files,subset,str(source)); print('SUBSET %s files from %s'%(len(test_files),subset),flush=True)
+manifest_path=source/'.boat-run/durations.json'
+try:
+    previous=json.loads(manifest_path.read_text()); durations={p:v['seconds'] for p,v in previous['files'].items()}; timeout_files={p for p,v in previous['files'].items() if v.get('timed_out')}
+except (OSError,ValueError,KeyError,TypeError,AttributeError): previous=None; durations={}; timeout_files=set()
+groups,estimated,partition=partition_files(test_files,shards,durations,timeout_files)
+(output/'assignments.json').write_text(json.dumps(dict(subset=subset or None,mode=partition,groups=groups,estimated_seconds=estimated,timeout_files_last=sorted(timeout_files & set(test_files)),test_timeout=test_timeout),indent=2))
+print('PARTITION mode=%s files=%s groups=%s'%(partition,len(test_files),[len(g) for g in groups]),flush=True)
+for parent,dirs,files in os.walk(source,followlinks=False):
+    relative=pathlib.Path(parent).relative_to(source)
+    if relative==pathlib.Path('.'):
+        dirs[:]=[d for d in dirs if d not in ('.boat-run','.dart_tool','build','target')]
+    for name in files:
+        p=pathlib.Path(parent)/name; rel=str(p.relative_to(source))
+        if rel.startswith('.boat-run'): continue
+        stat=p.lstat(); payload=os.fsencode(os.readlink(p)) if p.is_symlink() else p.read_bytes()
+        inputs[rel]=[stat.st_mtime_ns,stat.st_mode,len(payload),hashlib.sha256(payload).hexdigest()]
+for name in ('package_config.json','package_graph.json','version'):
+    p=source/'.dart_tool'/name
+    if p.is_file():
+        st=p.stat(); inputs['.dart_tool/'+name]=[st.st_mtime_ns,st.st_mode,st.st_size,hashlib.sha256(p.read_bytes()).hexdigest()]
+mirrors=[]
+for i in range(shards):
+    mirror=source/'.boat-run/shards'/str(i); mirror.mkdir(parents=True,exist_ok=True); mirrors.append(mirror)
+    stamp=mirror/'.boat-run-mirror.json'
+    try: old=json.loads(stamp.read_text())
+    except (OSError,ValueError): old={}
+    for rel in set(old)-set(inputs): (mirror/rel).unlink(missing_ok=True)
+    for rel,key in inputs.items():
+        target=mirror/rel
+        if old.get(rel)==key and (target.exists() or target.is_symlink()): continue
+        target.parent.mkdir(parents=True,exist_ok=True)
+        if target.is_symlink(): target.unlink()
+        shutil.copy2(source/rel,target,follow_symlinks=False)
+    package_config=mirror/'.dart_tool/package_config.json'
+    if not package_config.exists() or package_config.read_text()!=capped_config: package_config.write_text(capped_config)
+    stamp.write_text(json.dumps(inputs))
+
+def run(i):
+    env=dict(os.environ); tmp=output/('tmp-'+str(i)); tmp.mkdir(exist_ok=True); env['TMPDIR']=str(tmp.resolve())
+    with (output/('shard-%s.jsonl'%i)).open('w') as log, (output/('shard-%s.stderr'%i)).open('w') as err:
+        if not groups[i]:
+            log.write(json.dumps(dict(type='done',success=True))+'\n'); return 0
+        return subprocess.run(['flutter','test','--no-pub','--machine','--timeout',test_timeout,'-j',str(jobs),*groups[i]],stdout=log,stderr=err,env=env,cwd=mirrors[i]).returncode
+# Aggregate /proc RSS is sampled for diagnosis; cgroup memory.peak also counts
+# file cache and is the better OOM headroom measurement on dedicated sandboxes.
+with concurrent.futures.ThreadPoolExecutor(max_workers=shards) as pool:
+    futures=[pool.submit(run,i) for i in range(shards)]
+    while not all(f.done() for f in futures):
+        rss=0
+        for p in pathlib.Path('/proc').glob('[0-9]*/status'):
+            try:
+                for line in p.read_text().splitlines():
+                    if line.startswith('VmRSS:'): rss+=int(line.split()[1])*1024; break
+            except (OSError,ValueError): pass
+        peak=max(peak,rss)
+        try:
+            current=int(next(x.split()[1] for x in pathlib.Path('/proc/meminfo').read_text().splitlines() if x.startswith('MemAvailable:')))*1024
+            available=current if available is None else min(available,current)
+        except (OSError,ValueError,StopIteration): pass
+        time.sleep(1)
+    codes=[f.result() for f in futures]
+(output/'execution.json').write_text(json.dumps(dict(exit_codes=codes,peak_rss_bytes=peak,min_available_bytes=available,oom_before=oom_before,elapsed_seconds=time.monotonic()-start)))
+manifest=duration_manifest([output/('shard-%s.jsonl'%i) for i in range(shards)],mirrors,'files')
+# A subset run only observed some files; keep the rest of the saved durations.
+if subset and previous and isinstance(previous.get('files'),dict): manifest['files']={**previous['files'],**manifest['files']}
+new_manifest=manifest_path.with_suffix('.new'); new_manifest.write_text(json.dumps(manifest,indent=2)); new_manifest.replace(manifest_path)
+cap_seconds=timeout_microseconds(test_timeout)/1000000
+timeout_policy='timeout cap %g s (test_api overlay)'%cap_seconds
+rows,incomplete,errors=parse_suite_logs([output/('shard-%s.jsonl'%i) for i in range(shards)],mirrors,groups,cap_seconds)
+with (output/'files.csv').open('w') as f:
+    w=csv.writer(f); w.writerow(['file','passed','skipped','failed','timed_out','cap_hits'])
+    for path,row in sorted(rows.items()): w.writerow([path,*[row[k] for k in ('passed','skipped','failed','timed_out','cap_hits')]])
+totals={k:sum(r[k] for r in rows.values()) for k in ('passed','skipped','failed','timed_out','cap_hits')}
+try: cgroup_peak=int(pathlib.Path('/sys/fs/cgroup/memory.peak').read_text())
+except (OSError,ValueError): cgroup_peak=None
+summary=dict(**totals,subset=subset or None,partition=partition,timeout_policy=timeout_policy,timeout_seconds=cap_seconds,timeout_overlay=True,test_timeout=test_timeout,timeout_files_last=sorted(timeout_files & set(test_files)),listed_files=len(test_files),files=len(rows),shards=shards,jobs=jobs,exit_codes=codes,incomplete=incomplete,peak_rss_bytes=peak,cgroup_peak_bytes=cgroup_peak,min_available_bytes=available,oom_kills=None if oom_before is None else oom_count()-oom_before,seconds=round(time.monotonic()-start,3),tzdir=os.environ['TZDIR'])
+(output/'summary.json').write_text(json.dumps(summary,indent=2)); (output/'errors.json').write_text(json.dumps(errors,indent=2))
+print('SUITE_SUMMARY '+json.dumps({k:v for k,v in summary.items() if k!='incomplete'}),flush=True)
+sys.exit(1 if any(codes) or incomplete or totals['failed'] or totals['timed_out'] else 0)
+'''
+
+
+def main(argv=None):
+    argv=list(sys.argv[1:] if argv is None else argv)
+    split=argv.index('--') if '--' in argv else len(argv)
+    commands=argv[split+1:]; parser=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--sandbox',default=os.environ.get('BOAT_SANDBOX') or None,help='sandbox id (or BOAT_SANDBOX); required unless --own')
+    parser.add_argument('--resume',action='store_true',help='start the sandbox if it is stopped (uses a daily launch)')
+    parser.add_argument('--shell',default=os.environ.get('BOAT_RUN_SHELL','nix develop ~/edge --command edge-fhs'))
+    parser.add_argument('--name'); parser.add_argument('--large',action='store_true')
+    parser.add_argument('--own',action='store_true',default=os.environ.get('BOAT_RUN_OWN')=='1')
+    parser.add_argument('--test-timeout',default=os.environ.get('BOAT_RUN_TEST_TIMEOUT','120s'),help='Flutter per-test timeout for --suite (default: 120s)')
+    parser.add_argument('--no-test-report',action='store_true',default=os.environ.get('BOAT_RUN_NO_INJECT')=='1',help='do not inject --file-reporter into flutter test in custom commands')
+    parser.add_argument('--fresh',action='store_true'); parser.add_argument('--suite',action='store_true',help='run test files sharded; with `-- PATH...` only those files/dirs/globs')
+    parser.add_argument('--shards',type=int); parser.add_argument('--jobs',type=int,default=2)
+    parser.add_argument('dir',type=Path); args=parser.parse_args(argv[:split])
+    if not commands and not args.suite: parser.error('expected -- <command...>, or --suite')
+    if not args.own and not args.sandbox: parser.error('name a sandbox: --sandbox ID (or BOAT_SANDBOX), or --own; there is no default')
+    if not args.own and args.sandbox in PROTECTED_SANDBOXES: parser.error(f'{args.sandbox} belongs to another project; refusing to use it')
+    subset=[x for c in commands for x in shlex.split(c)] if args.suite else []
+    if args.suite and commands and not subset: parser.error('--suite takes test paths after --, not a command')
+    if args.jobs<1 or (args.shards is not None and args.shards<1): parser.error('shards and jobs must be positive')
+    global result_timeout_label
+    if args.suite:
+        helpers={}; exec(SUITE_HELPERS,helpers); seconds=helpers['timeout_microseconds'](args.test_timeout)/1000000
+        result_timeout_label='timeout cap %g s (test_api overlay)'%seconds
+    elif '--test-timeout' in argv[:split] or any(a.startswith('--test-timeout=') for a in argv[:split]):
+        parser.error('--test-timeout applies to --suite; focused runs use stock test_api')
+    directory=args.dir.resolve(strict=True)
+    if subset:
+        helpers={}; exec(SELECT_HELPERS,helpers)
+        local=sorted(str(q.relative_to(directory)) for q in (directory/'test').rglob('*_test.dart') if q.is_file())
+        try: matched=helpers['select_tests'](local,subset,str(directory))
+        except RuntimeError as e: parser.error(str(e))
+        print(f'SUBSET {len(matched)} test files from {subset}',flush=True)
+    elif not args.suite and re.search(r'\bflutter\s+test\b',' '.join(commands)):
+        print('boat-run: WARNING: flutter test in a custom command: use --suite <paths> to keep per-test results (a pipe such as | tail drops failing test names)',flush=True)
+    git=lambda *a: subprocess.check_output(['git','-C',str(directory),*a]).decode().strip()
+    branch=git('branch','--show-current') or 'detached-'+git('rev-parse','--short=12','HEAD')
+    name=safe_name(args.name) if args.name else safe_name(branch)+'-'+hashlib.sha256(str(directory).encode()).hexdigest()[:8]
+    logs=Path(os.environ.get('BOAT_RUN_LOGS','/tmp/boat-run')); logs.mkdir(parents=True,exist_ok=True)
+    sb=args.sandbox; started=time.monotonic(); created_now=False
+    if args.own:
+        owners=logs/'owned'; owners.mkdir(exist_ok=True); record=owners/(name+'.json')
+        with lock(owners/(name+'.lock')):
+            if record.exists(): sb=json.loads(record.read_text())['id']
+            else:
+                source=os.environ.get('BOAT_RUN_FORK_FROM')
+                size='large' if args.large else 'default'
+                sb=new_owned_vm(source,name,size); created_now=True
+                record.write_text(json.dumps(dict(id=sb,name=name,created=time.time())))
+                if source: boat('rename',sb,os.environ.get('BOAT_RUN_NAME_PREFIX','edge-')+name)
+                print(f'OWN sandbox={sb} startup={time.monotonic()-started:.2f}s',flush=True)
+    info=json.loads(boat('info',sb).stdout); info=info.get('sandbox',info)
+    if sb in PROTECTED_SANDBOXES: raise RuntimeError(f'{sb} belongs to another project; refusing to use it')
+    if info['state'] not in ('ready','idle','running'):
+        if not args.resume and not created_now:
+            raise RuntimeError(f"sandbox {sb} is {info['state']}; starting it uses one of the day's launches. Pass --resume to start it, or name a running sandbox")
+        boat('resume',sb,'--type','large' if args.large else os.environ.get('BOAT_RESUME_TYPE','default'),timeout=600)
+        info=json.loads(boat('info',sb).stdout); info=info.get('sandbox',info)
+    shards=args.shards or (1 if subset else 3 if info.get('memoryGB',8)>=16 else 1)
+    if args.suite and shards*args.jobs>max(2,int(info.get('memoryGB',8))//2):
+        raise RuntimeError('Requested suite parallelism exceeds conservative memory budget (one worker per 2 GiB)')
+    global active_sandbox,active_owned
+    active_sandbox=sb; active_owned=args.own
+    print(f'BOAT sandbox={sb} name={name}',flush=True)
+    boat('extend',sb,'--ttl',os.environ.get('BOAT_RUN_TTL_S','7200'))
+    # Ping first; a healthy daemon must never be restarted under another job.
+    if re.search(r"(^|\s)nix(?:\s|$)", args.shell):
+        with lock(logs/('.nix-'+sb),300):
+            p=boat('exec',sb,'--timeout','60','--','bash','-lc','. /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh; nix store ping',check=False)
+            try: healthy=json.loads(p.stdout).get('exitCode')==0
+            except ValueError: healthy=False
+            if not healthy:
+                busy=remote(sb,"import pathlib,os; root='/home/user/runs/'; busy=list(pathlib.Path('/home/user/runs').glob('*.lock'));\nfor p in pathlib.Path('/proc').glob('[0-9]*/cwd'):\n try:\n  if os.readlink(p).startswith(root): busy.append(p)\n except OSError: pass\nprint(len(busy))").strip()
+                if busy!='0': raise RuntimeError('Nix daemon unavailable while another run is active; refusing to restart it')
+                p=boat('exec',sb,'--timeout','120','--','bash','-lc','sudo systemctl stop nix-daemon.service nix-daemon.socket; sudo rm -f /nix/var/nix/daemon-socket/socket; sudo systemctl start nix-daemon.socket nix-daemon.service; sleep 3; sudo chmod 666 /nix/var/nix/daemon-socket/socket; . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh; nix store ping')
+                if json.loads(p.stdout).get('exitCode')!=0: raise RuntimeError('Nix daemon does not answer: '+p.stdout)
+    root='/home/user/runs/'+name
+    with lock(logs/('.lock-'+sb+'-'+name),float(os.environ.get('BOAT_RUN_LOCK_WAIT_S','3600'))),tempfile.TemporaryDirectory(prefix='boat-run-') as temp:
+        token=uuid.uuid4().hex; stage='/home/user/.boat-run/'+token
+        # An atomic sandbox lease prevents callers on another machine from
+        # syncing over this run. The detached wrapper releases it on completion.
+        remote(sb,"import os,sys; os.makedirs(sys.argv[1],exist_ok=True)",stage)
+        lease=root+'.lock'
+        remote(sb,"import os,sys; os.makedirs('/home/user/runs',exist_ok=True); os.mkdir(sys.argv[1])",lease)
+        try:
+            paths=subprocess.check_output(['git','-C',str(directory),'ls-files','-co','--exclude-standard','-z']).split(b'\0')
+            manifest={}
+            for raw in paths:
+                if not raw: continue
+                rel=os.fsdecode(raw); path=directory/rel
+                if not path.is_file() and not path.is_symlink(): continue
+                stat=path.lstat()
+                manifest[rel]=[stat.st_mtime_ns,stat.st_size,stat.st_mode,hashlib.sha256(os.fsencode(os.readlink(path)) if path.is_symlink() else path.read_bytes()).hexdigest()]
+            remote(sb,"import gzip,pathlib,sys; p=pathlib.Path(sys.argv[1]); pathlib.Path(sys.argv[2]).write_bytes(gzip.compress(p.read_bytes() if p.exists() else b'{}'))",root+'/.boat-run-source.json',stage+'/manifest.gz')
+            try: old=json.loads(gzip.decompress(download(sb,stage+'/manifest.gz')))
+            except ValueError: old={}
+            full=os.environ.get('BOAT_RUN_SYNC')=='full' or not old
+            changed=[p for p,v in manifest.items() if full or old.get(p)!=v]
+            archive=Path(temp)/'source.tgz'
+            deleted=len(set(old)-set(manifest)); syncstart=time.monotonic()
+            if changed or deleted:
+                with tarfile.open(archive,'w:gz',dereference=False) as tar:
+                    for rel in changed: tar.add(directory/rel,arcname=rel,recursive=False)
+                    data=json.dumps(manifest).encode(); import io
+                    member=tarfile.TarInfo('.boat-sync-manifest.json'); member.size=len(data); tar.addfile(member,io.BytesIO(data))
+                upload(sb,stage+'/source.tgz',archive.read_bytes())
+                remote(sb,SYNC,root,stage+'/source.tgz')
+            print(f'SYNC mode={"full" if full else "delta"} files={len(changed)} deleted={deleted} bytes={archive.stat().st_size if archive.exists() else 0} seconds={time.monotonic()-syncstart:.2f}',flush=True)
+            upload(sb,stage+'/prepare.py',PREPARE.encode()); upload(sb,stage+'/suite.py',SUITE.encode())
+            stamp=time.strftime('%Y%m%dT%H%M%SZ',time.gmtime())+'-'+token[:6]; log=logs/(name+'-'+stamp+'.log')
+            rundir=root+'/.boat-run/run-'+stamp; fullpath=rundir+'/full.log'; report=False
+            command=commands[0] if len(commands)==1 else shlex.join(commands)
+            if args.suite:
+                remote(sb,"import pathlib,sys; p=pathlib.Path(sys.argv[1]); [(p/n).unlink(missing_ok=True) for n in ('summary.json','files.csv','errors.json','execution.json')]",root+'/.boat-run/suite')
+                command='python3 '+shlex.quote(stage+'/suite.py')+f' {shards} {args.jobs} '+shlex.quote(args.test_timeout)+''.join(' '+shlex.quote(x) for x in subset)
+            inner=f'python3 {shlex.quote(stage+"/prepare.py")} {int(args.fresh)} && {{ {command}\n}}'
+            # No Flutter setup for generic --shell '' callers, preserving the old
+            # Rust/standalone command path. --fresh and --suite opt it back in.
+            if not args.fresh and not args.suite and (not (directory/'pubspec.yaml').exists() or (not args.shell and not any('flutter' in c for c in commands))): inner=command
+            if not args.suite:
+                # Capture at the process level: the command's own stdout+stderr
+                # (before any outer pipe) is teed to full.log. Setup output stays out.
+                report=True
+                prefix='mkdir -p '+shlex.quote(rundir)+' && export BOAT_RUN_DIR='+shlex.quote(rundir)+' && '
+                if not args.no_test_report:
+                    upload(sb,stage+'/shim.sh',SHIM.encode())
+                    prefix+='. '+shlex.quote(stage+'/shim.sh')+' && export -f flutter && '
+                body='{ '+command+'\n} 2>&1 | tee '+shlex.quote(fullpath)
+                inner=(f'python3 {shlex.quote(stage+"/prepare.py")} {int(args.fresh)} && ' if inner!=command else '')+prefix+body
+            script='#!/usr/bin/env bash\nset -o pipefail\nexport SHELLOPTS\n'
+            script+='[ ! -f /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh ] || . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh\n'
+            script+='cd '+shlex.quote(root)+' || exit\n'
+            script+=(args.shell+' ' if args.shell else '')+'bash -o pipefail -lc '+shlex.quote(inner)+'\n'
+            upload(sb,stage+'/run.sh',script.encode())
+            wrapper=f'bash {shlex.quote(stage+"/run.sh")} > {shlex.quote(stage+"/output")} 2>&1; code=$?; echo "exit $code" >> {shlex.quote(stage+"/output")}; rmdir {shlex.quote(lease)}; exit "$code"'
+            d=json.loads(boat('exec',sb,'--detach','--','setpriv','--ambient-caps','-all','--inh-caps','-all','bash','-lc',wrapper).stdout)
+            pid=d['pid']; print(f'RUN pid={pid}',flush=True)
+            boat('exec',sb,'--attach',str(pid),timeout=None,check=False)
+            remote(sb,"import gzip,pathlib,sys; p=pathlib.Path(sys.argv[1]); pathlib.Path(str(p)+'.gz').write_bytes(gzip.compress(p.read_bytes()))",stage+'/output')
+            data=gzip.decompress(download(sb,stage+'/output.gz')); log.write_bytes(data)
+            link=logs/(name+'.log'); link.unlink(missing_ok=True); link.symlink_to(log.name)
+            if os.environ.get('BOAT_RUN_COMPAT_SYNC')=='1':
+                compat=logs/('sync-'+name+'.log'); compat.unlink(missing_ok=True); compat.symlink_to(log.name)
+            text=data.decode(errors='replace'); print('\n'.join(text.splitlines()[-40:]))
+            match=re.search(r'^exit (\d+)\s*$',text.splitlines()[-1] if text.splitlines() else '')
+            code=int(match.group(1)) if match else 1
+            if args.suite:
+                summary=json.loads(remote(sb,"import pathlib,sys; p=pathlib.Path(sys.argv[1]); print(p.read_text() if p.exists() else 'null')",root+'/.boat-run/suite/summary.json'))
+                if summary is None:
+                    summary=dict(passed=0,skipped=0,failed=0,incomplete=[{'phase':'setup'} for _ in range(shards)],peak_rss_bytes=None,timed_out=0,cap_hits=0,timeout_policy=result_timeout_label)
+                    if code==0: code=1
+                for filename in ('summary.json','files.csv','errors.json','assignments.json','durations.json'):
+                    remote(sb,"import gzip,pathlib,sys; p=pathlib.Path(sys.argv[1]); pathlib.Path(sys.argv[2]).write_bytes(gzip.compress(p.read_bytes() if p.exists() else b''))",root+'/.boat-run/'+('durations.json' if filename=='durations.json' else 'suite/'+filename),stage+'/'+filename+'.gz')
+                    payload=gzip.decompress(download(sb,stage+'/'+filename+'.gz'))
+                    if filename=='summary.json' and not payload: payload=json.dumps(summary,indent=2).encode()
+                    (logs/(name+'-'+stamp+'-'+filename)).write_bytes(payload)
+                print(f'RESULT: {"PASS" if code==0 else "FAIL"} (exit {code}) pass={summary["passed"]} skip={summary["skipped"]} fail={summary["failed"]} timeout={summary.get("timed_out",0)} cap_hits={summary.get("cap_hits",0)} incomplete={len(summary["incomplete"])} {summary.get("timeout_policy",result_timeout_label)} peak_rss_mib={summary["peak_rss_bytes"]//1048576 if summary["peak_rss_bytes"] is not None else "unknown"}')
+                try: print_failures(json.loads((logs/(name+'-'+stamp+'-errors.json')).read_text() or '[]'),logs/(name+'-'+stamp+'-errors.json'))
+                except ValueError: pass
+                print('suite results: '+' '.join(str(logs/(name+'-'+stamp+'-'+f)) for f in ('summary.json','errors.json','files.csv')))
+            else:
+                print(f'RESULT: {"PASS" if code==0 else "FAIL"} (exit {code}) {result_timeout_label}')
+                if report:
+                    try:
+                        rp=json.loads(remote(sb,REPORT,root,rundir,timeout=120)); prefix_=str(logs/(name+'-'+stamp))
+                        if rp['full']:
+                            (Path(prefix_+'-full.log')).write_bytes(gzip.decompress(download(sb,rundir+'/full.log.gz')))
+                            print(f'full output (complete stdout+stderr of the command): {prefix_}-full.log')
+                        for t in rp['tests']:
+                            n=t[len('tests-'):] if t.startswith('tests-') else t
+                            Path(prefix_+'-tests-'+n).write_bytes(gzip.decompress(download(sb,rundir+'/'+t+'.gz')))
+                        if rp['tests']:
+                            for f in ('errors.json','tests-summary.json'):
+                                (Path(prefix_+'-'+f)).write_bytes(download(sb,rundir+'/'+f))
+                            sm=rp['summary'] or {}
+                            print(f'per-test results ({len(rp["tests"])} flutter test run(s)): pass={sm.get("passed")} skip={sm.get("skipped")} fail={sm.get("failed")} timeout={sm.get("timed_out")} incomplete={len(sm.get("incomplete",[]))}'+(' parse_error='+rp['parse_error'] if rp.get('parse_error') else ''))
+                            print('  jsonl: '+' '.join(f'{prefix_}-tests-{t[len("tests-"):]}' for t in rp['tests'])+f'\n  errors: {prefix_}-errors.json  summary: {prefix_}-tests-summary.json')
+                            print_failures(rp['failures'],prefix_+'-errors.json')
+                    except Exception as e: print('boat-run: full-output/test-report copy failed: '+str(e),file=sys.stderr)
+            print(f'full log: {log}\nTIMING total={time.monotonic()-started:.2f}s',flush=True)
+            if match:
+                try: remote(sb,"import shutil,sys; shutil.rmtree(sys.argv[1])",stage)
+                except Exception as e: print('boat-run: staging cleanup failed: '+str(e),file=sys.stderr)
+            return code
+        finally:
+            # Only remove our lease if the detached job no longer owns it. A lost
+            # attach leaves it intact to prevent another sync over a live job.
+            if 'pid' not in locals(): remote(sb,"import os,sys; os.rmdir(sys.argv[1])",lease)
+
+def idle_if_free(sb,owned=False):
+    if not owned: return
+    try:
+        busy=remote(sb,"import pathlib,os; busy=list(pathlib.Path('/home/user/runs').glob('*.lock'));\nfor p in pathlib.Path('/proc').glob('[0-9]*/cwd'):\n try:\n  if os.readlink(p).startswith('/home/user/runs/'): busy.append(p)\n except OSError: pass\nprint(len(busy))").strip()
+        if busy=='0':
+            try: idle_seconds=int(os.environ.get('BOAT_RUN_IDLE_S','900'))
+            except ValueError: idle_seconds=900
+            boat('extend',sb,'--ttl',str(max(1,min(900,idle_seconds))))
+    except Exception as e: print('boat-run: idle TTL update failed: '+str(e),file=sys.stderr)
+
+if __name__=='__main__':
+    try: sys.exit(main())
+    except (RuntimeError,ValueError,OSError,subprocess.SubprocessError) as e:
+        print('boat-run: '+str(e),file=sys.stderr)
+        print('RESULT: FAIL (exit 3) '+result_timeout_label)
+        sys.exit(3)
+    finally:
+        if active_sandbox: idle_if_free(active_sandbox,active_owned)

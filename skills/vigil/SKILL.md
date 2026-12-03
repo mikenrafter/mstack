@@ -246,7 +246,7 @@ follow it.** The messages are the operator's current rules, computed from live
 facts, for example `boat-budget`:
 
 - Boat has more than the threshold of its hours left: prefer Boat for heavy
-  work (builds, test runs, suites) through `edge.research/bin/boat-run`; run
+  work (builds, test runs, suites) through `boat-run`; run
   `qex` on this host only for one or two quick runs.
 - Boat is at or below the threshold (default 10%): run heavy jobs through
   `qex` on this host instead.

@@ -60,7 +60,7 @@ switch in the next phase's role statement. Replace the old combined
 ## Heavy work (§8-9)
 
 Run test runs beyond one or two files, suites, builds and APKs with
-`edge.research/bin/boat-run [--shell PREFIX] <worktree> -- <cmd>` (`boat`
+`boat-run [--shell PREFIX] <worktree> -- <cmd>` (`boat`
 skill). Briefs to subagents and Sol name `boat-run`, never a local runner. Use
 the local queue only for one or two quick runs, or when the `boat-budget`
 advisory says Boat's hours are at or below its threshold (default 10%; `vigil

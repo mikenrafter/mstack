@@ -130,7 +130,7 @@ mode from the situation and say which one you are in.
 |---|---|---|
 | When | No deadline given | The owner asked for a result by a time |
 | Size | `large` whenever the job needs the RAM or the sandbox is already `large`; `default` only for light test iterations on a sandbox that is already `default` | `large` throughout |
-| Idle | Sandbox stops itself ~15 min after the last job (`boat-run` and `boat-sync-test` set the idle TTL); stop it explicitly at the end of a batch | Keep it up for the window; still stop it when the deadline work is delivered |
+| Idle | Sandbox stops itself ~15 min after the last job (`boat-run` sets the idle TTL); stop it explicitly at the end of a batch | Keep it up for the window; still stop it when the deadline work is delivered |
 | Runs | Targeted files; batch checks into one run; full suite only at a gate (before pushing a shared branch) | Same targeting; run independent jobs in parallel; start a warm build early |
 | Never | Leave a sandbox up overnight, or a 2-hour keepalive for one quick run | Run past the deadline work at `large` "while you are there" |
 
