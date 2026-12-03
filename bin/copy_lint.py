@@ -4,11 +4,13 @@ Usage:
   copy-lint --profile P --audience A [--glossary audience.json] [--bounds bounds.json] draft.md
 
 Prints one JSON report on stdout and exits 0 when the checks complete, even with findings.
-A startup error (unreadable draft, glossary or bounds file, missing vale or bundled asset)
-exits nonzero, names the reason on stderr and leaves stdout empty. There are no silent defaults.
+An invalid bounds file, an unreadable draft or glossary, or a missing or failing Vale
+setup exits 2 with the reason on stderr and empty stdout.
 
-Spans are half-open UTF-8 byte offsets into the exact draft bytes. Only the Python standard
-library and `vale` on PATH are used. Bundled assets live in copy-lint-data/ beside this file.
+Spans are half-open UTF-8 byte offsets into the exact draft bytes. An unplaced Vale alert
+has `placed: false`, `span: null`, Vale's line and starting column, and a reason. Its text
+comes from Vale. Only the Python standard library and `vale` on PATH are used. Bundled
+assets live in copy-lint-data/ beside this file.
 """
 
 import argparse
@@ -756,25 +758,64 @@ def rendered_text_pattern(match):
     return re.compile((MARKUP + "*").join(parts))
 
 
+# tq-mutant M-136 wrong-fallback assumes=A-36 killed-by=test_vale_places_prose_after_escaped_or_code_delimiters
+# | VALE_DELIMITER = re.compile(r"`+|\[|\]|" + HTML_TAG.pattern)
+VALE_DELIMITER = re.compile(r"\\[^\w\s]|`+|\[|\]|" + HTML_TAG.pattern)
+# Recognize a simple destination, one level of parentheses, and quoted titles.
+VALE_TARGET = re.compile(
+    r"""\([ \t]*(?:<[^>]*>|(?:\\.|[^()\\\s]|\([^()\\\s]*\))*)"""
+    r"""(?:[ \t]+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'))?[ \t]*\)|\[[^\]]*\]"""
+)
+
+
 def unlinted_ranges(line):
-    """Half-open ranges of one source line that Vale does not lint: inline code, images, link targets
-    and HTML tags (so their attributes)."""
-    found = [m.span() for pattern in (CODE_SPAN, IMAGE, HTML_TAG) for m in pattern.finditer(line)]
-    for pattern in (LINK, REFLINK):
-        found += [(m.end(1), m.end()) for m in pattern.finditer(line)]
+    """Find the inline code, tags and link targets to exclude from Vale placement.
+
+    Scan delimiters in source order so an escape, code span or target can hide a later
+    delimiter. Link and image labels stay eligible.
+    """
+    # tq-mutant M-135 wrong-fallback assumes=A-35 killed-by=test_vale_places_prose_after_escaped_or_code_delimiters
+    # | found = [(m.end(1), m.end()) for m in LINK.finditer(line)]
+    found = []
+    # tq-mutant M-137 wrong-fallback assumes=A-37 killed-by=test_vale_places_a_phrase_in_image_alt_text
+    # | found.extend(m.span() for m in IMAGE.finditer(line))
+    pos, brackets = 0, 0
+    while delimiter := VALE_DELIMITER.search(line, pos):
+        pos = delimiter.end()
+        token = delimiter[0]
+        if token.startswith("`"):
+            close = re.compile(r"(?<!`)" + token + r"(?!`)").search(line, pos)
+            if close:
+                pos = close.end()
+                found.append((delimiter.start(), pos))
+        elif token == "[":
+            brackets += 1
+        elif token == "]" and brackets:
+            brackets -= 1
+            # tq-mutant M-141 wrong-fallback assumes=A-41 killed-by=test_vale_does_not_place_an_alert_inside_a_complex_link_target
+            # | target = re.compile(r"\([^)]*\)").match(line, pos)
+            target = VALE_TARGET.match(line, pos)
+            if target:
+                pos = target.end()
+                found.append((delimiter.start(), pos))
+            # tq-mutant M-140 skip-the-branch assumes=A-40 killed-by=test_vale_does_not_place_an_alert_inside_a_complex_link_target
+            # | elif False:
+            elif line.startswith("(", pos):
+                # The target may include prose-like text past the first closing paren.
+                found.append((delimiter.start(), len(line)))
+                break
+        elif token.startswith("<"):
+            found.append(delimiter.span())
     return found
 
 
 def place_vale_alerts(analysis, alerts):
-    """One half-open (start, end) character span in the draft per alert, in alert order.
+    """Return a half-open character span or None for every alert, in alert order.
 
-    Vale reports a one-based line and an inclusive rune span. When those bytes equal its Match and sit
-    in text Vale lints, the alert is placed exactly there. Vale also reports exact columns that point at
-    an unlinted copy of the phrase (inline code, an HTML attribute), and it reports the whole line when
-    markup hides the match (the source reads "in **order** to"). Both alerts take the first
-    markup-tolerant match of their text inside the reported line that is prose and that no other alert
-    owns. Nothing outside the reported line is ever searched, and an alert that finds no match there
-    stops the run.
+    Vale reports a one-based line and an inclusive rune span. Prefer its exact columns
+    when they contain Match in eligible text. For a whole-line alert or columns that
+    point into an excluded range, look for the rendered phrase on that line only.
+    The matched characters must avoid excluded text and the span must avoid other claims.
     """
     text = analysis.text
     line_starts = [0] + [m.end() for m in re.finditer("\n", text)]
@@ -792,24 +833,32 @@ def place_vale_alerts(analysis, alerts):
     for i, alert in enumerate(alerts):
         line = alert["Line"]
         if not 1 <= line <= len(line_starts):
-            raise StartupError(f"Vale reported line {line}, but the draft has {len(line_starts)} lines")
+            # tq-mutant M-139 wrong-fallback assumes=A-39 killed-by=test_unplaceable_vale_alerts_keep_their_coordinates_and_the_rest_of_the_report
+            # | raise StartupError(f"Vale reported line {line} outside the draft")
+            continue
         first, last = alert["Span"]  # one-based rune columns, last inclusive
-        s, e = line_starts[line - 1] + first - 1, line_starts[line - 1] + last
-        # tq-mutant M-128 condition assumes=A-28 killed-by=test_vale_alert_maps_to_the_prose_occurrence_not_code_or_an_attribute,test_a_vale_alert_with_no_linted_occurrence_exits_2
+        start = line_starts[line - 1]
+        end = line_starts[line] - 1 if line < len(line_starts) else len(text)
+        s, e = start + first - 1, start + last
+        # tq-mutant M-138 skip-the-branch assumes=A-38 killed-by=test_unplaceable_vale_alerts_keep_their_coordinates_and_the_rest_of_the_report
+        # | if False:
+        if not start <= s < e <= end:
+            continue
+        # tq-mutant M-128 condition assumes=A-28 killed-by=test_vale_alert_maps_to_the_prose_occurrence_not_code_or_an_attribute,test_a_vale_alert_with_no_linted_occurrence_is_unplaced
         # | if analysis.slice(s, e) == alert["Match"]:
         if analysis.slice(s, e) == alert["Match"] and not skipped(line, s, e):
             spans[i] = (s, e)
     claimed = [span for span in spans if span]
     for i, alert in enumerate(alerts):
-        if spans[i]:
-            continue
         line = alert["Line"]
+        if spans[i] or not 1 <= line <= len(line_starts):
+            continue
         end = line_starts[line] - 1 if line < len(line_starts) else len(text)
         pattern = rendered_text_pattern(alert["Match"])
-        # tq-mutant M-113 boundary assumes=A-13 killed-by=test_an_unplaceable_vale_alert_exits_2_instead_of_using_another_line
+        # tq-mutant M-113 boundary assumes=A-13 killed-by=test_unplaceable_vale_alerts_keep_their_coordinates_and_the_rest_of_the_report
         # | for m in pattern.finditer(text, line_starts[line - 1]):
         for m in pattern.finditer(text, line_starts[line - 1], end):
-            # tq-mutant M-127 skip-the-branch assumes=A-27 killed-by=test_vale_alert_maps_to_the_prose_occurrence_not_code_or_an_attribute,test_a_vale_alert_with_no_linted_occurrence_exits_2
+            # tq-mutant M-127 skip-the-branch assumes=A-27 killed-by=test_vale_alert_maps_to_the_prose_occurrence_not_code_or_an_attribute,test_a_vale_alert_with_no_linted_occurrence_is_unplaced
             # | if False:
             if any(skipped(line, *m.span(k)) for k in range(1, pattern.groups + 1)):
                 continue
@@ -820,9 +869,6 @@ def place_vale_alerts(analysis, alerts):
             spans[i] = m.span()
             claimed.append(spans[i])
             break
-        else:
-            raise StartupError(
-                f"cannot place Vale match {alert['Match']!r} from {alert['Check']} on line {line} of the draft")
     return spans
 
 
@@ -855,15 +901,28 @@ def check_vale(analysis):
         if alert["Check"] not in routes:
             raise StartupError(f"bundled Vale rule {alert['Check']} has no skill route in vale-routes.json")
     rows = []
-    # tq-mutant M-108 skip-the-branch assumes=A-08 killed-by=test_vale_runs_and_routes_its_matches_to_each_skill replaces=1
-    # | for alert, (s, e) in [x for x in zip(alerts, place_vale_alerts(analysis, alerts)) if not x[0]["Check"].startswith("WritingCopy")]:
-    for alert, (s, e) in zip(alerts, place_vale_alerts(analysis, alerts)):
+    # tq-mutant M-108 skip-the-branch assumes=A-08 killed-by=test_vale_runs_and_routes_its_matches_to_each_skill
+    # | for alert, span in [x for x in zip(alerts, place_vale_alerts(analysis, alerts)) if not x[0]["Check"].startswith("WritingCopy")]:
+    for alert, span in zip(alerts, place_vale_alerts(analysis, alerts)):
         check = alert["Check"]
-        rows.append({
-            "type": "vale", "evidence": f"vale:{check}", "span": analysis.span_of(s, e),
-            "text": analysis.slice(s, e), "bound": None, "severity": "advice",
-            "rule": routes[check], "suggestion": alert["Message"],
-        })
+        row = {
+            "type": "vale", "evidence": f"vale:{check}", "bound": None, "severity": "advice",
+            "rule": routes[check], "suggestion": alert["Message"], "placed": span is not None,
+        }
+        if span is None:
+            # tq-mutant M-133 wrong-fallback assumes=A-33 killed-by=test_unplaceable_vale_alerts_keep_their_coordinates_and_the_rest_of_the_report,test_vale_alerts_survive_inline_syntax_the_mapper_may_not_understand
+            # | raise StartupError("cannot place Vale alert")
+            row["span"] = None
+            row["text"] = alert["Match"]
+            row["line"] = alert["Line"]
+            # tq-mutant M-134 wrong-constant assumes=A-34 killed-by=test_unplaceable_vale_alerts_keep_their_coordinates_and_the_rest_of_the_report
+            # | row["column"] = 1
+            row["column"] = alert["Span"][0]
+            row["reason"] = "No matching source span on Vale's reported line."
+        else:
+            row["span"] = analysis.span_of(*span)
+            row["text"] = analysis.slice(*span)
+        rows.append(row)
     name = version.stdout.strip().rsplit(" ", 1)[-1] if version.returncode == 0 else None
     return rows, {"status": "ran", "version": name}
 
@@ -902,7 +961,8 @@ def build_report(args):
     checks["detector"] = {"status": "not_run"}
     findings += context + figurative + vale
     kinds = {"bound": 0, "vale": 1, "context": 2, "figurative": 3}
-    findings.sort(key=lambda f: (f["span"]["start"], f["span"]["end"], kinds[f["type"]]))
+    findings.sort(key=lambda f: (False, f["span"]["start"], f["span"]["end"], kinds[f["type"]])
+                  if f["span"] is not None else (True,))
     return {
         "schema_version": SCHEMA_VERSION,
         "profile": args.profile,
@@ -918,7 +978,10 @@ def build_report(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Measure a Markdown draft and route the evidence to the owner's writing rules.")
+        description="Measure a Markdown draft and route the evidence to the owner's writing rules.",
+        epilog="Unplaced Vale alerts keep their reported line and column in the JSON report. "
+               "Input errors or a missing or failing Vale setup exit 2.",
+    )
     parser.add_argument("--profile", required=True, help="copy profile, such as public-release-note")
     parser.add_argument("--audience", required=True, help="the one reader the draft is for")
     parser.add_argument("--glossary", help="JSON object of terms this audience already knows")
