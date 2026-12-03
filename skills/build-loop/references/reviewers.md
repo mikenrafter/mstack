@@ -60,6 +60,37 @@ as such and do not pad a PR up to it.
 - Put the reviewer notes' explicit requirements into the review brief (§6) as
   checklist lines, so tier-1 and tier-2 reviewers check them too.
 
+## Vision stance (owner, 2026-12-03)
+
+The project file records how far the project accepts outside work, as one of
+three levels, each line labelled with its kind from the table above:
+
+| Level | Signals | Route for upstream work |
+|---|---|---|
+| open | guide invites PRs; outside feature PRs get merged | PR |
+| steered | "open an issue first"; outside features merged after agreement | issue or discussion, then PR |
+| vision-driven | guide refuses outside feature PRs, or closes them as "not our direction" | small RFC; no PR unless asked |
+
+An inference alone never sets a level; it needs an explicit requirement or an
+observed example. Re-check the level with the rest of the file.
+
+On a vision-driven project, bug fixes still go to a PR. Everything else (features,
+design and behaviour changes) takes the small-RFC route:
+
+1. Search issues and discussions in the venue the guide names (t3code: Ideas
+   discussions) for the same topic. Join an existing thread over opening a new one;
+   the draft links it or says none was found.
+2. First line: the public fork branch, linked at a pinned SHA (run `publish-scan`
+   before linking it).
+3. Body, short: the problem, the proposal, a demo (GIF or screenshots), a short
+   technical-merit section, risks. Longer detail goes in a collapsed section.
+4. Draft it, show the owner, post only after the owner's OK
+   (`no-unsolicited-upstream`). Add a re-check date; a stale RFC is noticed, not
+   rebased forever.
+
+Test: the next upstream feature plan for a vision-driven project records the
+level with linked evidence, and its first step is an RFC draft that meets 1–3.
+
 Example: `/home/mini/Documents/repos/edge.research/review/abdul-review-preferences.md`
 (OpenStrap/edge #669 and #620, OpenStrap/analytics #96, thesolvent/solvent #14
 split into #104–#107).
