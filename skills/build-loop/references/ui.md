@@ -17,7 +17,7 @@ shows it through the mock-up kit (below) and gets sign-off.
 **Showing a mock-up (owner, 2026-12-02).** Every mock-up, real build or other HTML page the owner
 asks for goes through the mock-up kit (mstack `tools/mockup-host`, installed by agent-integration as
 `mockup-host-mcp`): one self-contained HTML file per version under the project's research
-directory, opened with `open_mockup {path, title, version}`. The owner taps **Open** for the full
+directory, opened with `open_mockup {path, title, version, halfway}`. Leave `halfway` at `auto` (a notice only on pages at least four screens tall), or set `off` for short or quickly iterated mock-ups and `on` for long reviews. The owner taps **Open** for the full
 screen and **Feedback** to leave numbered notes, which arrive as model context. Link the HTML
 file by absolute path in the reply. Test: the reply carries an Open launcher from `open_mockup`.
 

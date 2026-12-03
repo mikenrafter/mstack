@@ -54,10 +54,10 @@ function runHost(args, markup) {
     post({ id, result: {} });
   };
 
-  window.mount = (displayMode = "inline", opaque = true, version = args.version, html = markup) => {
+  window.mount = (displayMode = "inline", opaque = true, version = args.version, html = markup, halfway = args.halfway) => {
     markup = html;
     mode = displayMode;
-    args = { ...args, version };
+    args = { ...args, version, halfway };
     const nextFrame = document.createElement("iframe");
     nextFrame.id = "app";
     if (opaque) nextFrame.sandbox = "allow-scripts allow-forms";
@@ -291,11 +291,12 @@ test("a note on a named diagram part reports its name and the shape it names", a
   });
 });
 
-async function mountTelemetry(page, app, markup, opaque = true) {
-  await page.evaluate(({ html, opaque }) => {
+// Existing scenarios cover the "on" behavior; the halfway-mode tests pick their own mode.
+async function mountTelemetry(page, app, markup, opaque = true, halfway = "on") {
+  await page.evaluate(({ html, opaque, halfway }) => {
     window.inlineOnConfirm = false;
-    window.mount("fullscreen", opaque, "v2", html);
-  }, { html: "<!doctype html>" + markup, opaque });
+    window.mount("fullscreen", opaque, "v2", html, halfway);
+  }, { html: "<!doctype html>" + markup, opaque, halfway });
   await app.locator("#toggle:enabled").waitFor();
 }
 
@@ -345,6 +346,83 @@ async function scrollFraction(preview, fraction) {
     scrollTo(0, Math.round((root.scrollHeight - root.clientHeight) * fraction));
   }, fraction);
 }
+
+const longPage = '<button id="target">Target</button><input id="c" type="checkbox"><div style="height:6000px"></div>';
+const shortPage = '<button id="target">Target</button><input id="c" type="checkbox"><div style="height:1800px"></div>';
+const fitPage = ["A", "B", "C", "D"].map(name => '<button data-name="' + name + '">' + name + '</button>').join("");
+
+// Scrolling alone saves nothing in the sandbox, so a control change afterwards proves the saved max.
+async function scrollThrough(page, preview) {
+  for (const fraction of [0.51, 1, 0]) {
+    await scrollFraction(preview, fraction);
+    await page.waitForTimeout(250);
+  }
+  await preview.locator("#c").tap();
+  await waitForContext(page, state => state.items?.["#c"]?.checked && state.scroll.max >= 0.99);
+}
+
+test("auto sends the halfway notice once on a page at least four viewports tall", async () => {
+  // why: long reviews still get an early batch.
+  // catches: a threshold that never fires or fires on every scroll.
+  await withHost(async (page, app, preview) => {
+    await mountTelemetry(page, app, longPage, true, "auto");
+    await scrollThrough(page, preview);
+    await page.waitForFunction(() => window.accepted.length === 1);
+    assert.match(await page.evaluate(() => window.accepted[0]), /halfway/i);
+    await scrollFraction(preview, 1);
+    await scrollFraction(preview, 0.6);
+    await new Promise(resolve => setTimeout(resolve, 1_200));
+    assert.equal(await page.evaluate(() => window.accepted.length), 1);
+  });
+});
+
+test("auto sends nothing on a scrollable page under four viewports", async () => {
+  // why: a short page needs no progress check-in.
+  // catches: treating half scroll as enough regardless of page height.
+  await withHost(async (page, app, preview) => {
+    await mountTelemetry(page, app, shortPage, true, "auto");
+    await scrollThrough(page, preview);
+    const saved = await page.evaluate(() => window.contexts.at(-1).structuredContent.page);
+    assert.ok(saved.documentHeight < 4 * saved.viewportHeight && saved.documentHeight > saved.viewportHeight, JSON.stringify(saved));
+    assert.equal(await page.evaluate(() => window.accepted.length), 0);
+  });
+});
+
+test("auto sends nothing on a page that fits even after half the items are touched", async () => {
+  // why: the touched-items signal belongs to "on" only.
+  // catches: auto keeping the short-page item count.
+  await withHost(async (page, app, preview) => {
+    await mountTelemetry(page, app, fitPage, true, "auto");
+    for (const name of ["A", "B", "C"]) await preview.locator('[data-name="' + name + '"]').tap();
+    await waitForContext(page, state => state.items?.C);
+    assert.equal(await page.evaluate(() => window.accepted.length), 0);
+  });
+});
+
+test("off never sends the halfway notice but Done still sends feedback", async () => {
+  // why: agents turn the check-in off for pages they expect to iterate on.
+  // catches: off suppressing Done or still sending at half scroll or half the items.
+  await withHost(async (page, app, preview) => {
+    await mountTelemetry(page, app, longPage, true, "off");
+    await app.getByRole("button", { name: "Feedback" }).tap();
+    await leaveNote(app, preview.locator("#target"), "Kept for Done.");
+    await scrollThrough(page, preview);
+    assert.equal(await page.evaluate(() => window.accepted.length), 0);
+    await app.getByRole("button", { name: "Done" }).tap();
+    await page.waitForFunction(() => window.accepted.length === 1);
+    assert.match(await page.evaluate(() => window.accepted[0]), /Kept for Done\./);
+  });
+});
+
+test("an unknown halfway value behaves as auto", async () => {
+  // why: a bad agent argument must not crash or force the notice on.
+  // catches: treating any truthy value as on.
+  await withHost(async (page, app, preview) => {
+    await mountTelemetry(page, app, shortPage, true, "sometimes");
+    await scrollThrough(page, preview);
+    assert.equal(await page.evaluate(() => window.accepted.length), 0);
+  });
+});
 
 test("scrolling past halfway sends once and Done sends only later feedback", async () => {
   // why: the agent can start with the first batch and gets only new work at Done.
@@ -465,7 +543,7 @@ test("a declined halfway confirmation stays once per saved version and Done can 
     await page.evaluate(() => {
       window.decline = true;
       window.mount("fullscreen", false, "v2",
-        '<!doctype html><button id="target">Target</button><div style="height:2200px"></div>');
+        '<!doctype html><button id="target">Target</button><div style="height:2200px"></div>', "on");
     });
     await app.getByRole("button", { name: "Feedback" }).tap();
     await leaveNote(app, preview.locator("#target"), "Awaiting approval.");

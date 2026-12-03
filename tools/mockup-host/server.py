@@ -17,6 +17,12 @@ MAX_BYTES = 5 * 1024 * 1024
 URI = "ui://mockup-host/shell"
 MIME = "text/html;profile=mcp-app"
 PATH_GUIDANCE = f"Use an absolute path to an existing .html file under {REPOS}/*.research/."
+HALFWAY_GUIDANCE = (
+    "halfway sets when the reviewer's notes are sent before Done: \"off\" for short pages, mock-ups "
+    "with few sections, or ones you expect to iterate on quickly; \"on\" for long reviews (sends at "
+    "half scroll, or when half the named items are touched on a page that fits); \"auto\" (default) "
+    "sends once, at half scroll, only when the page is at least 4x the viewport height."
+)
 READ_ONLY = types.ToolAnnotations(
     readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
 )
@@ -84,8 +90,13 @@ async def list_tools():
         types.Tool(
             name="open_mockup",
             title="Open mock-up",
-            description=f"Show a full-screen mock-up launcher with feedback. {PATH_GUIDANCE}",
-            inputSchema=schema(title={"type": "string"}, version={"type": "string"}),
+            description=f"Show a full-screen mock-up launcher with feedback. {PATH_GUIDANCE} {HALFWAY_GUIDANCE}",
+            inputSchema=schema(
+                title={"type": "string"},
+                version={"type": "string"},
+                halfway={"type": "string", "enum": ["on", "off", "auto"], "default": "auto",
+                         "description": HALFWAY_GUIDANCE},
+            ),
             annotations=READ_ONLY,
             _meta={"ui": {"resourceUri": URI, "visibility": ["model"]}},
         ),

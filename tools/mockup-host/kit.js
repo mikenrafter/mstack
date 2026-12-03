@@ -35,6 +35,7 @@
   let lastScrollWrite = -Infinity;
   let scrollable = false;
   let observedMax = 0;
+  let halfwayMode = "auto";
   let newestItemChange = 0;
 
   function post(message) {
@@ -144,12 +145,18 @@
     return null;
   }
 
+  // "auto" asks only on pages at least four viewports tall; "on" also counts touched items on a short page.
+  function halfwayDue() {
+    const { documentHeight, viewportHeight } = state.page;
+    if (halfwayMode === "off" || state.halfwayRequested) return false;
+    if (halfwayMode === "auto") return viewportHeight > 0 && documentHeight >= 4 * viewportHeight && observedMax >= 0.5;
+    return observedMax >= 0.5 ||
+      (viewportHeight > 0 && !scrollable && (!editing || !state.selection) &&
+        namedItems.length > 0 && namedItems.filter(name => touchedNames.has(name)).length * 2 >= namedItems.length);
+  }
+
   function saveProgress(checkHalfway = true) {
-    const { viewportHeight } = state.page;
-    const halfway = checkHalfway && !state.halfwayRequested && !sending &&
-      context.displayMode === "fullscreen" && (observedMax >= 0.5 ||
-        (viewportHeight > 0 && !scrollable && (!editing || !state.selection) &&
-          namedItems.length > 0 && namedItems.filter(name => touchedNames.has(name)).length * 2 >= namedItems.length));
+    const halfway = checkHalfway && !sending && context.displayMode === "fullscreen" && halfwayDue();
     if (halfway) state = { ...state, halfwayRequested: true };
     persist(state);
     if (halfway) void sendFeedback(true);
@@ -190,7 +197,7 @@
   function flushScroll(checkHalfway = true) {
     clearTimeout(scrollTimer);
     scrollTimer = undefined;
-    if (!scrollDirty && !(checkHalfway && observedMax >= 0.5 && !state.halfwayRequested)) return;
+    if (!scrollDirty && !(checkHalfway && observedMax >= 0.5 && halfwayDue())) return;
     lastScrollWrite = performance.now();
     saveProgress(checkHalfway);
   }
@@ -230,7 +237,8 @@
   }
 
   function loadState(args) {
-    const { path, title = "", version = "" } = args;
+    const { path, title = "", version = "", halfway = "auto" } = args;
+    halfwayMode = ["on", "off", "auto"].includes(halfway) ? halfway : "auto";
     const page = {
       path, title: title.trim() || path.split("/").at(-1), version: version.trim(),
       documentHeight: 0, viewportHeight: 0,

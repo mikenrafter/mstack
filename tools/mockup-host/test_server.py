@@ -123,6 +123,29 @@ class MockupHostTests(unittest.TestCase):
         self.assertTrue(tools["mockup_page"].annotations.readOnlyHint)
 
     @mcp_test
+    async def test_open_mockup_declares_halfway_modes(self):
+        # why: agents choose the halfway notice from the tool schema alone.
+        # catches: dropping an enum value, changing the default, or failing to accept each mode.
+        tools = {tool.name: tool for tool in (await self.client.list_tools()).tools}
+        halfway = tools["open_mockup"].inputSchema["properties"]["halfway"]
+        self.assertEqual(halfway["enum"], ["on", "off", "auto"])
+        self.assertEqual(halfway["default"], "auto")
+        self.assertIn("short", halfway["description"])
+        self.assertNotIn("halfway", tools["open_mockup"].inputSchema["required"])
+        for mode in ("on", "off", "auto"):
+            with self.subTest(mode=mode):
+                result = await self.client.call_tool("open_mockup", {"path": str(self.page), "halfway": mode})
+                self.assertFalse(result.isError)
+
+    @mcp_test
+    async def test_shell_bundles_the_halfway_modes(self):
+        # why: the kit reads halfway from the tool input the shell receives.
+        # catches: a shell served without the mode handling.
+        shell, = (await self.client.read_resource("ui://mockup-host/shell")).contents
+        self.assertIn('halfwayMode', shell.text)
+        self.assertIn("4 * viewportHeight", shell.text)
+
+    @mcp_test
     async def test_app_fetch_returns_requested_html_verbatim(self):
         # why: old launchers use their own path and mock-up scripts need the original HTML.
         # catches: a shared last-opened path or conversion of line endings and Unicode.
