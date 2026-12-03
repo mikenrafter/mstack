@@ -285,39 +285,17 @@ every later call until removed. The rules live in
 Do not edit `boat-budget` unless the owner asked; a deleted default is not
 brought back.
 
-### Claude and Sol budget
+### Claude, Sol and Neon budget
 
-Read each window separately. Claude has a 5-hour and a weekly limit; this
-Codex plan currently has only a weekly limit. Use three advisories, each low
-at 15% left or less:
+vigil polls provider usage itself while a hold is live and shows each window in advice and in
+`vigil usage` (Claude 5-hour and weekly, Codex weekly, Antigravity's Claude/GPT and Gemini pools).
+A failed or stale poll reads `unknown` with its reason, never an older number. Pass
+`--meta model=<id>` and, for a run outside its home harness, `--meta harness=<name>` on
+`hold add`, so the dispatch forecast uses the right pool. The role switches for a low window are in
+build-loop `references/budget.md`.
 
-- `claude-budget-5h`: wait for its reset or shift work to Sol for now.
-- `claude-budget-weekly`: switch Claude's build-loop roles for the rest of the
-  week, until the weekly reset.
-- `codex-budget-weekly`: switch Sol's build-loop roles for the rest of the
-  week, until the weekly reset.
-- `antigravity-budget-5h` and `antigravity-budget-weekly` (Gemini Neon, low at
-  20%): hold new Neon runs until the reset, or move them to a family with
-  headroom. The probe is `mstack/bin/antigravity-budget-probe --window
-  5h|weekly`, which reads `agy /usage` through T3's Antigravity profile.
-  Neon sessions get the 270 s keepalive window: their cache TTL is unmeasured.
-
-`usage-budget-probe ClaudeCode --window 5h`, `usage-budget-probe ClaudeCode
---window weekly`, and `usage-budget-probe Codex --window weekly` report the
-selected window's `pct_left`, `on_credits`, and `resets_at`. `windows` preserves
-uw's window descriptor and duration. Without `--window`, the original keys
-still describe the tightest window across the provider, so a combined reading
-cannot tell you how long a role switch should last.
-
-The owner or orchestrator adds these only when asked. Retire `claude-budget`
-and `codex-budget` after adding the replacements to avoid contradictory role
-advice. Probe argv accepts `--window` directly. Vigil message placeholders are
-numeric, so name the window in the message and read reset timestamps from the
-probe. Exit 3 means unavailable, including `no such window` when uw does not
-report the requested duration. Treat unavailable as unknown and keep current
-roles. A healthy 5-hour window never overrides a low weekly window; return to
-default roles at a phase boundary only when every relevant window has recovered.
-See build-loop's `references/budget.md`, B5.
+Do not add `usage-budget-probe` or `antigravity-budget-probe` advisories: vigil warns
+(`usage-legacy-advisories`) when one is configured, because they repeat uw's stale readings.
 
 ## Going cold: the work is done
 

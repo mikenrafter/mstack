@@ -43,26 +43,24 @@ advisory; at 14% left the orchestrator's next dispatch gets one forecast line sa
 run fits before the window resets, and a run that does not fit is flagged before dispatch.
 
 
-- Low `claude-budget-5h`: wait until its reset or shift work to Sol for now.
-- Low `claude-budget-weekly`: switch Claude's roles for the rest of the week,
-  until its weekly reset.
-- Low `codex-budget-weekly`: switch Sol's roles for the rest of the week,
-  until its weekly reset. This Codex plan has no 5-hour limit.
-- Low `antigravity-budget-5h` or `-weekly`: Neon's implementer and
-  reviewer slots go back to Sonnet/Sol/Opus by their own budgets. The Pro plan
-  carries about one busy Neon thread at a time.
+vigil reads every provider's windows itself (`vigil usage`; vigil `docs/integrations.md`, "Provider usage"):
+Claude 5-hour and weekly, Codex weekly, and Antigravity's Claude/GPT and Gemini pools. A window
+reads `unknown` with its reason, never an older number. The run's harness picks the pool, not the
+model name: a Claude model run through Antigravity draws on Antigravity's Claude/GPT pool.
 
-Read `resets_at` with `usage-budget-probe ClaudeCode --window 5h`,
-`usage-budget-probe ClaudeCode --window weekly`, or `usage-budget-probe Codex
---window weekly`. Do not infer weekly headroom from the combined `pct_left`.
-Missing windows or adapter failures are unavailable, not recovered; keep current
-roles when unknown.
+- Low Claude 5-hour: wait until its reset or shift work to Sol for now.
+- Low Claude weekly: switch Claude's roles for the rest of the week, until its weekly reset.
+- Low Codex weekly: switch Sol's roles for the rest of the week, until its weekly reset.
+- Low Antigravity pool: Neon's implementer and reviewer slots go back to Sonnet/Sol/Opus by their
+  own budgets. The Pro plan carries about one busy Neon thread at a time.
+
+`vigil usage --json` gives each window's `resets_at`. An `unknown` window keeps current roles.
 
 Return to default roles (Sonnet and Sol alternating, Sol leaning to red, Opus orchestrating)
 at the next phase boundary once all relevant windows have recovered. A 5-hour
 reset or `on_credits: false` alone does not clear a low weekly window. Say the
-switch in the next phase's role statement. Replace the old combined
-`claude-budget` and `codex-budget` advisories with the three named windows.
+switch in the next phase's role statement. The uw-backed `*-budget-*` advisories are retired
+(owner, 2026-12-03): they served stale readings.
 
 ## Heavy work (§8-9)
 
