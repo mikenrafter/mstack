@@ -59,6 +59,11 @@ def is_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def is_finite(value):
+    # JSON parses an out-of-range exponent such as 1e309 to infinity. Integers are exact, so they stay finite.
+    return not isinstance(value, float) or math.isfinite(value)
+
+
 def load_bounds(path, bundled):
     data = read_json(path, "bounds file", bundled)
     problem = None
@@ -72,7 +77,15 @@ def load_bounds(path, bundled):
         for metric in METRICS:
             entry = data["bounds"].get(metric)
             if not (isinstance(entry, dict) and is_number(entry.get("min"))
-                    and is_number(entry.get("max")) and 0 <= entry["min"] <= entry["max"]):
+                    and is_number(entry.get("max"))):
+                problem = f"bounds.{metric} needs numeric min <= max, both at least 0"
+                break
+            # tq-mutant M-121 skip-the-branch assumes=A-21 killed-by=test_a_bounds_file_with_a_non_finite_number_fails_before_the_draft_is_read
+            # | if False:
+            if not (is_finite(entry["min"]) and is_finite(entry["max"])):
+                problem = f"bounds.{metric} needs finite numbers, but min or max is out of range"
+                break
+            if not 0 <= entry["min"] <= entry["max"]:
                 problem = f"bounds.{metric} needs numeric min <= max, both at least 0"
                 break
     if problem:
@@ -644,12 +657,20 @@ def check_vale(analysis):
 
 # ---------------------------------------------------------------- main
 
-def build_report(args):
+def read_draft(path):
     try:
-        source = Path(args.draft).read_bytes()
+        source = Path(path).read_bytes()
         source.decode("utf-8")
     except (OSError, UnicodeDecodeError) as error:
-        raise StartupError(f"cannot read draft {args.draft}: {error}")
+        raise StartupError(f"cannot read draft {path}: {error}")
+    return source
+
+
+def build_report(args):
+    # Bounds are checked before the draft, so a bad tuning file fails the same way for every draft.
+    # tq-mutant M-122 order assumes=A-22 killed-by=test_a_bounds_file_with_a_non_finite_number_fails_before_the_draft_is_read
+    # | source = read_draft(args.draft)
+    # | if args.bounds is None:
     if args.bounds is None:
         # tq-mutant M-112 wrong-constant assumes=A-12 killed-by=test_omitting_bounds_uses_the_shipped_untuned_defaults
         # | bounds = load_bounds(DATA / "bounds.json", bundled=True) | {"status": "provisional"}
@@ -658,6 +679,7 @@ def build_report(args):
         # tq-mutant M-107 wrong-fallback assumes=A-07 killed-by=test_missing_explicit_bounds_fails_with_the_path_in_stderr
         # | bounds = load_bounds(args.bounds if Path(args.bounds).is_file() else DATA / "bounds.json", bundled=False)
         bounds = load_bounds(args.bounds, bundled=False)
+    source = read_draft(args.draft)
     glossary = read_glossary(args.glossary)
     analysis = Analysis(source)
     findings, checks = check_bounds(analysis, bounds)
