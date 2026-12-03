@@ -111,6 +111,11 @@ chat and the orchestrator saves the file. It ranks differences by how much the o
 would notice. Fix the top ones before the owner looks. The orchestrator compares at least one pair
 itself, and never forwards screenshots it hasn't compared.
 
+Screenshots show looks, not behaviour. A build also waits for the real-path coverage list
+(`phases.md` §5): each added interaction named with the autonomous test that runs it on its
+shipped path, passing on that exact build (owner, 2026-12-03, after a pilot APK crashed on its
+first sideways drag).
+
 ## Sol UI harness (trial, owner 2026-12-02)
 
 Sol gets technical details right and loses the mock-up's direction. Its review-automata renderer

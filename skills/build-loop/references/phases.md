@@ -86,6 +86,17 @@ guards. Commit each phase before the next.
 correct, within the launch budget. A green implementer that
 edits a red test says so in its report; the edit becomes a review finding.
 
+**Real-path coverage (owner, 2026-12-03).** Every interaction a change adds is exercised by an
+autonomous test that runs the code path it ships on. Unit and component tests with mocks are the
+default. Add an end-to-end test on the built app (emulator, simulator or browser, asserted by
+machine through the UI tree, state and logs, never by a person) only where those cannot reach the
+path: build-time transforms (worklets, compilers), native gesture or keyboard arbitration, platform
+bridges, real navigation. Before shipping, list each added interaction with the test that covers
+it; an interaction with no test that runs its real path blocks delivery. Test: the composer-gestures
+pilot's list marks the thread-switch drag as needing an end-to-end test (its worklet transform is out
+of the unit tests' reach), that test fails on the build that crashed the owner's phone and passes on
+the fix, and the scrub maths and badge counting stay unit-tested with no extra emulator test.
+
 **Commit hygiene.** Check `git diff --cached --stat` before every commit; in
 a shared tree use `git commit --only -- <paths>`.
 
