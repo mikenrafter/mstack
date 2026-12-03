@@ -720,6 +720,29 @@ class CopyLint(unittest.TestCase):
                 row, = findings_of(json.loads(process.stdout), "vale")
                 self.assertEqual((row.get("placed"), row["span"]), (False, None))
 
+    def test_vale_fallback_does_not_place_a_phrase_inside_a_longer_word(self):
+        # WHY: CLAIM(copy-lint-vale-spans) Vale's word-bounded phrase cannot start in "Spin"
+        # or end within "toaster", even if an earlier source substring matches its text.
+        # reaches: when the line contains an earlier partial-word copy, then the alert finds the whole phrase.
+        # catches: M-142 takes an earlier copy inside a longer word.
+        formatted = "in **order** to"
+        for prefix in ("Spin order to continue", "Read the in order toaster manual"):
+            source = f"{prefix}, then use this {formatted} save.\n"
+            with self.subTest(prefix=prefix):
+                self.assertEqual(self.vale_rows(source), [(formatted, span_of(source, formatted))])
+
+    def test_vale_columns_cannot_place_a_phrase_inside_a_longer_word(self):
+        # WHY: CLAIM(copy-lint-vale-spans) exact columns must point at a whole phrase.
+        # reaches: when exact columns land inside a word, then the eligible formatted copy gets the span.
+        # catches: M-142 trusts the exact substring even inside a longer word.
+        formatted = "in **order** to"
+        source = f"Spin order to continue, then use this {formatted} save.\n"
+        process = self.run_with_vale_alerts(source, (1, [3, 13]))
+        self.assertEqual(process.returncode, 0, process.stderr)
+        rows = findings_of(json.loads(process.stdout), "vale")
+        self.assertEqual([(row["text"], row["span"]) for row in rows],
+                         [(formatted, span_of(source, formatted))])
+
     def test_vale_alert_spanning_a_titled_link_maps_to_the_literal_span(self):
         # WHY: CLAIM(copy-lint-vale-spans) a link title is part of the link markup, so a phrase that
         # runs through "[order](guide.md "title")" still maps to its own source bytes.
