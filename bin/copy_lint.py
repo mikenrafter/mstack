@@ -601,6 +601,58 @@ def check_figurative(analysis):
 
 # ---------------------------------------------------------------- vale
 
+# Inline Markdown syntax that can sit between two characters Vale sees as adjacent.
+MARKUP = r"(?:\*+|_+|~+|`+|\\|\[|\]\([^)\s]*\)|</?[A-Za-z][^>]*>)"
+
+
+def rendered_text_pattern(match):
+    """The source form of Vale's rendered text: its characters with inline markup allowed between them."""
+    parts = [r"[ \t]+" if char.isspace() else re.escape(char) for char in match]
+    return re.compile((MARKUP + "*").join(parts))
+
+
+def place_vale_alerts(analysis, alerts):
+    """One half-open (start, end) character span in the draft per alert, in alert order.
+
+    Vale reports a one-based line and an inclusive rune span. When those bytes equal its Match, the
+    alert is placed exactly there. When markup hides the match (the source reads "in **order** to"),
+    Vale reports the whole line instead, so the alert takes the first markup-tolerant match of its text
+    inside that line that no other alert owns. Nothing outside the reported line is ever searched, and an
+    alert that finds no match there stops the run.
+    """
+    text = analysis.text
+    line_starts = [0] + [m.end() for m in re.finditer("\n", text)]
+    spans = [None] * len(alerts)
+    for i, alert in enumerate(alerts):
+        line = alert["Line"]
+        if not 1 <= line <= len(line_starts):
+            raise StartupError(f"Vale reported line {line}, but the draft has {len(line_starts)} lines")
+        first, last = alert["Span"]  # one-based rune columns, last inclusive
+        s, e = line_starts[line - 1] + first - 1, line_starts[line - 1] + last
+        if analysis.slice(s, e) == alert["Match"]:
+            spans[i] = (s, e)
+    claimed = [span for span in spans if span]
+    for i, alert in enumerate(alerts):
+        if spans[i]:
+            continue
+        line = alert["Line"]
+        end = line_starts[line] - 1 if line < len(line_starts) else len(text)
+        # tq-mutant M-113 boundary assumes=A-13 killed-by=test_an_unplaceable_vale_alert_exits_2_instead_of_using_another_line
+        # | for m in rendered_text_pattern(alert["Match"]).finditer(text, line_starts[line - 1]):
+        for m in rendered_text_pattern(alert["Match"]).finditer(text, line_starts[line - 1], end):
+            # tq-mutant M-114 skip-the-branch assumes=A-14 killed-by=test_vale_alerts_on_one_line_claim_different_occurrences
+            # | if False:
+            if any(m.start() < ce and cs < m.end() for cs, ce in claimed):
+                continue
+            spans[i] = m.span()
+            claimed.append(spans[i])
+            break
+        else:
+            raise StartupError(
+                f"cannot place Vale match {alert['Match']!r} from {alert['Check']} on line {line} of the draft")
+    return spans
+
+
 def check_vale(analysis):
     executable = shutil.which("vale")
     if executable is None:
@@ -626,26 +678,14 @@ def check_vale(analysis):
         alerts = next(iter(json.loads(run.stdout or "{}").values()), [])
     except (ValueError, AttributeError) as error:
         raise StartupError(f"vale printed output copy-lint cannot read: {error}")
-    line_starts = [0]
-    for match in re.finditer("\n", analysis.text):
-        line_starts.append(match.end())
-    # tq-mutant M-108 skip-the-branch assumes=A-08 killed-by=test_vale_runs_and_routes_its_matches_to_each_skill replaces=2
-    # | rows = []
-    # | alerts = [a for a in alerts if not a["Check"].startswith("WritingCopy")]
-    # | for alert in alerts:
-    rows = []
     for alert in alerts:
+        if alert["Check"] not in routes:
+            raise StartupError(f"bundled Vale rule {alert['Check']} has no skill route in vale-routes.json")
+    rows = []
+    # tq-mutant M-108 skip-the-branch assumes=A-08 killed-by=test_vale_runs_and_routes_its_matches_to_each_skill replaces=1
+    # | for alert, (s, e) in [x for x in zip(alerts, place_vale_alerts(analysis, alerts)) if not x[0]["Check"].startswith("WritingCopy")]:
+    for alert, (s, e) in zip(alerts, place_vale_alerts(analysis, alerts)):
         check = alert["Check"]
-        if check not in routes:
-            raise StartupError(f"bundled Vale rule {check} has no skill route in vale-routes.json")
-        line_start = line_starts[alert["Line"] - 1]
-        first, last = alert["Span"]  # one-based rune columns, last inclusive
-        s, e = line_start + first - 1, line_start + last
-        if analysis.slice(s, e) != alert["Match"]:
-            s = analysis.text.find(alert["Match"], line_start)
-            if s < 0:
-                raise StartupError(f"cannot place Vale match {alert['Match']!r} from {check} in the draft")
-            e = s + len(alert["Match"])
         rows.append({
             "type": "vale", "evidence": f"vale:{check}", "span": analysis.span_of(s, e),
             "text": analysis.slice(s, e), "bound": None, "severity": "advice",
