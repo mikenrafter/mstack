@@ -102,3 +102,24 @@ a shared tree use `git commit --only -- <paths>`.
 
 **Crash or cut-off.** If a run dies or ends without a report, read the diff,
 run the tests and judge the state yourself. Do not trust silence or a stale report.
+
+## 5a. Pace (owner, 2026-12-03)
+
+Slowdowns come from the number of serial steps and each step's fixed cost, not from slow workers
+(slice 6 of review-automata: 14 handoffs, a 30-minute wait for the Claude slot, a full Boat check
+after every nit). Four rules:
+
+1. **Verification tiers.** Fix and nit rounds run the focused tests, lint and the slice gate.
+   Full suites and byte or golden captures run at slice close and at holdout release.
+2. **Warm Boat checkout.** Keep one prepared clone per slice on Boat (dependencies installed) and
+   `git fetch` + `git checkout <sha>` each new commit instead of a fresh clone and reinstall.
+   Checkout updates file times, so the stale-copy quirk does not apply.
+3. **Settle open spec questions at red.** The red report lists every behaviour the intent leaves
+   open, with a proposed answer. The orchestrator rules on each before green starts. Holdouts
+   assert only stated or ruled behaviour.
+4. **Time box in every brief.** Each brief states the run's P50 and P80 (`agentpace estimate-run`)
+   and says: at 2x P80, stop, write the report and say what is left.
+
+Test: the next slice's fix-round reports show focused runs, not full suites; its Boat runs reuse one
+clone; its red report has an "Open questions" list answered before green; every brief carries P50,
+P80 and the stop line.
