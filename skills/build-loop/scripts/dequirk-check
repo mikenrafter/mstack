@@ -1,2 +1,188 @@
 #!/usr/bin/env python3
-"""Check a model brief and its dequirk checklist."""
+"""Check the quoted quirk lines and injections in a model brief."""
+import argparse
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+REFERENCES = Path(__file__).resolve().parents[1] / "references"
+MODEL_FILES = {"sol": "quirks-sol.md", "neon": "quirks-neon.md", "sonnet": "quirks.md"}
+IMPLEMENTATION_ROLES = ("red", "green", "fix")
+ROLES = (*IMPLEMENTATION_ROLES, "review", "spec", "research")
+
+BEHAVIOUR_MAP = "mstack.research/unified-fields/sol-behaviour-map.md"
+# Phrases and source lines from the Injection and trigger column under "What to transplant".
+INJECTIONS = {
+    "receipt": (13, "Use the receipt for the requested property before sending. "
+                    "Lead with the unresolved requirement when one remains."),
+    "terminal": (14, "Take the next authorized runnable step. For real waits, register the supported "
+                     "resumption. End after the verified terminal event."),
+    "baseline": (15, "Find the active baseline, shipped entry point and preceding owner decision. "
+                     "Carry forward the inherited artifact and constraints. "
+                     "Resolve cheap ambiguity from local evidence before asking."),
+    "correction": (16, "Record what changed, what remains an open decision, and what work follows "
+                       "from the change. Reopen a settled choice when new evidence changes its "
+                       "cost or correctness."),
+    "tool": (17, "Use actual tool state for the requested property. "
+                 "If unavailable, state the limit before making additional calls."),
+    "review-fields": (18, "require contract, observed, consequence, required_for_bar fields for "
+                          "material findings."),
+}
+IMPLEMENTATION_INJECTIONS = ("receipt", "terminal", "baseline", "tool")
+ROLE_INJECTIONS = {
+    **dict.fromkeys(IMPLEMENTATION_ROLES, IMPLEMENTATION_INJECTIONS),
+    "review": ("review-fields", "terminal"),
+}
+
+SONNET_SECTION = re.compile(
+    r"^##[ \t]+Claude Sonnet as a T3 delegate\b[^\n]*\n(.*?)(?=^##[ \t]|\Z)",
+    re.M | re.S,
+)
+ENTRY = re.compile(r"^\*\*([^*\n]+)\*\*[^\n]*(.*?)(?=^\*\*|\Z)", re.M | re.S)
+ROLE_FIELD = re.compile(r"^- Roles:[ \t]*(.*)", re.M)
+BRIEF_LINE = re.compile(r'^- Brief line:[ \t]*"([^"]+)"', re.M)
+BRIEF_LIST = re.compile(r"^- Brief lines:[ \t]*\n((?:[ \t]+[^\n]*\n?)*)", re.M)
+LIST_ITEM = re.compile(r'^[ \t]+-[ \t]+"([^"]+)"', re.M)
+PLACEHOLDER = re.compile(r"<[^<>\n]+>")
+CHECKLIST_ROW = re.compile(r"^([0-9]+)[.)](?:[ \t]+(.*)|$)")
+LAYERS = ("1", "2", "3", "4", "5", "6")
+LAYER_TEXT = "layer text or N/A: <reason>"
+
+
+@dataclass(frozen=True)
+class Requirement:
+    item: str
+    expected: str
+    locator: str
+
+    def diagnostic(self):
+        return f"{self.item}: {self.expected} ({self.locator})"
+
+
+def quoted_lines(body):
+    for match in BRIEF_LINE.finditer(body):
+        yield match.start(), match[1]
+    for field in BRIEF_LIST.finditer(body):
+        for item in LIST_ITEM.finditer(field[1]):
+            yield field.start(1) + item.start(), item[1]
+
+
+def quirk_lines(model, role):
+    """Read applicable quoted lines and retain their original file offsets."""
+    path = REFERENCES / MODEL_FILES[model]
+    source = path.read_text(encoding="utf-8")
+    start, end = 0, len(source)
+    if model == "sonnet":
+        section = SONNET_SECTION.search(source)
+        if section is None:
+            raise ValueError(f"{path}: missing the Claude Sonnet as a T3 delegate section")
+        start, end = section.span(1)
+
+    for entry in ENTRY.finditer(source, start, end):
+        title, body = entry.groups()
+        line = source.count("\n", 0, entry.start()) + 1
+        fields = ROLE_FIELD.findall(body)
+        if len(fields) != 1:
+            raise ValueError(f"{path}:{line}: expected one Roles field for {title}")
+        roles = {name.strip() for name in fields[0].split(",")}
+        if roles != {"all"} and not roles <= {*ROLES, "direct"}:
+            raise ValueError(f"{path}:{line}: invalid Roles field for {title}: {fields[0]}")
+        if "all" not in roles and role not in roles:
+            continue
+
+        item = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+        for offset, phrase in sorted(quoted_lines(body)):
+            line = source.count("\n", 0, entry.start(2) + offset) + 1
+            yield Requirement(item, " ".join(phrase.split()), f"{path}:{line}")
+
+
+def normalized(text):
+    return "".join(char for char in text.casefold() if char.isalnum())
+
+
+def matches(brief, phrase):
+    fixed_parts = PLACEHOLDER.split(phrase)
+    if len(fixed_parts) == 1:
+        return normalized(phrase) in brief
+    pattern = ".*?".join(re.escape(normalized(part)) for part in fixed_parts)
+    return re.search(pattern, brief) is not None
+
+
+def has_layer_text(text):
+    text = text.strip().replace("*", "").replace("`", "")
+    if text.startswith("[ ]"):
+        return False
+    text = re.sub(r"^\[[xX]\][ \t]*", "", text)
+    if re.match(r"^N/A\b", text, re.I):
+        reason = re.fullmatch(r"N/A[ \t]*:[ \t]*(.*)", text, re.I)
+        return reason is not None and bool(normalized(reason[1]))
+    return bool(normalized(text))
+
+
+def checklist_errors(path):
+    lines = path.read_text(encoding="utf-8").splitlines()
+    seen = set()
+    for line, text in enumerate(lines, 1):
+        match = CHECKLIST_ROW.match(text)
+        if match is None:
+            continue
+        layer, content = match.groups()
+        locator = f"{path}:{line}"
+        if layer not in LAYERS:
+            yield Requirement(f"checklist-{layer}", "a layer numbered 1 through 6", locator)
+        elif layer in seen:
+            yield Requirement(f"checklist-{layer}", "one entry for this layer", locator)
+        elif not has_layer_text(content or ""):
+            yield Requirement(f"checklist-{layer}", LAYER_TEXT, locator)
+        seen.add(layer)
+
+    for layer in LAYERS:
+        if layer not in seen:
+            yield Requirement(f"checklist-{layer}", LAYER_TEXT, f"{path}:{len(lines) or 1}")
+
+
+def injection_ids(value):
+    items = tuple(item.strip() for item in value.split(","))
+    for item in items:
+        if item not in INJECTIONS:
+            choices = ", ".join(INJECTIONS)
+            raise argparse.ArgumentTypeError(f"unknown injection {item!r}. Choose from {choices}.")
+    return items
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("brief", type=Path)
+    parser.add_argument("--model", choices=MODEL_FILES, required=True)
+    parser.add_argument("--role", choices=ROLES, required=True)
+    parser.add_argument(
+        "--injections", type=injection_ids, default=(), metavar="ID,ID",
+        help="add to the role defaults. Choices are " + ", ".join(INJECTIONS),
+    )
+    parser.add_argument(
+        "--checklist", type=Path, metavar="RUN-dequirk.md",
+        help="also check the six numbered layers in this checklist",
+    )
+    args = parser.parse_args()
+
+    try:
+        brief = normalized(args.brief.read_text(encoding="utf-8"))
+        requirements = list(quirk_lines(args.model, args.role))
+        requested = set(ROLE_INJECTIONS.get(args.role, ())).union(args.injections)
+        requirements.extend(
+            Requirement(item, phrase, f"{BEHAVIOUR_MAP}:{line}")
+            for item, (line, phrase) in INJECTIONS.items() if item in requested
+        )
+        errors = [requirement for requirement in requirements if not matches(brief, requirement.expected)]
+        if args.checklist is not None:
+            errors.extend(checklist_errors(args.checklist))
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+
+    for error in errors:
+        print(error.diagnostic())
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

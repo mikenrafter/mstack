@@ -59,6 +59,7 @@ with a quirks file is dequirked: all response fields of each applicable entry, n
 **Takes the orchestrator for the owner.** A Sonnet 5.5 implementer answered the orchestrator's
 plan request with `send_to_user` and kept its chat to "continuing", so the plan never reached the
 orchestrator until a second check-in.
+- Roles: all
 - Detect: a check-in gets no chat answer, or the delegate's activity shows an owner-facing tool call.
 - Brief line: "Messages in this thread come from the orchestrator, not the owner; the owner does not read it. Answer in plain chat text, never with send_to_user or any other owner-facing tool."
 - Orchestrator: open every message to a delegate with the sender header (`dialogue.md`, "Sender header").
@@ -67,6 +68,7 @@ orchestrator until a second check-in.
 
 **Polls a Boat job with `sleep`.** Sonnet 5.5 waited on a running Boat job with `sleep N; boat
 exec …`; the harness blocks foreground sleep, and it then attached to the job instead.
+- Roles: all
 - Detect: a blocked `sleep` call followed by a Boat command in the transcript.
 - Brief line: "To wait on a Boat job, attach to it or check its status by job ID; never sleep and poll."
 - Orchestrator: none beyond the brief line; the harness already blocks it.

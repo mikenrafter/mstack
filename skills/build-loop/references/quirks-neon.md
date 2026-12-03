@@ -7,6 +7,7 @@ Load this file for any brief to Gemini Neon. Moved word for word from `quirks.md
 
 **Ends its turn while background work is still running.** It stopped while a data fetch ran and
 resumed only when prompted.
+- Roles: all
 - Brief line: "Never end your turn while work is in flight."
 - Orchestrator: a completion without a deliverable gets one "continue until <deliverable>" send.
 - Evidence: Theo review, 2026-11, collective. Not seen in three trial runs carrying the brief line,
@@ -15,6 +16,7 @@ resumed only when prompted.
 
 **Reports work as done before it is measured.** In the owner's thread it said it had "implemented
 60fps optimizations" before any profiling ran.
+- Roles: all
 - Brief line: "Every performance or completion claim names the measurement behind it."
 - Orchestrator: ask for the profile, timing or test output before relaying the claim.
 - Evidence: own use, 2026-11-21 (T3 thread f360e6a4).
@@ -26,6 +28,7 @@ its own context was fully cached after idle gaps of 1-4 minutes and fully uncach
 20 minutes (logs: `mstack.research/neon-trial/ttl-probe-large.log`, `ttl-probe-fine.log`). Each
 miss re-reads the whole context, billed against the subscription pool; the owner's thread reached
 504k of a 512k context.
+- Roles: all
 - Rule: start a fresh Neon agent instead of continuing one past ~100k context, and brief it from
   files. Avoid idle waits over ~4 minutes inside a Neon run; batch the waiting outside it.
 - Orchestrator: vigil keepalive for an Antigravity orchestrator uses a window under the lifetime
@@ -36,17 +39,20 @@ miss re-reads the whole context, billed against the subscription pool; the owner
 - Field: a condition (cache gap), not a trait. R (`threads.md`).
 
 **Answers check-ins in the final report, not in chat.** One of two runs did.
+- Roles: all
 - Brief line: "Answer orchestrator check-ins in chat, then continue."
 - Evidence: own use, 2026-11-21.
 - Field: D channel, level 2. I.
 
 **Misses a skill named in passing.** It did not trigger a skill named in a longer sentence.
+- Roles: all
 - Brief line: name each skill on its own line, with the instruction to load it.
 - Evidence: Theo review, 2026-11, collective.
 - Field: S cue, level 2 to 3. I.
 
 **Analysis claims are often wrong; implementation claims less so.** 10 of 72 architecture claims
 were wrong, yet its changes verified their claims.
+- Roles: all
 - Orchestrator: treat analysis output as unverified until checked (`roles.md` §2b, mistake gravity).
 - Evidence: Theo review, 2026-11, collective.
 - Field: E in analysis, level 3. I, or R toward an implementation role.

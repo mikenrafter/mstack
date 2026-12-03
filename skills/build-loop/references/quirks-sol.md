@@ -7,6 +7,7 @@ Load this file for any brief to Sol. Moved word for word from `quirks.md` on 202
 
 **Prints its verdict, then keeps running.** A review child writes its `VERDICT:` line, then works
 on for hours. The parent waits on a run that has finished in substance.
+- Roles: review
 - Detect: vigil `item overdue` on a Sol review item.
 - Brief line: "End your turn right after the VERDICT line."
 - Orchestrator: on the first overdue note, read the child once (`t3_thread_read`, small limit).
@@ -18,6 +19,7 @@ on for hours. The parent waits on a run that has finished in substance.
 
 **Builds heavy toolchains wherever it stands.** It runs `nix develop` / `cargo` / `nix build` on
 the local host, which filled `/` on nixed (2026-11-19).
+- Roles: all
 - Brief line: "Heavy builds run on Boat (or qex); keep ≥1 GB free on /."
 - Orchestrator: before launching, name the build host in the brief. On a disk-full report,
   `nix-store --gc` and resume, never restart.
@@ -25,18 +27,22 @@ the local host, which filled `/` on nixed (2026-11-19).
 - Field: S host, level 4 to 5 (filled `/`). I.
 
 **Lacks UX judgement.** It cannot judge whether a screen serves its purpose (owner, 2026-11-28).
+- Roles: review
 - Orchestrator: never use it as the UI fidelity reviewer (`ui.md`, gate) or to judge a mock-up.
 - Field: E on visual judgement. R (another model reviews fidelity).
 
 **Never writes the press release.** This is a role rule, not a quirk (`front.md` §1b).
+- Roles: all
 - Field: H (role rule).
 
 **Commits fail in T3 sandboxes.** Codex mounts `.git` read-only (`sol.md` §4).
+- Roles: all
 - Orchestrator: bundle-and-unbundle, as written there.
 - Field: H (sandbox). I (bundle route).
 
 **Drops mock-up details on the way to the build.** Elements, states and interactions in a
 signed-off mock-up go missing from Sol's implementation (owner, 2026-12-01).
+- Roles: green, fix
 - Field: S inherit, level 3 to 4.
 - Brief line: "Before coding, list every element, state and interaction in the mock-up. Check each
   off in the build, and name any you dropped and why."
@@ -48,6 +54,7 @@ Sol produces its own version instead (owner, 2026-12-02, two cases in one night)
 #1027 PR body ignored the owner's PR format. The mockup-host kit rebuilt the launcher and colours
 from scratch even though an owner-approved hand version was named as the reference; it used
 non-existent theme variables, and its behaviour-only tests passed.
+- Roles: all
 - Field: S inherit, level 3 to 4.
 - Brief line: "List every rule in <format sources> and every visible property of <reference>, then
   hand back a checklist mapping each one to where your output meets it."
@@ -59,6 +66,7 @@ non-existent theme variables, and its behaviour-only tests passed.
 **Reimplements too eagerly.** It writes new code where existing code already does the job, or
 replaces an inherited artifact (owner, 2026-12-01; the standalone-tour case in
 `mstack.research/retro/sol-corrections-2026-11-30/audit-c.md`).
+- Roles: red, green, fix
 - Field: S reuse, level 3.
 - Brief line: "Name the existing code that already does this, or say in one line why it cannot be
   reused."
@@ -67,6 +75,7 @@ replaces an inherited artifact (owner, 2026-12-01; the standalone-tour case in
 
 **Misreads UI requests.** It builds a different UI change from the one asked for (owner,
 2026-12-01).
+- Roles: green, fix
 - Field: F, plus E visual, level 3.
 - Brief line: "Restate the UI change: what moves, what changes, what stays. Confirm it before
   building, with a sketch when layout is involved."
@@ -77,6 +86,7 @@ replaces an inherited artifact (owner, 2026-12-01; the standalone-tour case in
 **Hard to talk to directly.** The owner reports four things: dense, jargon-heavy replies; running
 ahead on its own reading of the task; losing earlier decisions and terms; and offering no
 recommendation or pushback (owner, 2026-12-01).
+- Roles: direct
 - Field: F, level 2 to 3 per event.
 - Brief lines:
   - "Use the owner's terms (`docs/lexicon.md`) in plain sentences. Define a new term once, or drop it."
