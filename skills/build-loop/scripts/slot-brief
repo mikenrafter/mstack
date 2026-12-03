@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Look up build-loop slot eligibility and check supplied model assignments."""
+
+import argparse
+import json
+from pathlib import Path
+
+MATRIX = Path(__file__).resolve().parents[1] / "references" / "slot-matrix.json"
+REVIEW_SLOTS = {"tier1-reviewer", "tier2-reviewer", "round3-reviewer"}
+HOLDOUT_SLOTS = {"holdout-writer", "holdout-runner"}
+
+
+def pairing_conflicts(args, rules):
+    model = args.model
+    red = model if args.slot == "red" else args.red_author
+    green = model if args.slot == "green" else args.green_author
+    conflicts = []
+
+    if red and red == green and "red-green" in rules:
+        conflicts.append(("red-green", f"Red and green both use {red}. Choose a different model for one seat."))
+
+    if args.slot in REVIEW_SLOTS and model in (red, green, *args.author):
+        conflicts.append(("r2", f"{model} authored part of the reviewed range. Choose an independent reviewer."))
+
+    if args.slot == "spec-gate" and model in (red, *args.author):
+        conflicts.append(("spec", f"{model} authored the red tests, spec or checklist. Choose an independent gate reviewer."))
+
+    if args.slot in HOLDOUT_SLOTS and model == green:
+        conflicts.append(("holdouts", f"{model} authored green. Choose an independent holdout writer or runner."))
+    if args.slot == "holdout-writer" and red and model != red:
+        conflicts.append(("holdouts", f"{red} authored red. Assign the holdout writer to {red}."))
+
+    if args.slot == "ui-fidelity" and model in (green, *args.author):
+        conflicts.append(("ui", f"{model} worked on the build. Choose an independent fidelity reviewer."))
+
+    return [{"id": rule, "message": message} for rule, message in conflicts]
+
+
+def print_brief(brief):
+    print(f"{brief['slot']} / {brief['model']}: {brief['status']}")
+    for key in ("condition", "decision"):
+        if brief[key]:
+            print(brief[key])
+    for conflict in brief["pairing_conflicts"]:
+        print(f"Pairing conflict ({conflict['id']}): {conflict['message']}")
+
+    bundles = [brief, *brief["conditional_interventions"]]
+    for bundle in bundles:
+        if "when" in bundle:
+            print(f"\n{bundle['name']} ({bundle['when']} only)")
+        if bundle["brief_lines"]:
+            print("\nBrief lines", *bundle["brief_lines"], sep="\n")
+        if bundle["orchestrator_checks"]:
+            print("\nOrchestrator checks")
+            for check in bundle["orchestrator_checks"]:
+                print(f"- {check}")
+
+    if brief["pairing_constraints"]:
+        print("\nPairing constraints")
+        for constraint in brief["pairing_constraints"]:
+            print(f"- {constraint['rule']}\n  {constraint['budget_effect']}")
+
+    if brief["trial"]:
+        print("\nTrial plan")
+        for field, label in (
+            ("blocker", "Blocker"), ("smallest_trial", "Run"), ("measure", "Measure"),
+            ("pilot_pass_bar", "Pass"), ("unlocks", "Unlocks"),
+        ):
+            print(f"- {label}: {brief['trial'][field]}")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="Exits 1 for a pairing conflict or a restricted status without --trial. "
+               "Exits 2 for invalid arguments or unreadable matrix data.",
+        allow_abbrev=False,
+    )
+    try:
+        matrix = json.loads(MATRIX.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        parser.error(f"could not read {MATRIX}: {error}")
+
+    models = {model.casefold(): model for model in matrix["models"]}
+
+    def model_name(value):
+        return models.get(value.casefold(), value)
+
+    model_options = {"choices": list(models.values()), "type": model_name}
+    parser.add_argument("--slot", choices=matrix["slots"], required=True)
+    parser.add_argument("--model", required=True, **model_options)
+    parser.add_argument("--red-author", help="red author model. For review, supply only if in range.", **model_options)
+    parser.add_argument("--green-author", help="green author model. For review, supply only if in range.", **model_options)
+    parser.add_argument(
+        "--author", action="append", default=[], **model_options,
+        help="additional author in the reviewed range, author of the spec or checklist, "
+             "or additional author of the UI build. Repeat for each model.",
+    )
+    parser.add_argument("--trial", action="store_true", help="allow a restricted lookup without changing standing")
+    parser.add_argument("--json", action="store_true", help="emit the brief as JSON")
+    args = parser.parse_args()
+
+    cell = matrix["slots"][args.slot][args.model]
+    status = cell["status"]
+    restricted = status in {"never", "not-yet"}
+    decision = None
+    if status == "never":
+        decision = "This slot is pinned by a role rule. There is no documented trial for this pairing."
+    elif status == "not-yet":
+        decision = "Use only as a supervised trial." if args.trial else "Pass --trial to inspect the supervised trial plan."
+
+    constraints = [
+        {key: constraint[key] for key in ("id", "rule", "budget_effect")}
+        for constraint in matrix["pairing_constraints"]
+        if "slots" not in constraint or args.slot in constraint["slots"]
+    ]
+    trial = None
+    trial_lines = []
+    if args.trial and "trial_id" in cell:
+        trial = dict(matrix["trials"][cell["trial_id"]])
+        trial_lines = trial.pop("brief_lines", [])
+
+    brief = {
+        "slot": args.slot,
+        "model": args.model,
+        "status": status,
+        "condition": cell.get("condition"),
+        "decision": decision,
+        "brief_lines": trial_lines,
+        "orchestrator_checks": [],
+        "conditional_interventions": [],
+        "pairing_constraints": constraints,
+        "pairing_conflicts": pairing_conflicts(args, {rule["id"] for rule in constraints}),
+        "trial": trial,
+    }
+    for intervention_id in cell.get("intervention_ids", []):
+        intervention = matrix["interventions"][intervention_id]
+        if "when" in intervention:
+            brief["conditional_interventions"].append(intervention)
+        else:
+            brief["brief_lines"].extend(intervention["brief_lines"])
+            brief["orchestrator_checks"].extend(intervention["orchestrator_checks"])
+
+    if args.json:
+        print(json.dumps(brief, ensure_ascii=False, indent=2))
+    else:
+        print_brief(brief)
+    return int(bool(brief["pairing_conflicts"]) or (restricted and not args.trial))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

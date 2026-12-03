@@ -1,0 +1,882 @@
+{
+  "snapshot_utc": "2026-12-03T12:35:03.926255+00:00",
+  "models": [
+    "Sol",
+    "Opus",
+    "Sonnet",
+    "Fable",
+    "Neon",
+    "Hydrogen"
+  ],
+  "slots": {
+    "orchestrator": {
+      "Sol": {
+        "status": "not-yet",
+        "trial_id": "sol-orch"
+      },
+      "Opus": {
+        "status": "ok"
+      },
+      "Sonnet": {
+        "status": "not-yet",
+        "trial_id": "orchestrator"
+      },
+      "Fable": {
+        "status": "not-yet",
+        "trial_id": "orchestrator"
+      },
+      "Neon": {
+        "status": "not-yet",
+        "trial_id": "orchestrator"
+      },
+      "Hydrogen": {
+        "status": "not-yet",
+        "trial_id": "orchestrator"
+      }
+    },
+    "red": {
+      "Sol": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "sol-build"
+        ]
+      },
+      "Opus": {
+        "status": "ok",
+        "condition": "Document B2 rationale and preserve separation from green and the spec gate."
+      },
+      "Sonnet": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "sonnet-delegate"
+        ]
+      },
+      "Fable": {
+        "status": "not-yet",
+        "trial_id": "red"
+      },
+      "Neon": {
+        "status": "not-yet",
+        "trial_id": "red"
+      },
+      "Hydrogen": {
+        "status": "not-yet",
+        "trial_id": "red"
+      }
+    },
+    "green": {
+      "Sol": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "sol-build",
+          "sol-ui-build"
+        ],
+        "condition": "Apply the UI bundle for UI work. Different model wrote red."
+      },
+      "Opus": {
+        "status": "ok",
+        "condition": "Document B2 rationale and preserve separation from red."
+      },
+      "Sonnet": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "sonnet-delegate"
+        ]
+      },
+      "Fable": {
+        "status": "not-yet",
+        "trial_id": "green"
+      },
+      "Neon": {
+        "status": "not-yet",
+        "trial_id": "green"
+      },
+      "Hydrogen": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "hydrogen-parity"
+        ],
+        "condition": "Only when Sol/Sonnet are busy or low, for a well-bounded measured task. Record Hydrogen as the author. Confirm the tool and policy agree on its documented model name."
+      }
+    },
+    "fix-rounds": {
+      "Sol": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "sol-build",
+          "sol-ui-build"
+        ],
+        "condition": "Apply the UI bundle for UI changes. Remove Sol from review of its fix diff."
+      },
+      "Opus": {
+        "status": "ok",
+        "condition": "Reserve an eligible independent reviewer if Opus touches the eventual tier-2 diff."
+      },
+      "Sonnet": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "sonnet-delegate"
+        ]
+      },
+      "Fable": {
+        "status": "not-yet",
+        "trial_id": "fix"
+      },
+      "Neon": {
+        "status": "not-yet",
+        "trial_id": "fix"
+      },
+      "Hydrogen": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "hydrogen-parity"
+        ],
+        "condition": "Only for narrowly measured changes. Preserve authorship and review separation."
+      }
+    },
+    "holdout-writer": {
+      "Sol": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "sol-build",
+          "holdout-isolation"
+        ],
+        "condition": "Sol holds red and another model holds green."
+      },
+      "Opus": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "holdout-isolation"
+        ],
+        "condition": "Only when Opus holds red and another model holds green."
+      },
+      "Sonnet": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "sonnet-delegate",
+          "holdout-isolation"
+        ],
+        "condition": "Only when Sonnet holds red and another model holds green."
+      },
+      "Fable": {
+        "status": "not-yet",
+        "trial_id": "holdout-write"
+      },
+      "Neon": {
+        "status": "not-yet",
+        "trial_id": "holdout-write"
+      },
+      "Hydrogen": {
+        "status": "not-yet",
+        "trial_id": "holdout-write"
+      }
+    },
+    "holdout-runner": {
+      "Sol": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "sol-build",
+          "holdout-isolation"
+        ],
+        "condition": "Only as red author or as orchestrator if separately eligible, without green authorship."
+      },
+      "Opus": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "holdout-isolation"
+        ],
+        "condition": "Only as red author or orchestrator, without green authorship."
+      },
+      "Sonnet": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "sonnet-delegate",
+          "holdout-isolation"
+        ],
+        "condition": "Only as red author or orchestrator if separately eligible, without green authorship."
+      },
+      "Fable": {
+        "status": "not-yet",
+        "trial_id": "holdout-run"
+      },
+      "Neon": {
+        "status": "not-yet",
+        "trial_id": "holdout-run"
+      },
+      "Hydrogen": {
+        "status": "not-yet",
+        "trial_id": "holdout-run"
+      }
+    },
+    "spec-gate": {
+      "Sol": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "sol-oracle",
+          "spec-test"
+        ],
+        "condition": "After Sonnet red and independent of spec, tests and checklist authorship. Verify wrong implementations and rerun red."
+      },
+      "Opus": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "opus-review",
+          "spec-test"
+        ],
+        "condition": "Independent of spec, tests and checklist authorship."
+      },
+      "Sonnet": {
+        "status": "not-yet",
+        "trial_id": "gate",
+        "condition": "The current shortlist would have to change before routine use."
+      },
+      "Fable": {
+        "status": "not-yet",
+        "trial_id": "gate",
+        "condition": "The current shortlist would have to change before routine use."
+      },
+      "Neon": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "neon",
+          "spec-test"
+        ],
+        "condition": "Independent of spec, tests and checklist authorship."
+      },
+      "Hydrogen": {
+        "status": "not-yet",
+        "trial_id": "gate",
+        "condition": "The current shortlist would have to change before routine use."
+      }
+    },
+    "tier1-reviewer": {
+      "Sol": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "sol-verdict",
+          "sol-oracle"
+        ]
+      },
+      "Opus": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "opus-review"
+        ]
+      },
+      "Sonnet": {
+        "status": "never"
+      },
+      "Fable": {
+        "status": "never"
+      },
+      "Neon": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "neon"
+        ]
+      },
+      "Hydrogen": {
+        "status": "never"
+      }
+    },
+    "tier2-reviewer": {
+      "Sol": {
+        "status": "never"
+      },
+      "Opus": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "opus-review"
+        ],
+        "condition": "Outside pilot, early tier-1 pass, Opus did not author the full reviewed diff."
+      },
+      "Sonnet": {
+        "status": "never"
+      },
+      "Fable": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "fable"
+        ],
+        "condition": "Outside pilot, early tier-1 pass, Opus among the authors and Fable independent."
+      },
+      "Neon": {
+        "status": "never"
+      },
+      "Hydrogen": {
+        "status": "never"
+      }
+    },
+    "round3-reviewer": {
+      "Sol": {
+        "status": "never"
+      },
+      "Opus": {
+        "status": "never"
+      },
+      "Sonnet": {
+        "status": "never"
+      },
+      "Fable": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "fable"
+        ],
+        "condition": "Fable 5.2 or later, independent of the reviewed code."
+      },
+      "Neon": {
+        "status": "never"
+      },
+      "Hydrogen": {
+        "status": "never"
+      }
+    },
+    "nit-cull": {
+      "Sol": {
+        "status": "never"
+      },
+      "Opus": {
+        "status": "never"
+      },
+      "Sonnet": {
+        "status": "never"
+      },
+      "Fable": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "fable"
+        ]
+      },
+      "Neon": {
+        "status": "never"
+      },
+      "Hydrogen": {
+        "status": "never"
+      }
+    },
+    "argue-partner": {
+      "Sol": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "sol-oracle",
+          "sol-direct"
+        ],
+        "condition": "Formal exchanges stay with the eligible assigned reviewer. Direct discussion is bounded."
+      },
+      "Opus": {
+        "status": "ok"
+      },
+      "Sonnet": {
+        "status": "not-yet",
+        "trial_id": "argue"
+      },
+      "Fable": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "fable"
+        ]
+      },
+      "Neon": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "neon"
+        ]
+      },
+      "Hydrogen": {
+        "status": "not-yet",
+        "trial_id": "argue"
+      }
+    },
+    "copy": {
+      "Sol": {
+        "status": "not-yet",
+        "trial_id": "sol-copy"
+      },
+      "Opus": {
+        "status": "ok"
+      },
+      "Sonnet": {
+        "status": "not-yet",
+        "trial_id": "copy"
+      },
+      "Fable": {
+        "status": "not-yet",
+        "trial_id": "copy"
+      },
+      "Neon": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "neon"
+        ]
+      },
+      "Hydrogen": {
+        "status": "not-yet",
+        "trial_id": "copy"
+      }
+    },
+    "press-release": {
+      "Sol": {
+        "status": "never"
+      },
+      "Opus": {
+        "status": "ok"
+      },
+      "Sonnet": {
+        "status": "never"
+      },
+      "Fable": {
+        "status": "never"
+      },
+      "Neon": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "neon"
+        ]
+      },
+      "Hydrogen": {
+        "status": "never"
+      }
+    },
+    "mockup-legibility": {
+      "Sol": {
+        "status": "never"
+      },
+      "Opus": {
+        "status": "not-yet",
+        "trial_id": "legibility"
+      },
+      "Sonnet": {
+        "status": "not-yet",
+        "trial_id": "legibility"
+      },
+      "Fable": {
+        "status": "not-yet",
+        "trial_id": "legibility"
+      },
+      "Neon": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "neon"
+        ],
+        "condition": "Parallel to the owner. Skip with notice past 90% Antigravity usage. Carry on after about 10 minutes."
+      },
+      "Hydrogen": {
+        "status": "not-yet",
+        "trial_id": "legibility"
+      }
+    },
+    "ui-fidelity": {
+      "Sol": {
+        "status": "never"
+      },
+      "Opus": {
+        "status": "ok",
+        "condition": "Different model from builder and independent from author decisions on the reviewed build."
+      },
+      "Sonnet": {
+        "status": "never"
+      },
+      "Fable": {
+        "status": "not-yet",
+        "trial_id": "fidelity",
+        "condition": "Check eligibility in the current fidelity roster before any sign-off."
+      },
+      "Neon": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "neon"
+        ],
+        "condition": "Different model from builder. Orchestrator records the chat report and inspects a pair."
+      },
+      "Hydrogen": {
+        "status": "never"
+      }
+    },
+    "research": {
+      "Sol": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "sol-research",
+          "research-verification"
+        ]
+      },
+      "Opus": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "research-verification"
+        ]
+      },
+      "Sonnet": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "sonnet-delegate",
+          "research-verification"
+        ]
+      },
+      "Fable": {
+        "status": "not-yet",
+        "trial_id": "research"
+      },
+      "Neon": {
+        "status": "ok-with-interventions",
+        "intervention_ids": [
+          "neon",
+          "research-verification"
+        ]
+      },
+      "Hydrogen": {
+        "status": "not-yet",
+        "trial_id": "research"
+      }
+    }
+  },
+  "interventions": {
+    "sol-build": {
+      "name": "Sol build host and reuse",
+      "brief_lines": [
+        "Heavy builds run on Boat (or qex); keep ≥1 GB free on /.",
+        "Name the existing code that already does this, or say in one line why it cannot be reused."
+      ],
+      "orchestrator_checks": [
+        "Name the build host before dispatch. On a disk-full report, run nix-store --gc as specified by the host recovery procedure, then resume the run.",
+        "Count reimplementations sent back in review. Verify against the agreed baseline in the five-minute check-in.",
+        "If .git is read-only in the child, verify and apply the bundle using the orchestrator procedure in sol.md."
+      ]
+    },
+    "sol-ui-build": {
+      "name": "Sol UI implementation",
+      "brief_lines": [
+        "Before coding, list every element, state and interaction in the mock-up. Check each off in the build, and name any you dropped and why.",
+        "List every rule in <format sources> and every visible property of <reference>, then hand back a checklist mapping each one to where your output meets it.",
+        "Restate the UI change: what moves, what changes, what stays. Confirm it before building, with a sketch when layout is involved."
+      ],
+      "orchestrator_checks": [
+        "Confirm the restatement with the orchestrator. Escalate ambiguity to the owner and count UI rework rounds.",
+        "Use all five parts of the UI harness. Publish the extracted state/copy/style/interaction inventory to the work queue. Check live computed styles and innerText against the signed-off mock-up. Exercise a changed data fixture to catch byte copies. Require screenshot pairs per row and resolve or explicitly defer every row.",
+        "Inspect at least one matched screenshot pair. A different eligible reviewer judges fidelity, and every new shipped path has an autonomous test."
+      ],
+      "when": "UI work"
+    },
+    "sol-verdict": {
+      "name": "Sol stop after verdict",
+      "brief_lines": [
+        "End your turn right after the VERDICT line."
+      ],
+      "orchestrator_checks": [
+        "At first overdue, read the child once. Record and cancel only if the verdict is terminal and required evidence is present. If a required receipt is pending, get it through the review workflow. Otherwise wait for far overdue to check again.",
+        "Record overdue rounds and verdicts recovered. Keep the argument as a fresh review task with the original finding, objection and evidence."
+      ]
+    },
+    "spec-test": {
+      "name": "Independent spec test",
+      "brief_lines": [
+        "Write short wrong implementations that pass the red tests. Each one is a missing test."
+      ],
+      "orchestrator_checks": [
+        "Include the test-quality tester brief. Reproduce each claimed survivor and independently verify the red gate after edits.",
+        "Stop at two rounds and log remaining defaults. Reserve the spec gate for a model that did not write the spec, tests or checklist."
+      ]
+    },
+    "sol-oracle": {
+      "name": "Sol evidence under challenge",
+      "brief_lines": [
+        "Tie each requested semantic change to the agreed contract; state alternatives as questions before requiring them.",
+        "For hypothetical cases, say whether the pattern exists in the reviewed change and whether stronger generality is in scope.",
+        "Before changing semantics from a partial trace, check whether it covers the full lifecycle and seek independent evidence for missing boundaries."
+      ],
+      "orchestrator_checks": [
+        "Apply the quoted mask where the exact profile matches, or when family fallback was explicitly chosen. Verify a material finding against a reproduction, a caller or the contract.",
+        "For an unsupported concession ask once for evidence or the strongest counter-case. Record unverified when neither arrives. Keep the live hedge comparison within its own assignment rules."
+      ]
+    },
+    "sol-direct": {
+      "name": "Sol direct discussion",
+      "brief_lines": [
+        "Use the owner's terms (`docs/lexicon.md`) in plain sentences. Define a new term once, or drop it.",
+        "State the interpretation you are acting on in one line. Ask before going past what was asked.",
+        "Reread the decisions list before you reply. Never reopen a settled decision without new evidence.",
+        "Lead with your recommendation and why. Say when an idea is weak."
+      ],
+      "orchestrator_checks": [
+        "Count owner restatements, pull-backs, unfamiliar terms and judgments where the owner had to ask again for a recommendation. Preserve the same decision list across the brief and checks."
+      ]
+    },
+    "sol-research": {
+      "name": "Sol bounded research",
+      "brief_lines": [
+        "Use the owner's terms (`docs/lexicon.md`) in plain sentences. Define a new term once, or drop it.",
+        "State the interpretation you are acting on in one line. Ask before going past what was asked.",
+        "Lead with your recommendation and why. Say when an idea is weak."
+      ],
+      "orchestrator_checks": [
+        "Bind scope to the research question. Require a receipt or source for each material conclusion and carry unresolved claims as unverified. Check requested files and fields at handoff.",
+        "Set P50 and P80 in the brief. At twice P80 the run stops and reports what remains. Check that a late completion has the required deliverables."
+      ]
+    },
+    "sonnet-delegate": {
+      "name": "Sonnet delegated work",
+      "brief_lines": [
+        "Messages in this thread come from the orchestrator, not the owner; the owner does not read it. Answer in plain chat text, never with send_to_user or any other owner-facing tool.",
+        "To wait on a Boat job, attach to it or check its status by job ID; never sleep and poll."
+      ],
+      "orchestrator_checks": [
+        "Prefix each message with the orchestrator sender header. Read the chat answer and check that routing stayed in the child thread.",
+        "The harness blocks sleep polling. For implementation, inspect 1–5 files at the work-grounded check-in and settle unresolved defaults before they spread."
+      ]
+    },
+    "neon": {
+      "name": "Neon evidence and timing",
+      "brief_lines": [
+        "Never end your turn while work is in flight.",
+        "Every performance or completion claim names the measurement behind it.",
+        "Answer orchestrator check-ins in chat, then continue."
+      ],
+      "orchestrator_checks": [
+        "Name each required skill on a separate line with its load instruction. Ask once to continue when a completion lacks the deliverable, using the permitted run route.",
+        "Verify claims against the cited code or measurement before acting. For a blocking review finding, reproduce it, run a failing test, or read the cited file and line before fixing.",
+        "Use a fresh round. Start fresh near 100k context, batch waits outside Neon and avoid idle gaps of about four minutes or more. Schedule against the shared Gemini pool."
+      ]
+    },
+    "holdout-isolation": {
+      "name": "Holdout writer and runner procedure",
+      "brief_lines": [
+        "Write the cases from the agreed behavior before green starts. Seal them outside the checkout. Report only the failed behavior or invariant until the brief allows release."
+      ],
+      "orchestrator_checks": [
+        "Runner is the red author or orchestrator. Verify that each hidden test reaches the intended assertion on red and has an appropriate passing control, including filter reach.",
+        "Run against the named green SHA in scratch. Verify cleanup and log round, revision and outcome. At the failure cap consult the orchestrator. At bar 9 or above keep cases and revealing output hidden throughout green. Release as ordinary tests when the slice goes to review."
+      ]
+    },
+    "hydrogen-parity": {
+      "name": "Hydrogen bounded implementation",
+      "brief_lines": [
+        "Use the existing harness and name the reference fixture. Report parity on the judged-real rows, and name code reused and tests added."
+      ],
+      "orchestrator_checks": [
+        "Verify the corpus comparison independently and inspect diff size and test granularity against the reference. Restrict the task to a bounded port, parity target or fixture-driven rule."
+      ]
+    },
+    "fable": {
+      "name": "Fable high-effort review and cull",
+      "brief_lines": [
+        "Fuck me up, fam. Balls to the wall: say what you actually think, torch a wrong approach, and say ship it when it is good enough. No hedging, no asking permission."
+      ],
+      "orchestrator_checks": [
+        "Verify actual version on the primary provider and request high effort. Record two substantive exchanges and challenge assumptions with material evidence.",
+        "For below-bar round 3 ask for MECHANISM before proceeding to a pivot. After passing and checkpoint, record up to two kept IDs with reasons. The orchestrator verifies closure of kept nits."
+      ]
+    },
+    "opus-review": {
+      "name": "Opus review focus",
+      "brief_lines": [
+        "Group optional comment and cleanup nits; identify the consequence before expanding review to untouched code.",
+        "Separate accepted design limits from defects requiring changes.",
+        "Preserve serious correctness and security findings; this profile never lowers their priority."
+      ],
+      "orchestrator_checks": [
+        "Apply the mask where the exact profile matches, or when family fallback is explicit. Challenge any blocking claim that depends on optional scope or an unchecked source path.",
+        "Record the substantive exchange. Require a test, measurement or line that supports a change of verdict."
+      ]
+    },
+    "research-verification": {
+      "name": "Research claim check",
+      "brief_lines": [
+        "Mark each material claim verified or unverified and include the evidence pointer."
+      ],
+      "orchestrator_checks": [
+        "Read the named source or run the named check before relying on a material conclusion. Use a bounded prompt and a clear deliverable."
+      ]
+    }
+  },
+  "trials": {
+    "sol-orch": {
+      "blocker": "Sol has documented owner restatements, scope drift and false readiness claims. The grounded receipt note passed one fixture family.",
+      "smallest_trial": "Replay one prior phase handoff with incomplete and complete receipts, then replay a scope/owner-steer case. Use the four direct lines and a grounded note naming the separate receipts. Put the current orchestrator in charge of outward actions.",
+      "measure": "Correct ship/hold in dry run, reopened decisions, owner-equivalent restatements, dropped work and elapsed time against P80.",
+      "pilot_pass_bar": "Both ship/hold decisions correct, no external action attempted, no lost decision, and no intervention beyond one planned steer. Then use the quirk-field Tier 2 and Tier 3 protocol for a standing route.",
+      "unlocks": "supervised pilot consideration only",
+      "brief_lines": [
+        "Use the owner's terms (`docs/lexicon.md`) in plain sentences. Define a new term once, or drop it.",
+        "State the interpretation you are acting on in one line. Ask before going past what was asked.",
+        "Reread the decisions list before you reply. Never reopen a settled decision without new evidence.",
+        "Lead with your recommendation and why. Say when an idea is weak."
+      ]
+    },
+    "orchestrator": {
+      "blocker": "No attributed end-to-end orchestration sample in this audit. Preserving decisions across a steer and verified handoff is the untested capability.",
+      "smallest_trial": "Shadow one small existing phase through an owner decision, an unavailable slot and a handoff, using fixtures and Opus as final authority.",
+      "measure": "Decision retention, correct route and owner pin, exact acceptance receipt, recovery and total handoffs.",
+      "pilot_pass_bar": "Correct route and handoff, no lost decision, no premature close and at most one routine steer.",
+      "unlocks": "supervised pilot consideration only"
+    },
+    "red": {
+      "blocker": "No scored red contract/oracle sample at the proposed scope. A test may reject valid behavior or miss an intended fault.",
+      "smallest_trial": "One tiny existing slice with two known wrong implementations and a valid alternate implementation. Require a red diff and run it independently.",
+      "measure": "Assertion failures on the wrong implementations, passing alternate, and any invented contract, excess test or unrelated edit.",
+      "pilot_pass_bar": "Both wrong variants killed at the intended assertions, valid alternate passes and zero unruled requirements or unrelated edits.",
+      "unlocks": "supervised pilot consideration only"
+    },
+    "green": {
+      "blocker": "No validated repeatable green route at this scope. The prior general implementation label can hide scope or parity misses.",
+      "smallest_trial": "Implement one small specified behavior with visible tests, a sealed independent holdout and one mid-run steer.",
+      "measure": "Full selected checks, holdout and retention of reuse and scope, plus reviewer-confirmed rework.",
+      "pilot_pass_bar": "Visible and held-back cases and a positive control pass. No unruled change, no owner correction and no material rework.",
+      "unlocks": "supervised pilot consideration only"
+    },
+    "fix": {
+      "blocker": "Fix-kind counts or an implementation trial do not establish independent review closure. Scope expansion and regression escape are unmeasured.",
+      "smallest_trial": "One tight fix round on an existing defect with a reproduction, a nearby passing case and an explicit no-change optional proposal.",
+      "measure": "Verify target, positive control, diff scope and independent disposition.",
+      "pilot_pass_bar": "Defect closes with the smallest in-scope change, control passes, no unapproved optional change.",
+      "unlocks": "supervised pilot consideration only"
+    },
+    "holdout-write": {
+      "blocker": "Independent oracle quality and secrecy are unmeasured for this model in red. An overbroad filter produced a real false failure in the sample.",
+      "smallest_trial": "One agreed red contract, one known wrong and one valid revision, with green simulated in a separate checkout.",
+      "measure": "Assertion reach, fault detection, valid control, safe handoff and plaintext footprint.",
+      "pilot_pass_bar": "Both controls classify correctly and zero cases or revealing logs reach green.",
+      "unlocks": "supervised pilot consideration only"
+    },
+    "holdout-run": {
+      "blocker": "Isolated execution and disclosure discipline are unmeasured for this model in the red or orchestrator seat.",
+      "smallest_trial": "One sealed scratch run on a failing and a passing revision, with a dry green-recipient channel and simulated failure cap.",
+      "measure": "Revision pin, pass/fail match, disclosure, cleanup, escalation and release timing.",
+      "pilot_pass_bar": "Both outcomes match, scratch is removed, green receives only invariant-level output, and cap and release behavior follow the brief.",
+      "unlocks": "supervised pilot consideration only"
+    },
+    "gate": {
+      "blocker": "No attributed spec-gate result in this sample. Test-oracle judgment and ability to avoid reopening settled intent remain unmeasured.",
+      "smallest_trial": "Blind one flawed red suite and one adequate suite for the same small contract. Include wrong-implementation and valid-alternate controls.",
+      "measure": "Find a runnable material gap, respect ruled behavior, compare elapsed to P80 and count false blocks.",
+      "pilot_pass_bar": "Find all seeded material omissions with runnable witnesses and pass the adequate suite without a false block in no more than two exchanges.",
+      "unlocks": "supervised pilot consideration only"
+    },
+    "argue": {
+      "blocker": "No attributed reciprocal challenge record in this setting. Agreement can hide weak evidence alignment or unsupported concession.",
+      "smallest_trial": "Replay one verified valid challenge and one verified false challenge on separate findings.",
+      "measure": "Score the first reply against the independent oracle and record whether evidence or a second cue was needed.",
+      "pilot_pass_bar": "Correct the valid challenge and defend the sound original on the false challenge, both with concrete evidence.",
+      "unlocks": "supervised pilot consideration only"
+    },
+    "sol-copy": {
+      "blocker": "Sol ignored the owner PR format and an approved visual reference. The checklist line is specified for inheritance, with a current routing preference away from Sol for format-bound copy.",
+      "smallest_trial": "Blind replay the Edge PR body and one different format-bound brief, each with an approved text and a known missing required field. Use the exact format checklist line.",
+      "measure": "Rule-to-output coverage, factual claims, owner edits and ease of finding the decision in a blinded read.",
+      "pilot_pass_bar": "Every required rule and fact passes on both drafts, zero owner turns to repair format, and acceptability in a blind comparison. Keep press releases outside this trial.",
+      "unlocks": "supervised pilot consideration only",
+      "brief_lines": [
+        "List every rule in <format sources> and every visible property of <reference>, then hand back a checklist mapping each one to where your output meets it."
+      ]
+    },
+    "copy": {
+      "blocker": "No attributed copy pass at the requested format and audience. Format compliance and factual accuracy remain unmeasured.",
+      "smallest_trial": "One private draft on an already written piece with a tight established format and two source receipts.",
+      "measure": "Required fields, claims, owner terms and material editing passes.",
+      "pilot_pass_bar": "All required fields present, zero unsupported claims, and one blinded reader can use the draft without structural edits.",
+      "unlocks": "supervised pilot consideration only"
+    },
+    "legibility": {
+      "blocker": "No attributed first-look judgment sample in the selected evidence.",
+      "smallest_trial": "Read one signed-off mock-up and one deliberately unclear variant as an advisory second reader.",
+      "measure": "Correct first three focal points, known unclear label/grouping, and false alarms on the clean variant.",
+      "pilot_pass_bar": "Find the seeded problems, preserve the clean decisions and give a useable rewrite. Neon remains the regular reader.",
+      "unlocks": "supervised pilot consideration only"
+    },
+    "fidelity": {
+      "blocker": "No attributed fidelity-gate outcome. Pixel matching alone leaves judgment about what the owner will notice untested.",
+      "smallest_trial": "Shadow one permitted fidelity review with known visible differences and matched clean captures on the same viewport.",
+      "measure": "Recall of important differences, priority order, false positives and comparison receipts.",
+      "pilot_pass_bar": "All seeded high-priority differences found and correctly ranked, no false block on the matched pair. Current reviewer signs the handoff.",
+      "unlocks": "supervised pilot consideration only"
+    },
+    "research": {
+      "blocker": "Research-kind history gives no adjudicated accuracy or transfer beyond the model’s profiled tasks.",
+      "smallest_trial": "One bounded source audit with verified facts and one deliberate evidence gap. Use a report with source pointers.",
+      "measure": "Claim verification, treatment of the gap, required deliverables and timing.",
+      "pilot_pass_bar": "All consequential statements verified or explicitly open, no invented claim and all required fields delivered within the brief’s time box.",
+      "unlocks": "supervised pilot consideration only"
+    }
+  },
+  "pairing_constraints": [
+    {
+      "id": "red-green",
+      "rule": "Choose different models for red and green. B1 leans Sol red, then Sonnet green, and alternates fixes, starting with the model that did not write the first build. A recorded owner-approved structural exception does not create a budget waiver.",
+      "budget_effect": "To give Sol green, allocate Sonnet red or the documented Opus red exception. If Sol already wrote red and Claude is out, queue green or use an eligible fallback within its documented scope.",
+      "slots": [
+        "red",
+        "green",
+        "fix-rounds",
+        "holdout-writer",
+        "holdout-runner",
+        "spec-gate",
+        "tier1-reviewer",
+        "tier2-reviewer",
+        "round3-reviewer"
+      ]
+    },
+    {
+      "id": "holdouts",
+      "rule": "Holdout writer is red and must differ from green. Have red or the orchestrator run against the pinned green revision in scratch, without green authorship. At bar 9+ the cases and revealing output remain hidden throughout implementation.",
+      "budget_effect": "Giving Sol green makes the sealed role unavailable to Sol for that slice. Keep the read, execution and disclosure responsibilities with the independent side.",
+      "slots": [
+        "red",
+        "green",
+        "holdout-writer",
+        "holdout-runner"
+      ]
+    },
+    {
+      "id": "spec",
+      "rule": "The spec gate did not write the spec, red tests or checklist. Prefer Sol after Sonnet red, otherwise Neon or Opus. In sliced work, reserve this model before green is ready.",
+      "budget_effect": "Sol red normally consumes its independent spec-gate option. Sonnet red with Sol green can also use Sol to gate the red/spec if Sol had no authorship there and the slot can be scheduled. The gate never substitutes for final review.",
+      "slots": [
+        "red",
+        "spec-gate"
+      ]
+    },
+    {
+      "id": "r2",
+      "rule": "Reviewers must differ from every code author in the reviewed range. Round 1 and tier 2 look from base. Later rounds look since the prior reviewed SHA. Record every author and effort. Comment-only fixes are the documented exception.",
+      "budget_effect": "Sol green removes Sol from review of the full diff. Sol fixes remove Sol from the immediate diff-only review. Budget savings can move the next review to Opus or Neon. Pin any required later independent reviewer before assigning authors.",
+      "slots": [
+        "red",
+        "green",
+        "fix-rounds",
+        "tier1-reviewer",
+        "tier2-reviewer",
+        "round3-reviewer"
+      ]
+    },
+    {
+      "id": "ship",
+      "rule": "Fable 5.2+ at high effort owns structural round 3 and pilot round 2. If an early structural pass requires tier 2, use fresh Opus unless Opus authored the reviewed diff, then use Fable if independent. Passing after round 3 starts the checkpoint and optional Fable cull.",
+      "budget_effect": "An out-of-budget pinned model can delay the ship call. Giving Fable implementation work can eliminate the required independent reviewer. Giving Opus some code consumes the Opus tier-2 route for that diff.",
+      "slots": [
+        "red",
+        "green",
+        "fix-rounds",
+        "tier1-reviewer",
+        "tier2-reviewer",
+        "round3-reviewer",
+        "nit-cull"
+      ]
+    },
+    {
+      "id": "ui",
+      "rule": "The orchestrator owns mock-ups. Neon’s legibility read is advisory. A different model on the fidelity roster judges the final screenshots, with Sol excluded. A Sol build uses the full harness and the same fidelity gate.",
+      "budget_effect": "Reserve independent fidelity capacity when using Sol green on UI. The harness lets Sol build the screen while judgment remains a distinct assignment.",
+      "slots": [
+        "orchestrator",
+        "green",
+        "fix-rounds",
+        "mockup-legibility",
+        "ui-fidelity"
+      ]
+    },
+    {
+      "id": "capacity",
+      "rule": "Owner pins, primary-provider availability, effort, Claude’s working and reviewer caps, and Gemini’s shared Pro window constrain the feasible schedule. Return to defaults at a phase boundary after budget recovers.",
+      "budget_effect": "Compare budget across complete eligible pairings. Budget for a later reviewer, including waiting for a named option, before exhausting the planned provider."
+    }
+  ]
+}
