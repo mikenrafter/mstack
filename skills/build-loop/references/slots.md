@@ -20,7 +20,8 @@ hardening pass's last tier 2 never do.
 **Bundles (owner, 2026-12-03).** A model plus its intervention set is one identity, a bundle (for
 example Sol with `sol-build`, or Sol with `sol-verdict` and `sol-oracle`). Wherever two seats must be
 held apart (red and green, holdout writer and green, spec gate and spec author, reviewer and author),
-the bundles must differ; the models may be the same. Lean on Sol. Fable's seats and the hardening
-pass's final tier 2 are named seats (Fable; a fresh Opus), not separation rules. Test: Sol holdout
-writer under `sol-build` and Sol green under `sol-build` plus `sol-impl` is allowed; the same bundle
-in both seats is not.
+the bundles must differ. The models may differ as well; keeping the same model under a different
+bundle is allowed when it saves cost, never required. Lean on Sol where budget calls for it. Fable's
+seats and the hardening pass's final tier 2 are named seats (Fable; a fresh Opus), not separation
+rules. Test: Sonnet red with Sol green is allowed; Sol holdout writer under `sol-build` with Sol green
+under `sol-build` plus `sol-impl` is also allowed; the same bundle in both seats is not.

@@ -71,7 +71,7 @@
           "sol-build",
           "sol-ui-build"
         ],
-        "condition": "Apply the UI bundle for UI work. Different model wrote red."
+        "condition": "Apply the UI bundle for UI work. A different bundle wrote red."
       },
       "Opus": {
         "status": "ok",
@@ -830,7 +830,7 @@
   "pairing_constraints": [
     {
       "id": "red-green",
-      "rule": "Choose different models for red and green. B1 leans Sol red, then Sonnet green, and alternates fixes, starting with the model that did not write the first build. A recorded owner-approved structural exception does not create a budget waiver. Bundles (owner 2026-12-03): a different bundle (model + intervention set) satisfies every separation here; the model may repeat (slots.md).",
+      "rule": "Choose different bundles for red and green. B1 leans Sol red, then Sonnet green, and alternates fixes, starting with the model that did not write the first build. A recorded owner-approved structural exception does not create a budget waiver. Bundles (owner 2026-12-03): a different bundle (model + intervention set) satisfies every separation here; the model may differ, or repeat when that saves cost (slots.md).",
       "budget_effect": "To give Sol green, allocate Sonnet red or the documented Opus red exception. If Sol already wrote red and Claude is out, queue green or use an eligible fallback within its documented scope.",
       "slots": [
         "red",
@@ -846,8 +846,8 @@
     },
     {
       "id": "holdouts",
-      "rule": "Holdout writer is red and must differ from green. Have red or the orchestrator run against the pinned green revision in scratch, without green authorship. At bar 9+ the cases and revealing output remain hidden throughout implementation. Bundles (owner 2026-12-03): a different bundle (model + intervention set) satisfies every separation here; the model may repeat (slots.md).",
-      "budget_effect": "Giving Sol green makes the sealed role unavailable to Sol for that slice. Keep the read, execution and disclosure responsibilities with the independent side.",
+      "rule": "Holdout writer is red and must differ from green. Have red or the orchestrator run against the pinned green revision in scratch, without green authorship. At bar 9+ the cases and revealing output remain hidden throughout implementation. Bundles (owner 2026-12-03): a different bundle (model + intervention set) satisfies every separation here; the model may differ, or repeat when that saves cost (slots.md).",
+      "budget_effect": "Giving Sol green makes the sealed role unavailable to that Sol bundle for that slice; another Sol bundle may hold it when that saves cost. Keep the read, execution and disclosure responsibilities with the independent side.",
       "slots": [
         "red",
         "green",
@@ -857,7 +857,7 @@
     },
     {
       "id": "spec",
-      "rule": "The spec gate did not write the spec, red tests or checklist. Prefer Sol after Sonnet red, otherwise Neon or Opus. In sliced work, reserve this model before green is ready. Bundles (owner 2026-12-03): a different bundle (model + intervention set) satisfies every separation here; the model may repeat (slots.md).",
+      "rule": "The spec gate did not write the spec, red tests or checklist. Prefer Sol after Sonnet red, otherwise Neon or Opus. In sliced work, reserve this model before green is ready. Bundles (owner 2026-12-03): a different bundle (model + intervention set) satisfies every separation here; the model may differ, or repeat when that saves cost (slots.md).",
       "budget_effect": "Sol red normally consumes its independent spec-gate option. Sonnet red with Sol green can also use Sol to gate the red/spec if Sol had no authorship there and the slot can be scheduled. The gate never substitutes for final review.",
       "slots": [
         "red",
@@ -866,8 +866,8 @@
     },
     {
       "id": "r2",
-      "rule": "Reviewers must differ from every code author in the reviewed range. Round 1 and tier 2 look from base. Later rounds look since the prior reviewed SHA. Record every author and effort. Comment-only fixes are the documented exception. Bundles (owner 2026-12-03): a different bundle (model + intervention set) satisfies every separation here; the model may repeat (slots.md).",
-      "budget_effect": "Sol green removes Sol from review of the full diff. Sol fixes remove Sol from the immediate diff-only review. Budget savings can move the next review to Opus or Neon. Pin any required later independent reviewer before assigning authors.",
+      "rule": "Reviewers must differ from every code author in the reviewed range. Round 1 and tier 2 look from base. Later rounds look since the prior reviewed SHA. Record every author and effort. Comment-only fixes are the documented exception. Bundles (owner 2026-12-03): a different bundle (model + intervention set) satisfies every separation here; the model may differ, or repeat when that saves cost (slots.md).",
+      "budget_effect": "Sol green removes its bundle from review of the full diff, and a Sol fix removes its bundle from the immediate diff-only review; a different Sol bundle may review when that saves cost. Budget savings can move the next review to Opus or Neon. Pin any required later independent reviewer before assigning authors.",
       "slots": [
         "red",
         "green",
