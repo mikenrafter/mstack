@@ -31,10 +31,10 @@ those fixes, so you pick a reviewer who did not.
 | 3 | Fable (`--reviewer fable`) | CHECKPOINT, NIT-CULL, FIX-KEPT, STOP-AGREED | ARGUE, then STEP-BACK |
 | 4-5 (after a pivot) | Sol, Opus or Neon | same as round 3 | ARGUE (round 4), then next round; STOP-STUCK after round 5 (the owner decides) |
 
-**Neon in the pool (owner, 2026-11-21).** Gemini 4 Neon (`--reviewer neon`; T3 provider
-`antigravity`, model `gemini-4-neon`) reviews rounds 1-2 and 4-5 alongside Sol and Opus, never round 3
-or tier 2. Pick by budget and family: when Claude or Codex is low, Neon takes the round, and a
-round reviewed by one family should be followed by another where budget allows. R2 still applies.
+**Neon in the pool (owner, 2026-11-21; narrowed 2026-12-03).** Gemini 4 Neon (`--reviewer neon`; T3
+provider `antigravity`, model `gemini-4-neon`) keeps the mock-up legibility read and is not dispatched to
+general review rounds. This is a budget decision (its Gemini pool is the smallest), not a judgement of
+Neon's reviews; restore rounds 1-2 and 4-5 when that budget grows. R2 still applies.
 - **Check its findings before fixing them.** Neon's analysis claims are less reliable than its code
   (`roles.md` §2b). A blocking Neon finding needs a reproduction, a failing test or a file:line the
   orchestrator has read; the rest go to the argument exchange first.

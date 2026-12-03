@@ -16,3 +16,11 @@ role-rule, whatever the budget. Test: Sol green stays unavailable for budget rou
 seat except Fable's (round 3, step-back, nitpick cull) and the final fresh-Opus tier 2 of a hardening
 pass. Test: a structural-phase tier 2 with Claude low goes to Sol with `sol-tier2`; round 3 and the
 hardening pass's last tier 2 never do.
+
+**Bundles (owner, 2026-12-03).** A model plus its intervention set is one identity, a bundle (for
+example Sol with `sol-build`, or Sol with `sol-verdict` and `sol-oracle`). Red against green, and
+tier-1 rounds 1-2 and 4-5 against the code's author, need different bundles, not different models;
+lean on Sol for those seats. Holdout writer against green, the spec gate against the spec author,
+Fable's seats and the hardening pass's final fresh-Opus tier 2 still need different models. Test:
+Sol red under `sol-build` and Sol green under `sol-build` plus `sol-impl` is allowed; a Sol holdout
+writer with Sol green is not.

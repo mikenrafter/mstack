@@ -704,6 +704,18 @@
         "Sol authored no code in the reviewed range (R2).",
         "Not the final fresh-Opus tier 2 of a hardening pass, and not a Fable seat (round 3, step-back, nit cull)."
       ]
+    },
+    "sol-impl": {
+      "name": "Implementation: mechanism before patch",
+      "brief_lines": [
+        "Before fixing a finding, name the mechanism that produced it; fix the mechanism, not the instance.",
+        "Use the parser or the existing source of truth; never infer behaviour from source text a parser could read.",
+        "For each check you add, list the sibling paths that need the same check and cover them or say why not."
+      ],
+      "orchestrator_checks": [
+        "Shared by Sol and Opus (both show these families: mstack.research/slot-matrix/sol-implementation-quirks.md); use for any implementer bundle.",
+        "Second patch round on the same family → step back before a third."
+      ]
     }
   },
   "trials": {
@@ -818,7 +830,7 @@
   "pairing_constraints": [
     {
       "id": "red-green",
-      "rule": "Choose different models for red and green. B1 leans Sol red, then Sonnet green, and alternates fixes, starting with the model that did not write the first build. A recorded owner-approved structural exception does not create a budget waiver.",
+      "rule": "Choose different models for red and green. B1 leans Sol red, then Sonnet green, and alternates fixes, starting with the model that did not write the first build. A recorded owner-approved structural exception does not create a budget waiver. Bundles (owner 2026-12-03): different bundles (model + intervention set) satisfy this; see slots.md.",
       "budget_effect": "To give Sol green, allocate Sonnet red or the documented Opus red exception. If Sol already wrote red and Claude is out, queue green or use an eligible fallback within its documented scope.",
       "slots": [
         "red",
@@ -854,7 +866,7 @@
     },
     {
       "id": "r2",
-      "rule": "Reviewers must differ from every code author in the reviewed range. Round 1 and tier 2 look from base. Later rounds look since the prior reviewed SHA. Record every author and effort. Comment-only fixes are the documented exception.",
+      "rule": "Reviewers must differ from every code author in the reviewed range. Round 1 and tier 2 look from base. Later rounds look since the prior reviewed SHA. Record every author and effort. Comment-only fixes are the documented exception. Bundles (owner 2026-12-03): for tier-1 rounds 1-2 and 4-5 a different bundle satisfies this; Fable seats and the hardening pass's final tier 2 still need a different model.",
       "budget_effect": "Sol green removes Sol from review of the full diff. Sol fixes remove Sol from the immediate diff-only review. Budget savings can move the next review to Opus or Neon. Pin any required later independent reviewer before assigning authors.",
       "slots": [
         "red",
