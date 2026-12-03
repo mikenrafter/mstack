@@ -581,24 +581,34 @@ class CopyLint(unittest.TestCase):
         # catches: M-113 searches past the reported line into an otherwise unclaimed occurrence.
         # catches: M-133 aborts the report if any alert cannot be placed.
         # catches: M-134 uses a guessed column for an unplaced alert.
-        source = "Open the app now.\n\nSave in order to retry.\nPrint in order to finish.\n"
-        process = self.run_with_vale_alerts(source, (1, [3, 17]), (4, [7, 17]))
-        self.assertEqual(process.returncode, 0, process.stderr)
-        self.assertEqual(process.stderr, "")
-        report = json.loads(process.stdout)
-        self.assertTrue(findings_of(report, "bound"), report)
-        placed, lost = findings_of(report, "vale")
+        # catches: M-138 trusts columns that run into the next line.
+        # catches: M-139 aborts when Vale reports a line past the end of the draft.
+        prefix = "Open the app now.\n\nSave "
+        source = prefix + "in order to retry.\nPrint in order to finish.\n"
         span = span_of(source, "Print in order to")
-        self.assertEqual(
-            (placed["placed"], placed["text"], placed["span"]),
-            (True, "in order to", {"start": span["start"] + len("Print "), "end": span["end"]}),
-        )
-        self.assertEqual(
-            {key: lost[key] for key in ("placed", "span", "text", "line", "column", "rule", "suggestion")},
-            {"placed": False, "span": None, "text": "in order to", "line": 1, "column": 3,
-             "rule": "unslop#23", "suggestion": "Filler phrase."},
-        )
-        self.assertTrue(lost["reason"].strip())
+        cases = {
+            "wrong line": (1, [3, 17]),
+            "columns reach the phrase on line 3": (1, [len(prefix) + 1, len(prefix) + len("in order to")]),
+            "line past end": (10, [7, 17]),
+        }
+        for label, (line, columns) in cases.items():
+            with self.subTest(label):
+                process = self.run_with_vale_alerts(source, (line, columns), (4, [7, 17]))
+                self.assertEqual(process.returncode, 0, process.stderr)
+                self.assertEqual(process.stderr, "")
+                report = json.loads(process.stdout)
+                self.assertTrue(findings_of(report, "bound"), report)
+                placed, lost = findings_of(report, "vale")
+                self.assertEqual(
+                    (placed.get("placed"), placed["text"], placed["span"]),
+                    (True, "in order to", {"start": span["start"] + len("Print "), "end": span["end"]}),
+                )
+                self.assertEqual(
+                    {key: lost[key] for key in ("placed", "span", "text", "line", "column", "rule", "suggestion")},
+                    {"placed": False, "span": None, "text": "in order to", "line": line, "column": columns[0],
+                     "rule": "unslop#23", "suggestion": "Filler phrase."},
+                )
+                self.assertTrue(lost["reason"].strip())
 
     def run_with_vale_alerts(self, source, *alerts):
         """Run copy-lint with a stub engine that prints exactly these alerts for the draft."""
@@ -695,6 +705,22 @@ class CopyLint(unittest.TestCase):
         source = "![Open Settings in order to enable sync](settings.png)\n"
         phrase = "in order to"
         self.assertEqual(self.vale_rows(source), [(phrase, span_of(source, phrase))])
+
+    def test_vale_does_not_place_an_alert_inside_a_complex_link_target(self):
+        # WHY: CLAIM(copy-lint-vale-spans) a closing parenthesis inside a title or nested
+        # destination need not close the target. Words after it can still belong to the target.
+        # reaches: both reported columns and the fallback search point to text inside the target.
+        # catches: M-140 treats the unrecognized target tail as eligible source text.
+        # catches: M-141 stops the target at the first closing parenthesis.
+        phrase = "in order to"
+        for target in ('guide.md "(optional) in order to"', 'guide(v(2)).md "in order to"'):
+            source = f"Open [the guide]({target}) to continue.\n"
+            start = source.index(phrase)
+            with self.subTest(target=target):
+                process = self.run_with_vale_alerts(source, (1, [start + 1, start + len(phrase)]))
+                self.assertEqual(process.returncode, 0, process.stderr)
+                row, = findings_of(json.loads(process.stdout), "vale")
+                self.assertEqual((row.get("placed"), row["span"]), (False, None))
 
     def test_vale_alert_spanning_a_titled_link_maps_to_the_literal_span(self):
         # WHY: CLAIM(copy-lint-vale-spans) a link title is part of the link markup, so a phrase that
