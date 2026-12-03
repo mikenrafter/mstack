@@ -134,12 +134,12 @@ a Luna-like implementer for well-bounded tasks with a measured result (a port, a
 fixture-driven rule), when Sol and Sonnet are busy or out of budget. Not for open design, structural
 rounds or work without a harness that checks it. Review its diffs for size.
 
-**Unlocking a slot:** `slots.md` (owner, 2026-12-03).
+**Unlocking slots:** `slots.md`.
 
 **Switch by budget.** Claude usage low: Sol implements, Opus reviews and
 verifies. Sol low or at its limit: Sonnet implements, Opus reviews or waits
 for Sol (§8). Never quietly substitute a model for a role the user pinned.
-State who holds which role at the start of each phase.
+Name each role's holder when a phase starts.
 
 **Batching.** Both budgets low and Sol available now and then: red for the
 whole scope, then one big green run per batch. Else 1-2 phases per run.
