@@ -12,7 +12,7 @@ processes cannot OOM the box while none is over its own limit.
 With no --preset or --watch the flutter preset applies.
 
 Only this user's processes are considered. A command line containing any of
-EXCLUDED (agent and server processes) or the guard itself is never touched,
+EXCLUDED (agent, T3 server and app processes) or the guard itself is never touched,
 whatever a --watch regex matches.
 """
 import argparse
@@ -28,7 +28,10 @@ PRESETS = {
                 "frontend_server=0"],
     "js": ["(^|/)node(js)? .*(vitest|jest)=2500"],
 }
-EXCLUDED = ("claude", "codex", "antigravity", "t3code", "apps/server", "uw-daemon",
+# The T3 server and app, not every path under a t3code checkout: vitest in a t3code
+# worktree is the main thing the js preset is for.
+EXCLUDED = ("claude", "codex", "antigravity", "libexec/t3code", "apps/server/dist/",
+            "apps/server/src/bin", " t3code serve", "t3code-desktop", "uw-daemon",
             "tailscaled", "rss-guard", "rss_guard")
 
 

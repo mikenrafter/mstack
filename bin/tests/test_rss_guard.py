@@ -44,12 +44,23 @@ class RssGuardTests(unittest.TestCase):
     def test_never_touches_agent_or_server_processes(self):
         # Why: a broad --watch must not take down the session or its server.
         # catches: matching claude, codex, t3code, apps/server, tailscaled or the guard itself
-        for pid, name in enumerate(["claude", "codex", "antigravity", "t3code", "apps/server",
+        for pid, name in enumerate(["claude", "codex", "antigravity", "libexec/t3code",
+                                    "apps/server/dist", "t3code-desktop",
                                     "uw-daemon", "tailscaled", "rss-guard", "Claude-Code"], 20):
             self.process(pid, "node /opt/%s/run.js vitest" % name, 9000)
+        self.process(45, "node /nix/store/x-t3code-0.1.13/libexec/t3code/apps/server/dist/bin.mjs serve", 9000)
         self.process(40, "node /srv/app/node_modules/vitest/worker.js", 9000)
         self.run_pass(["vitest=100"])
         self.assertEqual(self.killed, [40])
+
+    def test_vitest_in_a_t3code_checkout_is_matched_but_the_server_is_not(self):
+        # Why: the js preset exists mainly for t3code's own vitest workers.
+        # catches: excluding every command line that mentions t3code
+        self.process(80, "node /home/mini/Documents/repos/t3code/node_modules/vitest/dist/worker.js", 9000)
+        self.process(81, "node /nix/store/x-t3code-0.1.13/libexec/t3code/apps/server/dist/bin.mjs serve vitest", 9000)
+        self.process(82, "node /home/mini/Documents/repos/t3code/apps/server/node_modules/vitest/w.js", 9000)
+        self.run_pass(["(^|/)node(js)? .*(vitest|jest)=2500"])
+        self.assertEqual(sorted(self.killed), [80, 82])
 
     def test_other_users_processes_are_ignored(self):
         # Why: the guard may only act on its own user's processes.
