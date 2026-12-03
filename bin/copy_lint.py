@@ -576,26 +576,51 @@ def lemmas(word):
     return found
 
 
-def initials_match(acronym, words):
+def spells(acronym, words):
+    """True when `words` spell out `acronym`: one initial per word, except that a connector such as
+    "of" may carry a letter (TOS for Terms of Service) or carry none (DW for Department of Water)."""
     letters = acronym.lower()
-    for size in range(len(letters), min(len(words), len(letters) + 3) + 1):
-        window = words[-size:]
-        got = "".join(w[0].lower() for w in window if w.lower() not in SMALL_WORDS)
-        if got == letters:
+    if not words or words[0].lower() in SMALL_WORDS or words[-1].lower() in SMALL_WORDS:
+        return False
+
+    def fit(i, j):
+        if j == len(words):
+            return i == len(letters)
+        word = words[j].lower()
+        # tq-mutant M-119 skip-the-branch assumes=A-19 killed-by=test_an_acronym_is_defined_by_the_words_that_spell_it_beside_it
+        # | if i < len(letters) and word not in SMALL_WORDS and word[0] == letters[i] and fit(i + 1, j + 1):
+        if i < len(letters) and word[0] == letters[i] and fit(i + 1, j + 1):
             return True
-    return False
+        # tq-mutant M-125 skip-the-branch assumes=A-25 killed-by=test_an_acronym_is_defined_by_the_words_that_spell_it_beside_it
+        # | return False
+        return word in SMALL_WORDS and fit(i, j + 1)
+
+    return fit(0, 0)
+
+
+# Words that sit directly before "(ACRONYM)": no punctuation and no blank line between them.
+ADJACENT = re.compile(r"(?:[\w'’‐‑-]|[ \t]|\n(?![ \t]*\n))*")
 
 
 def is_defined_acronym(masked, tokens, index):
     token = tokens[index]
+    word = token.group(0)
     before = masked[token.start() - 1:token.start()]
     after = masked[token.end():token.end() + 1]
     if before == "(" and after == ")":
-        previous = [t.group(0) for t in tokens[max(0, index - len(token.group(0)) - 3):index]]
-        return initials_match(token.group(0), previous)
+        for first in range(max(0, index - len(word) - 3), index):
+            gap = masked[tokens[first].start():token.start() - 1]
+            # tq-mutant M-120 skip-the-branch assumes=A-20 killed-by=test_an_acronym_cannot_borrow_words_from_an_earlier_sentence_or_paragraph
+            # | if False:
+            if not ADJACENT.fullmatch(gap):
+                continue
+            if spells(word, [t.group(0) for t in tokens[first:index]]):
+                return True
+        return False
     follow = re.match(r"[ \t]*\(([^)]*)\)", masked[token.end():])
     if follow:
-        return initials_match(token.group(0), WORD.findall(follow.group(1)))
+        inside = WORD.findall(follow.group(1))
+        return any(spells(word, inside[first:]) for first in range(len(inside)))
     return False
 
 
