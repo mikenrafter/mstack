@@ -829,6 +829,14 @@ def place_vale_alerts(analysis, alerts):
             unlinted[line] = [(first + a, first + b) for a, b in unlinted_ranges(text[first:last])]
         return any(start < b and a < end for a, b in unlinted[line])
 
+    def has_word_edges(start, end):
+        # CLAIM(copy-lint-vale-spans): the bundled rules match whole phrases
+        # [vale/styles/; test_vale_fallback_does_not_place_a_phrase_inside_a_longer_word].
+        # tq-mutant M-142 skip-the-branch assumes=A-42 killed-by=test_vale_fallback_does_not_place_a_phrase_inside_a_longer_word,test_vale_columns_cannot_place_a_phrase_inside_a_longer_word
+        # | return True
+        return ((start == 0 or not text[start - 1].isalnum())
+                and (end == len(text) or not text[end].isalnum()))
+
     spans = [None] * len(alerts)
     for i, alert in enumerate(alerts):
         line = alert["Line"]
@@ -846,7 +854,7 @@ def place_vale_alerts(analysis, alerts):
             continue
         # tq-mutant M-128 condition assumes=A-28 killed-by=test_vale_alert_maps_to_the_prose_occurrence_not_code_or_an_attribute,test_a_vale_alert_with_no_linted_occurrence_is_unplaced
         # | if analysis.slice(s, e) == alert["Match"]:
-        if analysis.slice(s, e) == alert["Match"] and not skipped(line, s, e):
+        if analysis.slice(s, e) == alert["Match"] and has_word_edges(s, e) and not skipped(line, s, e):
             spans[i] = (s, e)
     claimed = [span for span in spans if span]
     for i, alert in enumerate(alerts):
@@ -858,6 +866,8 @@ def place_vale_alerts(analysis, alerts):
         # tq-mutant M-113 boundary assumes=A-13 killed-by=test_unplaceable_vale_alerts_keep_their_coordinates_and_the_rest_of_the_report
         # | for m in pattern.finditer(text, line_starts[line - 1]):
         for m in pattern.finditer(text, line_starts[line - 1], end):
+            if not has_word_edges(*m.span()):
+                continue
             # tq-mutant M-127 skip-the-branch assumes=A-27 killed-by=test_vale_alert_maps_to_the_prose_occurrence_not_code_or_an_attribute,test_a_vale_alert_with_no_linted_occurrence_is_unplaced
             # | if False:
             if any(skipped(line, *m.span(k)) for k in range(1, pattern.groups + 1)):
