@@ -120,10 +120,15 @@ CODE_SPAN = re.compile(r"(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 LINK = re.compile(r"\[([^\]]*)\]\(([^)]*)\)")
 REFLINK = re.compile(r"\[([^\]]*)\](\[[^\]]*\])")
-URL = re.compile(r"<https?://[^>\s]+>|(?:https?://|www\.)[^\s)>\]]+")
+# A bare URL or path ends before the punctuation that closes the sentence around it.
+# tq-mutant M-117 wrong-constant assumes=A-17 killed-by=test_punctuation_after_a_bare_url_or_path_still_ends_the_sentence
+# | URL = re.compile(r"<https?://[^>\s]+>|(?:https?://|www\.)[^\s)>\]]+")
+URL = re.compile(r"<https?://[^>\s]+>|(?:https?://|www\.)[^\s)>\]]*[^\s)>\].,;:!?'\"”’*_]")
 HTML_TAG = re.compile(r"</?[A-Za-z][^>\n]*>")
 ENTITY = re.compile(r"&#?\w+;")
-PATHLIKE = re.compile(r"(?<!\S)(?:[~.]?/)?[\w.-]+(?:/[\w.-]+)+/?(?!\S)")
+# tq-mutant M-124 wrong-constant assumes=A-24 killed-by=test_punctuation_after_a_bare_url_or_path_still_ends_the_sentence
+# | PATHLIKE = re.compile(r"(?<!\S)(?:[~.]?/)?[\w.-]+(?:/[\w.-]+)+/?(?!\S)")
+PATHLIKE = re.compile(r"(?<!\S)(?:[~.]?/)?[\w.-]+(?:/[\w.-]*[\w-])+/?(?=[.,;:!?]*(?:\s|$))")
 
 
 def blank(chars, start, end):
@@ -254,7 +259,7 @@ class Prose:
             if fence:
                 # A fence belongs to its quote and list item and ends when the line leaves either.
                 offset, quotes, open_lists, _ = split_container(line, lists, new_items=False)
-                # tq-mutant M-117 skip-the-branch assumes=A-17 killed-by=test_fenced_code_inside_a_quote_or_list_item_is_not_prose replaces=2
+                # tq-mutant M-123 skip-the-branch assumes=A-23 killed-by=test_fenced_code_inside_a_quote_or_list_item_is_not_prose replaces=2
                 # | if False:
                 if line.strip() and (quotes < fence[1] or len(open_lists) < fence[2]) \
                         or (not line.strip() and quotes < fence[1]):
@@ -343,7 +348,11 @@ def is_boundary(block, match):
         # | if previous and previous.group(1).lower() in ():
         if previous and previous.group(1).lower() in ABBREVIATIONS:
             return False
-    if set(core) == {"."} and block[match.end():].lstrip()[:1].islower():
+    # An ellipsis before a lowercase word continues the sentence. Any other period before a lowercase
+    # word ends it, so "iOS", "iPhone" and "npm" can begin the next one.
+    # tq-mutant M-118 boundary assumes=A-18 killed-by=test_a_period_before_a_lowercase_word_ends_a_sentence_unless_it_is_an_abbreviation
+    # | if set(core) == {"."} and block[match.end():].lstrip()[:1].islower():
+    if len(core) > 1 and set(core) == {"."} and block[match.end():].lstrip()[:1].islower():
         return False
     return True
 
