@@ -1,0 +1,6 @@
+extends: existence
+message: "Throat-clearing '%s'. Cut the preamble and state the point."
+level: warning
+ignorecase: true
+tokens:
+  - 'Before the details'

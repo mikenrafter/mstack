@@ -1,0 +1,11 @@
+{
+  "version": "defaults-2026-12-03",
+  "status": "default-untuned",
+  "bounds": {
+    "sentence_words": {"min": 5, "max": 30},
+    "paragraph_words": {"min": 20, "max": 150},
+    "hyphens_per_100_words": {"min": 0, "max": 2},
+    "semicolons_per_100_words": {"min": 0, "max": 0.5},
+    "sentence_length_cv": {"min": 0.35, "max": 0.75}
+  }
+}

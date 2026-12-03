@@ -1,0 +1,6 @@
+extends: existence
+message: "Compliance narration '%s'. Say what changed for the reader and cut the rule it follows."
+level: warning
+ignorecase: true
+tokens:
+  - 'To comply with the rule'

@@ -1,0 +1,6 @@
+extends: existence
+message: "Filler phrase '%s'. Write 'To' instead."
+level: warning
+ignorecase: true
+tokens:
+  - 'in order to'

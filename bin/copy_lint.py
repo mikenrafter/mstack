@@ -1,0 +1,703 @@
+"""copy-lint: measure a Markdown draft and route the evidence to the owner's writing rules.
+
+Usage:
+  copy-lint --profile P --audience A [--glossary audience.json] [--bounds bounds.json] draft.md
+
+Prints one JSON report on stdout and exits 0 when the checks complete, even with findings.
+A startup error (unreadable draft, glossary or bounds file, missing vale or bundled asset)
+exits nonzero, names the reason on stderr and leaves stdout empty. There are no silent defaults.
+
+Spans are half-open UTF-8 byte offsets into the exact draft bytes. Only the Python standard
+library and `vale` on PATH are used. Bundled assets live in copy-lint-data/ beside this file.
+"""
+
+import argparse
+import bisect
+import hashlib
+import json
+import math
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from fractions import Fraction
+from itertools import accumulate
+from pathlib import Path
+
+DATA = Path(__file__).resolve().parent / "copy-lint-data"
+SCHEMA_VERSION = 1
+METRICS = (
+    "sentence_words", "paragraph_words", "hyphens_per_100_words",
+    "semicolons_per_100_words", "sentence_length_cv",
+)
+MIN_RATE_WORDS = 50
+MIN_BURST_SENTENCES = 8
+HYPHENS = "-‐‑"
+
+
+class StartupError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- inputs
+
+def read_json(path, what, bundled=False):
+    try:
+        raw = Path(path).read_bytes().decode("utf-8")
+        return json.loads(raw, parse_constant=_reject_constant)
+    except (OSError, UnicodeDecodeError, ValueError) as error:
+        kind = "bundled " if bundled else ""
+        raise StartupError(f"cannot read {kind}{what} {path}: {error}")
+
+
+def _reject_constant(name):
+    raise ValueError(f"{name} is not a valid number")
+
+
+def is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def load_bounds(path, bundled):
+    data = read_json(path, "bounds file", bundled)
+    problem = None
+    if not isinstance(data, dict):
+        problem = "top level must be an object"
+    elif not isinstance(data.get("version"), str) or not isinstance(data.get("status"), str):
+        problem = "version and status must be strings"
+    elif not isinstance(data.get("bounds"), dict):
+        problem = "bounds must be an object"
+    else:
+        for metric in METRICS:
+            entry = data["bounds"].get(metric)
+            if not (isinstance(entry, dict) and is_number(entry.get("min"))
+                    and is_number(entry.get("max")) and 0 <= entry["min"] <= entry["max"]):
+                problem = f"bounds.{metric} needs numeric min <= max, both at least 0"
+                break
+    if problem:
+        raise StartupError(f"invalid bounds file {path}: {problem}")
+    return data
+
+
+def read_glossary(path):
+    if path is None:
+        return {}
+    data = read_json(path, "glossary file")
+    if not isinstance(data, dict):
+        raise StartupError(f"invalid glossary file {path}: expected a JSON object of term to meaning")
+    return data
+
+
+def exact(number):
+    return Fraction(str(number))
+
+
+# ---------------------------------------------------------------- markdown masking
+
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+HEADING = re.compile(r"^ {0,3}#{1,6}(?:[ \t]+(.*?))?[ \t#]*$")
+HRULE = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
+REFDEF = re.compile(r"^ {0,3}\[[^\]]+\]:[ \t]")
+TABLE_ROW = re.compile(r"^[ \t]*\|")
+TABLE_SEP = re.compile(r"^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)*\|?[ \t]*$")
+QUOTE = re.compile(r"^[ \t]*(?:>[ \t]?)+")
+LIST_MARK = re.compile(r"^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?")
+CODE_SPAN = re.compile(r"(`+)(?!`)(.+?)(?<!`)\1(?!`)")
+IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+LINK = re.compile(r"\[([^\]]*)\]\(([^)]*)\)")
+REFLINK = re.compile(r"\[([^\]]*)\](\[[^\]]*\])")
+URL = re.compile(r"<https?://[^>\s]+>|(?:https?://|www\.)[^\s)>\]]+")
+HTML_TAG = re.compile(r"</?[A-Za-z][^>\n]*>")
+ENTITY = re.compile(r"&#?\w+;")
+PATHLIKE = re.compile(r"(?<!\S)(?:[~.]?/)?[\w.-]+(?:/[\w.-]+)+/?(?!\S)")
+
+
+def blank(chars, start, end):
+    for i in range(start, end):
+        if chars[i] != "\n":
+            chars[i] = " "
+
+
+def mask_inline(chars, text, start, end):
+    """Blank inline syntax in text[start:end]. Inline code keeps one word, an 'x'."""
+    line = list(text[start:end])
+
+    def local_blank(a, b):
+        for i in range(a, b):
+            line[i] = " "
+
+    for m in CODE_SPAN.finditer(text, start, end):
+        local_blank(m.start() - start, m.end() - start)
+        line[m.start() - start] = "x"
+    for pattern in (IMAGE, URL, HTML_TAG, ENTITY, PATHLIKE):
+        for m in pattern.finditer("".join(line)):
+            local_blank(m.start(), m.end())
+    flat = "".join(line)
+    for m in LINK.finditer(flat):
+        local_blank(m.start(), m.start(1))
+        local_blank(m.end(1), m.end())
+    flat = "".join(line)
+    for m in REFLINK.finditer(flat):
+        local_blank(m.start(), m.start(1))
+        local_blank(m.end(1), m.end())
+    chars[start:end] = line
+
+
+class Prose:
+    """The draft with non-prose blanked out, plus its blocks and headings."""
+
+    def __init__(self, text):
+        self.text = text
+        chars = list(text)
+        self.headings = []  # (start, end, text)
+        lines = []  # (start, end, kind) with kind in {"prose", "list", "blank"}
+        pos = 0
+        raw = text.split("\n")
+        in_fence = None
+        in_comment = False
+        in_table = False
+        front = bool(raw) and raw[0].rstrip() == "---" and any(l.rstrip() == "---" for l in raw[1:])
+        in_front = front
+        for index, line in enumerate(raw):
+            start, end = pos, pos + len(line)
+            pos = end + 1
+            kind = "blank"
+            if in_front:
+                blank(chars, start, end)
+                if index > 0 and line.rstrip() == "---":
+                    in_front = False
+            elif in_fence:
+                blank(chars, start, end)
+                closing = FENCE.match(line)
+                if closing and closing.group(1)[0] == in_fence[0] and len(closing.group(1)) >= len(in_fence) \
+                        and not line.strip().strip(in_fence[0]):
+                    in_fence = None
+            elif in_comment or "<!--" in line:
+                blank(chars, start, end)
+                if "<!--" in line and "-->" in line.split("<!--", 1)[1]:
+                    in_comment = False
+                elif "-->" in line and in_comment:
+                    in_comment = False
+                else:
+                    in_comment = True
+            elif FENCE.match(line):
+                in_fence = FENCE.match(line).group(1)
+                blank(chars, start, end)
+            elif TABLE_ROW.match(line) or (
+                    "|" in line and (in_table or (index + 1 < len(raw) and TABLE_SEP.match(raw[index + 1])
+                                                  and "|" in raw[index + 1]))):
+                in_table = True
+                blank(chars, start, end)
+            elif HEADING.match(line):
+                in_table = False
+                m = HEADING.match(line)
+                blank(chars, start, end)
+                if m.group(1):
+                    self.headings.append((start + m.start(1), start + m.end(1), m.group(1)))
+            elif HRULE.match(line) or REFDEF.match(line):
+                in_table = False
+                blank(chars, start, end)
+            elif not line.strip():
+                in_table = False
+            else:
+                in_table = False
+                cursor = start
+                quoted = QUOTE.match(line)
+                if quoted:
+                    blank(chars, start, start + quoted.end())
+                    cursor = start + quoted.end()
+                marker = LIST_MARK.match(text[cursor:end])
+                if marker:
+                    blank(chars, cursor, cursor + marker.end())
+                    cursor += marker.end()
+                mask_inline(chars, text, cursor, end)
+                kind = "list" if marker else "prose"
+            lines.append((start, end, kind))
+        self.masked = "".join(chars)
+        self.blocks = []  # (start, end, is_list)
+        current = None
+        for start, end, kind in lines:
+            if kind == "blank" or not self.masked[start:end].strip():
+                current = None
+            elif kind == "list":
+                current = [start, end, True]
+                self.blocks.append(current)
+            elif current is None:
+                current = [start, end, False]
+                self.blocks.append(current)
+            else:
+                current[1] = end
+
+
+# ---------------------------------------------------------------- words and sentences
+
+WORD = re.compile(r"\d+(?:[.,]\d+)+(?![^\W_])|[^\W_]+(?:['’‐‑-][^\W_]+)*")
+TERMINATOR = re.compile(r"[.!?…]+[\"'”’)\]*_]*(?=\s|$)")
+ABBREVIATIONS = {"dr", "mr", "mrs", "ms", "prof", "sr", "jr", "st", "vs", "inc", "ltd", "co",
+                 "mt", "gen", "rev", "fig", "approx", "cf", "al", "e.g", "i.e"}
+
+
+def is_boundary(block, match):
+    core = re.match(r"[.!?…]+", match.group(0)).group(0)
+    if core == ".":
+        previous = re.search(r"([A-Za-z.]+)$", block[:match.start()])
+        # tq-mutant M-106 condition assumes=A-06 killed-by=test_markdown_nonprose_cannot_change_counts_or_sample_eligibility
+        # | if previous and previous.group(1).lower() in ():
+        if previous and previous.group(1).lower() in ABBREVIATIONS:
+            return False
+    if set(core) == {"."} and block[match.end():].lstrip()[:1].islower():
+        return False
+    return True
+
+
+def split_sentences(block, base):
+    """Absolute (start, end) character spans of sentences in a masked block."""
+    spans = []
+
+    def add(start, end, closed):
+        piece = block[start:end]
+        if not WORD.search(piece):
+            return
+        start += len(piece) - len(piece.lstrip())
+        if not closed:
+            end = start + len(block[start:end].rstrip())
+        spans.append((base + start, base + end))
+
+    position = 0
+    for match in TERMINATOR.finditer(block):
+        if is_boundary(block, match):
+            add(position, match.end(), True)
+            position = match.end()
+    add(position, len(block), False)
+    return spans
+
+
+class Analysis:
+    def __init__(self, source):
+        self.source = source
+        self.text = source.decode("utf-8")
+        self.prose = Prose(self.text)
+        self.masked = self.prose.masked
+        if self.text.isascii():
+            self.offsets = None
+        else:
+            self.offsets = [0] + list(accumulate(len(c.encode("utf-8")) for c in self.text))
+        self.sentences = []  # (start, end, words, is_list)
+        self.paragraphs = []  # (start, end, words)
+        self.marks = {"hyphens": [], "semicolons": []}
+        self.total_words = 0
+        for start, end, is_list in self.prose.blocks:
+            block = self.masked[start:end]
+            spans = split_sentences(block, start)
+            if not spans:
+                continue
+            counts = []
+            for s, e in spans:
+                e = self.extend_end(s, e, end)
+                words = len(WORD.findall(self.masked[s:e]))
+                self.sentences.append((s, e, words, is_list))
+                counts.append(words)
+            self.total_words += sum(counts)
+            if not is_list:
+                self.paragraphs.append((spans[0][0], self.sentences[-1][1], sum(counts)))
+            for i in range(start, end):
+                if self.masked[i] in HYPHENS:
+                    self.marks["hyphens"].append(i)
+                elif self.masked[i] == ";":
+                    self.marks["semicolons"].append(i)
+        self.span = (
+            (self.sentences[0][0], self.sentences[-1][1]) if self.sentences else None)
+
+    def extend_end(self, start, end, limit):
+        # Keep trailing link syntax that was blanked, such as "](url)", inside the sentence text.
+        while end < limit and not self.text[end].isspace() and self.masked[end] == " ":
+            end += 1
+        return end
+
+    def byte(self, index):
+        # tq-mutant M-111 wrong-constant assumes=A-11 killed-by=test_report_identifies_source_and_routes_unicode_byte_spans
+        # | return index
+        return index if self.offsets is None else self.offsets[index]
+
+    def span_of(self, start, end):
+        return {"start": self.byte(start), "end": self.byte(end)}
+
+    def slice(self, start, end):
+        return self.text[start:end]
+
+
+# ---------------------------------------------------------------- bounds findings
+
+def bound_row(analysis, evidence, start, end, metric, observed, limits, rule, suggestion,
+              text=True, supporting=None):
+    row = {
+        "type": "bound",
+        "evidence": evidence,
+        "span": analysis.span_of(start, end),
+        "text": analysis.slice(start, end) if text else None,
+        "bound": {"metric": metric, "observed": observed,
+                  "min": limits["min"], "max": limits["max"]},
+        "severity": "advice",
+        "rule": rule,
+        "suggestion": suggestion,
+    }
+    if supporting is not None:
+        row["supporting_spans"] = supporting
+    return row
+
+
+def outside(value, limits):
+    return value < exact(limits["min"]) or value > exact(limits["max"])
+
+
+def check_bounds(analysis, bounds):
+    # tq-mutant M-104 wrong-fallback assumes=A-04 killed-by=test_supplied_versioned_bounds_allow_both_exact_punctuation_edges replaces=1
+    # | limits = bounds["bounds"] | {"hyphens_per_100_words": {"min": 0, "max": 2},
+    # |                              "semicolons_per_100_words": {"min": 0, "max": 0.5}}
+    limits = bounds["bounds"]
+    findings = []
+    for start, end, words, is_list in analysis.sentences:
+        # tq-mutant M-101 boundary assumes=A-01 killed-by=test_sentence_bounds_include_five_and_forty_words
+        # | if words <= limits["sentence_words"]["min"] or words >= limits["sentence_words"]["max"]:
+        if outside(Fraction(words), limits["sentence_words"]):
+            if words < limits["sentence_words"]["min"]:
+                rule = "plain-writing#mechanics"
+                suggestion = ("Read this with the previous sentence. "
+                              "Keep it short if it states a distinct fact.")
+            else:
+                rule = "unslop#28"
+                suggestion = ("Find the distinct claims in this sentence. "
+                              "Split it, or cut a clause that carries no claim.")
+            findings.append(bound_row(analysis, "sentence_word_count", start, end,
+                                      "sentence_words", words, limits["sentence_words"], rule, suggestion))
+    for start, end, words in analysis.paragraphs:
+        # tq-mutant M-102 boundary assumes=A-02 killed-by=test_paragraph_bounds_include_twelve_and_two_hundred_words
+        # | if words <= limits["paragraph_words"]["min"] or words >= limits["paragraph_words"]["max"]:
+        if outside(Fraction(words), limits["paragraph_words"]):
+            if words < limits["paragraph_words"]["min"]:
+                suggestion = ("Check what reader question this paragraph answers. "
+                              "Merge it into a neighbour that shares its purpose, or keep it if it stands alone.")
+            else:
+                suggestion = ("Check what reader question this paragraph answers. "
+                              "Split it where the question changes, or cut sentences that answer none.")
+            findings.append(bound_row(analysis, "paragraph_word_count", start, end,
+                                      "paragraph_words", words, limits["paragraph_words"],
+                                      "writing-copy#rule-2", suggestion))
+    checks = {}
+    eligible = analysis.total_words >= MIN_RATE_WORDS
+    checks["rates"] = {
+        "status": "evaluated" if eligible else "insufficient_sample",
+        "prose_words": analysis.total_words,
+        "hyphens": len(analysis.marks["hyphens"]),
+        "semicolons": len(analysis.marks["semicolons"]),
+    }
+    if eligible:
+        rates = (
+            ("hyphens", "hyphens_per_100_words", "hyphen_rate", "unslop#13",
+             "Review each marked hyphen used as a dash and rewrite it as two sentences. "
+             "Keep hyphens inside compound words."),
+            ("semicolons", "semicolons_per_100_words", "semicolon_rate", "plain-writing#mechanics",
+             "Review each marked semicolon. Split independent clauses into sentences where that helps."),
+        )
+        for key, metric, evidence, rule, over in rates:
+            marks = analysis.marks[key]
+            rate = Fraction(len(marks) * 100, analysis.total_words)
+            # tq-mutant M-103 wrong-constant assumes=A-03 killed-by=test_punctuation_bounds_count_three_hyphens_and_any_semicolon
+            # | if outside(Fraction(str(round(float(rate), 2))), limits[metric]):
+            if outside(rate, limits[metric]):
+                if rate > exact(limits[metric]["max"]):
+                    suggestion, supporting = over, [analysis.span_of(i, i + 1) for i in marks]
+                else:
+                    suggestion = ("The rate is under this bounds file's minimum. Treat it as a hint "
+                                  "and add nothing only to change the number.")
+                    supporting = None
+                findings.append(bound_row(
+                    analysis, evidence, analysis.span[0], analysis.span[1], metric, float(rate),
+                    limits[metric], rule, suggestion, text=False, supporting=supporting))
+    lengths = [words for _, _, words, _ in analysis.sentences]
+    eligible = len(lengths) >= MIN_BURST_SENTENCES
+    checks["burstiness"] = {
+        "status": "evaluated" if eligible else "insufficient_sample",
+        "sentences": len(lengths), "cv": None,
+    }
+    if eligible:
+        count, total, squares = len(lengths), sum(lengths), sum(w * w for w in lengths)
+        numerator = count * squares - total * total  # cv squared is numerator / total squared
+        cv = math.sqrt(numerator) / total
+        checks["burstiness"]["cv"] = cv
+        cv_squared = Fraction(numerator, total * total)
+        low, high = exact(limits["sentence_length_cv"]["min"]), exact(limits["sentence_length_cv"]["max"])
+        # tq-mutant M-105 boundary assumes=A-05 killed-by=test_burstiness_uses_population_cv_and_inclusive_edges
+        # | if cv_squared <= low * low or cv_squared >= high * high:
+        if cv_squared < low * low or cv_squared > high * high:
+            ordered = sorted(analysis.sentences, key=lambda row: row[2])
+            extremes = [ordered[0], ordered[-1]]
+            if cv_squared < low * low:
+                suggestion = ("Look at adjacent sentences of similar length for repeated setup or syntax. "
+                              "Vary them only where that helps the reader.")
+            else:
+                suggestion = ("Inspect the longest and shortest sentences for a dense clause or an empty kicker. "
+                              "Keep variation that helps the reader.")
+            findings.append(bound_row(
+                analysis, "sentence_length_cv", analysis.span[0], analysis.span[1], "sentence_length_cv",
+                cv, limits["sentence_length_cv"], "writing-copy#rule-2", suggestion, text=False,
+                supporting=[analysis.span_of(s, e) for s, e, _, _ in extremes]))
+    return findings, checks
+
+
+# ---------------------------------------------------------------- context
+
+APPARATUS = {"round", "slice", "holdout", "ledger", "agent", "subagent", "orchestrator"}
+MODEL_NAMES = {"Sol", "Opus", "Sonnet", "Haiku", "Fable", "Codex"}
+COMMON_ACRONYMS = {"OK", "US", "UK", "EU", "AM", "PM", "TV", "PDF", "URL", "ID", "FAQ", "USB",
+                   "SMS", "PIN", "ATM", "DVD", "CD", "AI"}
+SMALL_WORDS = {"of", "the", "and", "for", "a", "an", "to", "in", "on"}
+TERM_ADVICE = {
+    "holdout": ("State what the test verified if that detail matters to users. "
+                "Link the test when readers can use it."),
+}
+ACRONYM = re.compile(r"[A-Z][A-Z0-9]+")
+
+
+def lemmas(word):
+    word = word.lower()
+    found = {word}
+    if word.endswith("es"):
+        found.add(word[:-2])
+    if word.endswith("s"):
+        found.add(word[:-1])
+    return found
+
+
+def initials_match(acronym, words):
+    letters = acronym.lower()
+    for size in range(len(letters), min(len(words), len(letters) + 3) + 1):
+        window = words[-size:]
+        got = "".join(w[0].lower() for w in window if w.lower() not in SMALL_WORDS)
+        if got == letters:
+            return True
+    return False
+
+
+def is_defined_acronym(masked, tokens, index):
+    token = tokens[index]
+    before = masked[token.start() - 1:token.start()]
+    after = masked[token.end():token.end() + 1]
+    if before == "(" and after == ")":
+        previous = [t.group(0) for t in tokens[max(0, index - len(token.group(0)) - 3):index]]
+        return initials_match(token.group(0), previous)
+    follow = re.match(r"[ \t]*\(([^)]*)\)", masked[token.end():])
+    if follow:
+        return initials_match(token.group(0), WORD.findall(follow.group(1)))
+    return False
+
+
+def check_context(analysis, glossary):
+    known = set()
+    for term in glossary:
+        known |= lemmas(str(term))
+    masked = analysis.masked
+    tokens = list(WORD.finditer(masked))
+    seen, rows = set(), []
+    starts = [s for s, _, _, _ in analysis.sentences]
+    for index, token in enumerate(tokens):
+        word = token.group(0)
+        if ACRONYM.fullmatch(word) and word not in COMMON_ACRONYMS:
+            key, evidence = word, "first_use_of_undefined_acronym"
+            familiar = word.lower() in known
+            defined = is_defined_acronym(masked, tokens, index)
+            if key in seen:
+                continue
+            seen.add(key)
+            # tq-mutant M-109 condition assumes=A-09 killed-by=test_context_depends_on_the_audience_and_records_first_use
+            # | if defined:
+            if familiar or defined:
+                continue
+            advice = (f"Spell out {word} on first use and give the short form in parentheses, "
+                      "or replace it with the plain term.")
+        else:
+            wanted = word in MODEL_NAMES or bool(lemmas(word) & APPARATUS)
+            if not wanted:
+                continue
+            key = word if word in MODEL_NAMES else sorted(lemmas(word) & APPARATUS)[0]
+            if key in seen:
+                continue
+            seen.add(key)
+            if lemmas(word) & known:
+                continue
+            evidence = "first_use_with_no_audience_glossary_entry"
+            advice = TERM_ADVICE.get(key) or (
+                f"Define {word} on first use or name what the reader can observe instead. "
+                "The audience glossary does not list it.")
+        s, e = token.start(), token.end()
+        at = bisect.bisect_right(starts, s) - 1
+        sentence = None
+        if at >= 0 and analysis.sentences[at][0] <= s < analysis.sentences[at][1]:
+            ss, se = analysis.sentences[at][:2]
+            sentence = {"span": analysis.span_of(ss, se), "text": analysis.slice(ss, se)}
+        heading = None
+        for hs, he, ht in analysis.prose.headings:
+            if hs < s:
+                heading = {"span": analysis.span_of(hs, he), "text": ht}
+        rows.append({
+            "type": "context", "evidence": evidence, "span": analysis.span_of(s, e),
+            "text": analysis.slice(s, e), "bound": None, "severity": "review",
+            "rule": "writing-copy#rules-2-4", "suggestion": advice,
+            "sentence": sentence, "heading": heading,
+        })
+    return rows, {"status": "evaluated", "glossary_terms": len(glossary)}
+
+
+# ---------------------------------------------------------------- figurative inventory
+
+SP = r"(?:[ \t]+|[ \t]*\n[ \t]*)"
+IDIOMS = [
+    "north star", "move the needle", "low-hanging fruit", "low hanging fruit", "silver bullet",
+    "game changer", "game-changer", "deep dive", "tip of the iceberg", "elephant in the room",
+    "boil the ocean", "perfect storm", "double-edged sword", "paradigm shift",
+    "needle in a haystack", "under the hood", "heavy lifting", "secret sauce", "rabbit hole",
+    "moving parts", "hit the ground running", "on the same page", "raise the bar",
+    "take it to the next level", "substrate", "flywheel", "bedrock", "nexus", "endgame",
+    "gold-plating",
+]
+CLAUSE_WORDS = ("would|will|could|should|might|may|can|must|to|that|who|which|in|on|at|for|and|or|"
+                "but|if|when|with|of|from|by|is|was|are|were|has|had|does|did")
+SIMILE = (r"\b(?:acts?|acted|acting|works?|worked|working|feels?|felt|looks?|looked|sounds?|sounded|"
+          r"behaves?|behaved|runs?|ran|is|are|was|were|be|been|just|much|something|nothing|more|less)"
+          + SP + r"(like" + SP + r"an?" + SP + r"[^\W\d_]+(?:" + SP + r"(?!(?:" + CLAUSE_WORDS +
+          r")\b)[^\W\d_]+)?)")
+IDIOM = r"\b(?:" + "|".join(i.replace(" ", SP) for i in IDIOMS) + r")\b"
+FIGURATIVE = re.compile(IDIOM + "|" + SIMILE, re.IGNORECASE)
+
+
+def check_figurative(analysis):
+    rows = []
+    for match in FIGURATIVE.finditer(analysis.masked):
+        group = 1 if match.group(1) else 0
+        s, e = match.start(group), match.end(group)
+        rows.append({
+            "type": "figurative", "evidence": "figurative_candidate", "span": analysis.span_of(s, e),
+            "text": analysis.slice(s, e), "bound": None, "severity": "review",
+            # tq-mutant M-110 constant assumes=A-10 killed-by=test_figurative_spans_are_inventory_for_a_reader
+            # | "rule": "unslop#26-27", "suggestion": "Rewrite this phrase in literal terms.",
+            "rule": "unslop#26-27", "suggestion": None,
+        })
+    return rows, {"status": "inventory_only"}
+
+
+# ---------------------------------------------------------------- vale
+
+def check_vale(analysis):
+    executable = shutil.which("vale")
+    if executable is None:
+        raise StartupError("vale is not on PATH; install Vale to run copy-lint")
+    config = DATA / "vale" / ".vale.ini"
+    routes = read_json(DATA / "vale-routes.json", "Vale route table", bundled=True)
+    if not config.is_file():
+        raise StartupError(f"cannot read bundled Vale config {config}")
+    with tempfile.TemporaryDirectory() as directory:
+        draft = Path(directory) / "draft.md"
+        draft.write_bytes(analysis.source)
+        try:
+            version = subprocess.run([executable, "--version"], capture_output=True, text=True,
+                                     encoding="utf-8", timeout=60, cwd=directory)
+            run = subprocess.run(
+                [executable, "--config", str(config), "--output=JSON", "--no-exit", str(draft)],
+                capture_output=True, text=True, encoding="utf-8", timeout=120, cwd=directory)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise StartupError(f"cannot run vale at {executable}: {error}")
+    if run.returncode != 0:
+        raise StartupError(f"vale exited {run.returncode}: {(run.stderr or run.stdout).strip()}")
+    try:
+        alerts = next(iter(json.loads(run.stdout or "{}").values()), [])
+    except (ValueError, AttributeError) as error:
+        raise StartupError(f"vale printed output copy-lint cannot read: {error}")
+    line_starts = [0]
+    for match in re.finditer("\n", analysis.text):
+        line_starts.append(match.end())
+    # tq-mutant M-108 skip-the-branch assumes=A-08 killed-by=test_vale_runs_and_routes_its_matches_to_each_skill replaces=2
+    # | rows = []
+    # | alerts = [a for a in alerts if not a["Check"].startswith("WritingCopy")]
+    # | for alert in alerts:
+    rows = []
+    for alert in alerts:
+        check = alert["Check"]
+        if check not in routes:
+            raise StartupError(f"bundled Vale rule {check} has no skill route in vale-routes.json")
+        line_start = line_starts[alert["Line"] - 1]
+        first, last = alert["Span"]  # one-based rune columns, last inclusive
+        s, e = line_start + first - 1, line_start + last
+        if analysis.slice(s, e) != alert["Match"]:
+            s = analysis.text.find(alert["Match"], line_start)
+            if s < 0:
+                raise StartupError(f"cannot place Vale match {alert['Match']!r} from {check} in the draft")
+            e = s + len(alert["Match"])
+        rows.append({
+            "type": "vale", "evidence": f"vale:{check}", "span": analysis.span_of(s, e),
+            "text": analysis.slice(s, e), "bound": None, "severity": "advice",
+            "rule": routes[check], "suggestion": alert["Message"],
+        })
+    name = version.stdout.strip().rsplit(" ", 1)[-1] if version.returncode == 0 else None
+    return rows, {"status": "ran", "version": name}
+
+
+# ---------------------------------------------------------------- main
+
+def build_report(args):
+    try:
+        source = Path(args.draft).read_bytes()
+        source.decode("utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise StartupError(f"cannot read draft {args.draft}: {error}")
+    if args.bounds is None:
+        # tq-mutant M-112 wrong-constant assumes=A-12 killed-by=test_omitting_bounds_uses_the_shipped_untuned_defaults
+        # | bounds = load_bounds(DATA / "bounds.json", bundled=True) | {"status": "provisional"}
+        bounds = load_bounds(DATA / "bounds.json", bundled=True)
+    else:
+        # tq-mutant M-107 wrong-fallback assumes=A-07 killed-by=test_missing_explicit_bounds_fails_with_the_path_in_stderr
+        # | bounds = load_bounds(args.bounds if Path(args.bounds).is_file() else DATA / "bounds.json", bundled=False)
+        bounds = load_bounds(args.bounds, bundled=False)
+    glossary = read_glossary(args.glossary)
+    analysis = Analysis(source)
+    findings, checks = check_bounds(analysis, bounds)
+    context, checks["context"] = check_context(analysis, glossary)
+    figurative, checks["figurative"] = check_figurative(analysis)
+    vale, checks["vale"] = check_vale(analysis)
+    checks["detector"] = {"status": "not_run"}
+    findings += context + figurative + vale
+    kinds = {"bound": 0, "vale": 1, "context": 2, "figurative": 3}
+    findings.sort(key=lambda f: (f["span"]["start"], f["span"]["end"], kinds[f["type"]]))
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "profile": args.profile,
+        "audience": args.audience,
+        "offset_unit": "utf8_byte",
+        "source_sha256": hashlib.sha256(source).hexdigest(),
+        "bounds_version": bounds["version"],
+        "bounds_status": bounds["status"],
+        "checks": checks,
+        "findings": findings,
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Measure a Markdown draft and route the evidence to the owner's writing rules.")
+    parser.add_argument("--profile", required=True, help="copy profile, such as public-release-note")
+    parser.add_argument("--audience", required=True, help="the one reader the draft is for")
+    parser.add_argument("--glossary", help="JSON object of terms this audience already knows")
+    parser.add_argument("--bounds", help="bounds JSON replacing the bundled defaults")
+    parser.add_argument("draft", help="Markdown file to check")
+    args = parser.parse_args(argv)
+    try:
+        report = build_report(args)
+    except StartupError as error:
+        print(f"copy-lint: {error}", file=sys.stderr)
+        return 2
+    sys.stdout.buffer.write((json.dumps(report, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
