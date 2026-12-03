@@ -75,6 +75,11 @@ background); `qex list` first. Details: `low-ram-hosts`.
 
 ## 9. Concurrency
 
+- **Lowering the cap never cancels work (owner, 2026-12-03).** When the owner asks for fewer
+  subagents (for example "limit to 6") or for no heavy computation, do not end running agents or
+  jobs. Stop starting new ones until the count is below the new limit, and tell the running ones to
+  start no new heavy local work (builds, suites, large scans; Boat is fine). Test: with 15 running
+  and a limit of 6, nothing is cancelled and no new agent starts until 5 remain.
 - The cap is in SKILL.md §2: one working Claude agent, reviewers a separate
   cap of one, Codex and Sol less strict. Only the owner raises it, by a logged
   exception with an end condition. When it ends, go back to one and count
