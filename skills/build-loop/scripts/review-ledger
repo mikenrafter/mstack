@@ -728,6 +728,9 @@ Judge each finding against its own concern's bar; [concern: ..] is optional when
 Number new findings from {nid} up.
 A blocker or should needs a realistic reproduction under the threat model above: who does what,
 how often. A finding without one is not a round item: put it under HARDENING-STASH.
+A blocker or should also names the affected caller: trace the failure from the change to code that
+hits it. If you cannot confirm a caller or the fact a finding rests on, write
+MISSING-EVIDENCE: <what would settle it> instead of guessing.
 Save each reproduction as a runnable script (a shell or Python file that builds the repo and runs the
 command) beside your reply, in rN-repros/ of the research folder, and name its path in the finding.
 A security finding needs an attacker the threat model includes. Anything outside it goes under HARDENING-STASH.
@@ -780,6 +783,10 @@ def brief(led):
     text = _brief(led, step, why)
     pending = pending_exchange(led)
     context = pending.get("context") if pending else led.get("context")
+    contracts = led.get("contracts") or []
+    if contracts and step == "ROUND":
+        text += ("\nContracts outside the diff (the change relies on these; check them):\n"
+                 + "\n".join(f"- {c}" for c in contracts))
     if context:
         text += "\nReview focus (weighting; report serious concerns even outside these priorities):\n" + "\n".join(
             f"{k}: " + ("; ".join(context[k]) or "none") for k in CONTEXT_FIELDS)
@@ -1273,7 +1280,7 @@ def cmd_init(a):
            "shape": shape, "stage": stage, "region": st["region"], "concerns": touched, "bar_table": table,
            "owner_floor": floor, "phase": 0,
            "paths": a.paths or [], "approach": 1, "checkpoint": False, "rounds": [], "findings": {},
-           "nit_stash": [], "hardening_stash": []}
+           "nit_stash": [], "hardening_stash": [], "contracts": a.contract or []}
     if a.pilot:
         led.update(pilot=True, touches_data=touches_data)
         if named:
@@ -1733,6 +1740,8 @@ def main(argv=None):
     i.add_argument("--out-of-scope", default="")
     i.add_argument("--checks", default="")
     i.add_argument("--paths", nargs="*")
+    i.add_argument("--contract", action="append",
+                   help="file:line plus rule the diff relies on but does not change; shown in round briefs")
     i.add_argument("--threat-model", help="FILE or TEXT: reach (local single user / other local users / network / "
                    "public), untrusted inputs (none / local files / network input / third-party code), what it holds "
                    "(nothing / owner data / secrets / others data). Stored for later loops.")
