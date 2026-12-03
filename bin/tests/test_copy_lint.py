@@ -619,9 +619,8 @@ class CopyLint(unittest.TestCase):
         return self.run_cli(source, env=env)
 
     def test_vale_alert_maps_to_the_prose_occurrence_not_code_or_an_attribute(self):
-        # WHY: CLAIM(copy-lint-vale-spans) Vale lints prose only, so an earlier copy of the phrase in inline code
-        # or an HTML attribute on the same line is never the alert's span, whether Vale reports the whole line
-        # or exact columns that point at the excluded copy.
+        # WHY: CLAIM(copy-lint-vale-spans) Vale flags the phrase later on the line. Its columns can
+        # point at the earlier copy in inline code or an HTML attribute, or cover the whole line.
         # catches: M-127 searches the reported line without skipping inline code and HTML attributes.
         # catches: M-128 trusts Vale's exact columns even when they point at an unlinted copy.
         formatted, plain = "in **order** to", "in order to"
