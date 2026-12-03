@@ -667,13 +667,15 @@ class CopyLint(unittest.TestCase):
         # same prose as an unchecked one. The checkbox is not part of the item's indentation, so a fence
         # indented under the item still belongs to it.
         # catches: M-130 leaves "[x]" and "[X]" in the prose, where each adds a word.
-        # catches: M-131 widens the item by its checkbox, so a fence at the item's own indent escapes it.
+        # catches: M-131 widens the item by its checkbox, so a fence under the item is no longer bound to it.
         cases = {
             "two items": ("- {} Open the app and retry.\n- {} Check the output.\n", (8, 0, 0)),
             "numbered": ("1. {} Open the app and retry.\n2. {} Check the output.\n", (8, 0, 0)),
             "fence under an item": (
                 "- {} Run this command:\n\n  ```text\n  The sample-only command; the source shows it.\n  ```\n", (3, 0, 0)),
             "item with a following line": ("- {} Open the app\n  and retry now.\n", (6, 0, 0)),
+            "unclosed fence ends with its item": (
+                "- {} Run this:\n\n  ```text\n  The sample; here.\n\nVisible words stay.\n", (5, 0, 0)),
         }
         for label, (template, expected) in cases.items():
             for box in ("[ ]", "[x]", "[X]"):
