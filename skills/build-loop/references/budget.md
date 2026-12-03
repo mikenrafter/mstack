@@ -34,14 +34,19 @@ before planning around it.
 
 ## B5. Back to default roles
 
-Read `vigil advice` by window, at a threshold of 15% left:
+Every window keeps a 15% reserve (owner, 2026-12-03). Read `vigil advice` by window at that
+threshold. Agents always see each window's usage; advisories (burn rate, end time, forecasts,
+warnings) appear only once a window is below the reserve. Test: a window at 16% left gives no
+advisory; at 14% left the orchestrator's next dispatch gets one forecast line saying whether the
+run fits before the window resets, and a run that does not fit is flagged before dispatch.
+
 
 - Low `claude-budget-5h`: wait until its reset or shift work to Sol for now.
 - Low `claude-budget-weekly`: switch Claude's roles for the rest of the week,
   until its weekly reset.
 - Low `codex-budget-weekly`: switch Sol's roles for the rest of the week,
   until its weekly reset. This Codex plan has no 5-hour limit.
-- Low `antigravity-budget-5h` or `-weekly` (20%): Neon's implementer and
+- Low `antigravity-budget-5h` or `-weekly`: Neon's implementer and
   reviewer slots go back to Sonnet/Sol/Opus by their own budgets. The Pro plan
   carries about one busy Neon thread at a time.
 
