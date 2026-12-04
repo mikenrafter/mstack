@@ -10,7 +10,7 @@ People call agent work more art than science. I read that as science nobody has 
 
 > Works of art exist as specific examples from a definable probability space which is dependent on the medium! [...] because it's "artistic", it's unfashionable to make a well-defined workspace for stuff like this.
 
-Four ideas run through everything here. **Polymathy**: I read widely, in education technology, psychology, system design, complexity theory, dynamical systems and systems thinking, because the useful idea often comes from another field. **Combinatorial, dialectical understanding**: ideas from those fields get combined and argued against each other until they fit, or one gives way. **Legibility** ([A0](#a0)): make the state of things visible, to agents and to me. **Mastery** ([A0.3](#a0), [A1.2](#a1), [A5](#a5)): own the code I write and the code agents write for me, and keep seeking it in everything else I do. The reading behind all four is in *[Influences](docs/influences.md)*.
+Four ideas run through everything here. **Polymathy**: I read widely, in education technology, psychology, system design, complexity theory, dynamical systems and systems thinking, because the useful idea often comes from another field. **Combinatorial, dialectical understanding**: ideas from those fields get combined and argued against each other until they fit, or one gives way. **Legibility** ([A0](#a0)): make the state of things visible, to agents and to me. **Mastery** ([A0.3](#a0), [A1.2](#a1), [A6](#a6)): own the code I write and the code agents write for me, and keep seeking it in everything else I do. The reading behind all four is in *[Influences](docs/influences.md)*.
 
 <details><summary><h2 id="ethos">Ethos: the ideas under the loop</h2></summary>
 
@@ -62,7 +62,7 @@ Each task has an intelligence floor: [Skill Transfer](https://arxiv.org/abs/2611
 
 [Geoff Colvin](https://en.wikipedia.org/wiki/Geoff_Colvin)'s [Talent Is Overrated](https://www.penguinrandomhouse.com/books/302153/talent-is-overrated-by-geoff-colvin/) puts expert performance down to deliberate practice: repeated work on one skill, with constant feedback, hard enough that it is not much fun. Most people skip it, which is why doing it pays off. I run **[retros](skills/retro/SKILL.md)** for the same reason: each one turns my recent sessions into feedback I cannot avoid.
 
-So some of my tools add friction on purpose. Good friction makes me learn; bad friction is repetition that teaches nothing ([Building Pi](https://newsletter.pragmaticengineer.com/p/building-pi-and-what-makes-self-modifying)). AI removes both easily, so I try to remove only the bad kind. The review check ([A5.2](#a5)) asks me ten questions about a change before I can call it mine, and the mock-up stage makes me say what I want before anything is built.
+So some of my tools add friction on purpose. Good friction makes me learn; bad friction is repetition that teaches nothing ([Building Pi](https://newsletter.pragmaticengineer.com/p/building-pi-and-what-makes-self-modifying)). AI removes both easily, so I try to remove only the bad kind. The [review check](skills/pr-stacks/SKILL.md#review-check) asks me ten questions about a change before I can call it mine, and the mock-up stage makes me say what I want before anything is built.
 
 
 
@@ -213,7 +213,7 @@ A feature goes through up to four stages: a mock-up I approve first, a pilot tha
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/build-loop/a3c-dark.svg"><img alt="A3.c · Hidden tests run, then join the suite" src="docs/build-loop/a3c-light.svg"></picture>
 
-<p><b>When a hidden test fails.</b> If a hidden test fails, green hears what failed, never the test itself, and gets two tries. After that the orchestrator decides from the required score for that area.</p><p><b>Guidance or release.</b> For an area that must score 9 or more, the <b>hidden tests</b> never reach green: the orchestrator gives guidance, and if that isn't enough the <b>slice</b> stays blocked with the reason recorded. Below 9 it has a second option, release. Release unseals the failing hidden tests into the checkout as normal tests, so green can read exactly what they check. The slice loses those tests as a blind check, which is a fair trade only where the bar is lower.</p><p><b>Release.</b> When every hidden test passes, all of them become normal tests in the slice's commit, and review sees them like any other test. The sealed file stays as a record of what was held back. vigil marks the slice done and wakes whoever waits on it.</p>
+<p><b>When a hidden test fails.</b> If a hidden test fails, green hears what failed, never the test itself, and gets two tries. After that the orchestrator decides from the required score for that area.</p><p><b>Guidance or release.</b> For an area that must score 9 or more, the <b>hidden tests</b> never reach green: the orchestrator gives guidance, and if that isn't enough the <b>slice</b> stays blocked with the reason recorded. Below 9 it has a second option, release. Release unseals the failing hidden tests into the checkout as normal tests, so green can read exactly what they check. The slice loses those tests as a blind check, which is a fair trade only where the bar is lower.</p><p><b>Release.</b> When the slice moves to review, every hidden test joins the slice’s commit as a normal test. The sealed file stays as a record of what was held back. vigil marks the slice done and wakes whoever waits on it.</p>
 
 <ul><li>🛡 <b>Quality.</b> Green hears what failed, never the hidden test, so the test stays useful.</li><li>🧠 <b>Clarity.</b> Released tests join the suite, where reviewers and I can read them.</li></ul>
 
@@ -277,7 +277,7 @@ A feature goes through up to four stages: a mock-up I approve first, a pilot tha
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/build-loop/a4d-dark.svg"><img alt="A4.d · Where a finding goes" src="docs/build-loop/a4d-light.svg"></picture>
 
-<p><b>Sorting.</b> Every finding from every round is sorted before anyone fixes it. Only a finding needed to pass this round is fixed now. A pre-existing problem goes on the follow-up list, outside this PR. A finding with no real-world case is held for <b>hardening</b>, with the audit list. A small fix is held while bigger issues are open, so small fixes never crowd out the work that decides whether the change ships.</p><p><b>Picking small fixes.</b> After a passing round 3 (round 2 in a <b>pilot</b>), Fable picks from the held small fixes. The orchestrator fixes up to two of them without another <b>review round</b>. The rest stay listed.</p>
+<p><b>Sorting.</b> Every finding from every round is sorted before anyone fixes it. Fix a finding this round only if it’s needed to pass and has a realistic case under the threat model. A pre-existing problem goes on the follow-up list, outside this PR. A finding with no realistic case waits for <b>hardening</b>. A small fix is held while bigger issues are open, so small fixes never crowd out the work that decides whether the change ships. Ordinary review briefs hide both held lists.</p><p><b>Picking small fixes.</b> After a passing round 3 (round 2 in a <b>pilot</b>), Fable picks from the held small fixes. The orchestrator fixes up to two of them without another <b>review round</b>. The ledger closes the rest as discarded and keeps them visible. It records Fable’s reply, including why each chosen fix was kept.</p><p>Audit and retro findings each get an audit-list entry. They wait for a planned slice and review.</p>
 
 <ul><li>🧠 <b>Clarity.</b> Pre-existing problems stay out of the PR, so the PR reads as one change.</li><li>🧭 <b>Direction.</b> Small fixes wait while the issues that decide shipping are open.</li><li>💰 <b>Tokens.</b> Two small fixes without a new round saves a whole review.</li></ul>
 
@@ -285,13 +285,13 @@ A feature goes through up to four stages: a mock-up I approve first, a pilot tha
 
 </details>
 
-<details><summary><h3 id="a5">A5 · Hardening</h3></summary>
+<details><summary><h3 id="a6">A6 · Hardening</h3></summary>
 
-<a id="a5a"></a>
+<a id="a6a"></a>
 
-#### A5.a · Full scores and the held lists
+#### A6.a · Full scores and the held lists
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/build-loop/a5a-dark.svg"><img alt="A5.a · Full scores and the held lists" src="docs/build-loop/a5a-light.svg"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/build-loop/a6a-dark.svg"><img alt="A6.a · Full scores and the held lists" src="docs/build-loop/a6a-light.svg"></picture>
 
 <p><b>Full bars.</b> Before a PR or a release, hardening opens a new review phase with every score at its full bar. The orchestrator gathers everything held back so far: findings held for later and the audit list.</p><p><b>Hardening slices.</b> It plans those items as slices. Red writes thorough tests for every item, including edge cases, green fixes what fails, and the full test suite runs on a sandbox. <b>Review rounds</b> follow the ladder (A4) at full scores.</p>
 
@@ -299,11 +299,11 @@ A feature goes through up to four stages: a mock-up I approve first, a pilot tha
 
 <table><tr><th colspan="4">Skills</th></tr><tr><td colspan="2"><b><a href="skills/build-loop/SKILL.md">build-loop</a></b> (<i><a href="skills/build-loop/references/phases.md">phases.md</a></i>)</td><td><b><a href="skills/adaptive-hardening/SKILL.md">adaptive-hardening</a></b></td><td><b><a href="skills/test-quality/SKILL.md">test-quality</a></b></td></tr><tr><th colspan="4">Tools</th></tr><tr><td colspan="2"><i><a href="docs/tools/review-ledger.md">review-ledger</a></i> <span title="grey area: a program plus judgement">◐</span></td><td colspan="2"><i><a href="skills/boat/SKILL.md">sandbox</a></i></td></tr><tr><th colspan="4">Value <span>(a rough feel, not measured)</span></th></tr><tr><td>my time ●○○</td><td>agent time ●●○</td><td>cost ●●●</td><td>quality it buys ●●●</td></tr></table>
 
-<a id="a5b"></a>
+<a id="a6b"></a>
 
-#### A5.b · Review bots and the merge
+#### A6.b · Review bots and the merge
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/build-loop/a5b-dark.svg"><img alt="A5.b · Review bots and the merge" src="docs/build-loop/a5b-light.svg"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/build-loop/a6b-dark.svg"><img alt="A6.b · Review bots and the merge" src="docs/build-loop/a6b-light.svg"></picture>
 
 <p><b>Weighing bot findings.</b> Review bots read each push. The orchestrator weighs each finding by how much it really matters. A real bug gets fixed in every case, with a failing test first. A rare or pre-existing issue gets a one-line reply and goes on the follow-up list. A matter of taste, or a wrong finding, gets a one-line reply with proof.</p><p><b>Pushes.</b> Fixes go out as one push per pass, and after three passes only real bugs are fixed. When every finding has an answer, I merge or release.</p>
 
