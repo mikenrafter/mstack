@@ -28,7 +28,7 @@ places; check these first:
 | Gap | Seen in |
 |---|---|
 | Concurrency tested one process at a time: deleting the lock left all 17 queue tests green | workq, agentpace share, job-seeking `flock` |
-| The last fallible step never fails in the test (spy always succeeds) | edge workout cancel, usagewindow delivery, qex host measurement |
+| The last fallible step never fails in the test (spy always succeeds) | edge workout cancel, qex host measurement |
 | Inputs that cannot tell right from wrong: equal delays, empty HKDF `info`, disjoint move/split, canonical-only columns, one-row restore, windows shorter than one window | edge, adb-bridge, diff-core, residual-cli, polara-port |
 | Self-round-trip or shared table where literal bytes were needed | openstrap-protocol CRC/COBS, adb-bridge crypto, polara scene table |
 | Token greps standing in for behaviour | nix-scout activation |

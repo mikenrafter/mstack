@@ -26,12 +26,12 @@ After the user confirms:
    usage points to the intended fork, repository, and branch. If any reference is
    wrong or ambiguous, stop and ask before updating locks.
 3. From the phoe-nix checkout, update the satellite input and all affected scout
-   modules. For example, when updating usagewindow and agent-integration:
+   modules. For example, when updating vigil and agent-integration:
 
    ```sh
    cd ~/Documents/repos/phoe-nix
-   nix flake update usagewindow
-   nix scout update usagewindow agent-integration
+   nix flake update vigil
+   nix scout update vigil agent-integration
    git add scout-modules/*/flake.lock
    ```
 

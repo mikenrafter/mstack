@@ -59,7 +59,7 @@ model name: a Claude model run through Antigravity draws on Antigravity's Claude
 Return to default roles (Sonnet and Sol alternating, Sol leaning to red, Opus orchestrating)
 at the next phase boundary once all relevant windows have recovered. A 5-hour
 reset or `on_credits: false` alone does not clear a low weekly window. Say the
-switch in the next phase's role statement. The uw-backed `*-budget-*` advisories are retired
+switch in the next phase's role statement. The older `*-budget-*` advisories are retired
 (owner, 2026-12-03): they served stale readings.
 
 ## Heavy work (§8-9)

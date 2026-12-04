@@ -18,7 +18,7 @@ The human overview is [README.md](README.md). This file is for an agent or a per
 - Edit skills here, never an installed copy (`~/.claude/skills`, `~/.codex/skills`); the next install overwrites those.
 - phoe-nix consumes a locked `mstack` input and installs these files through its agent-integration scout module. There is no second editable copy there.
 - To try an unpublished change, build the consumer with `--override-input mstack path:/absolute/path/to/mstack`. After publishing, update the `mstack` lock and run `nix-scout switch agent-integration` without the override.
-- A skill that documents a tool and must change in step with it lives in that tool's repository: `qex` (qex), `usagewindow-status` (usagewindow), `babeltele` (babeltele).
+- A skill that documents a tool and must change in step with it lives in that tool's repository: `qex` (qex), `babeltele` (babeltele).
 - `file-pr`, `babysit-pr` and `leaving-pr-comments` come from Theo Browne's [tstack](https://github.com/t3dotgg/tstack); install them from there. To change how one behaves, write the change into an mstack skill, not a copy of theirs. `practice-watch` follows tstack for changes.
 
 ## Writing a skill
@@ -47,7 +47,7 @@ A pre-push hook runs the three test suites and blocks the push while one is red.
 
 ## Environment assumptions
 
-`build-loop` assumes specific model roles and T3 Code orchestration tools. `boat`, `low-ram-hosts`, `vigil`, `manual-keepalive` and `uw-agent` describe the owner's environment. The `boat-run` wrapper, qex, NixOS hooks and the usagewindow service are not bundled.
+`build-loop` assumes specific model roles and T3 Code orchestration tools. `boat`, `low-ram-hosts`, `vigil` and `manual-keepalive` describe the owner's environment. The `boat-run` wrapper, qex, NixOS hooks and the usagewindow service are not bundled.
 
 ## Rules
 

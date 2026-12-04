@@ -42,7 +42,7 @@ falls under `--floor-mb` (default 400).
   test and snapshot processes at 4000 MB, `frontend_server` only under the floor.
 - `rss-guard --preset js` watches `node` processes whose command line has `vitest` or `jest`
   (2500 MB). Repeat `--preset`, or add `--watch '<regex>=<MB>'` (`=0`: floor only).
-- It never touches claude, codex, antigravity, the T3 server and app, uw-daemon,
+- It never touches claude, codex, antigravity, the T3 server and app,
   tailscaled or itself, even when a `--watch` regex matches them. Test workers in
   a t3code checkout are covered.
 - It logs each kill to `$XDG_STATE_HOME/rss-guard/rss-guard.log`; `--log` moves it.

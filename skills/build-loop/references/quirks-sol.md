@@ -23,7 +23,7 @@ the local host, which filled `/` on nixed (2026-11-19).
 - Brief line: "Heavy builds run on Boat (or qex); keep ≥1 GB free on /."
 - Orchestrator: before launching, name the build host in the brief. On a disk-full report,
   `nix-store --gc` and resume, never restart.
-- Evidence: own use, 2026-11-19 (usagewindow).
+- Evidence: own use, 2026-11-19 (usage log).
 - Field: S host, level 4 to 5 (filled `/`). I.
 
 **Lacks UX judgement.** It cannot judge whether a screen serves its purpose (owner, 2026-11-28).

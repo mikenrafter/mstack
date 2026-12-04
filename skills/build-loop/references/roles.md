@@ -55,9 +55,10 @@ Judge every model on six sub-axes in two groups. Benchmarks mostly measure the l
 
 **Capability.** What can it do, and what does it cost when it goes wrong?
 - **Safeguard aggression:** how readily safety filters stop legitimate work. Current ranking, most
-  aggressive first: Opus 5+, Sonnet 5+, Sol (every version), Opus 4.8. Other models are unknown.
-  Before giving a model security, firmware or reverse-engineering work, check this ranking, and
-  `handling-ambiguous-work` for recovery.
+  aggressive first: Fable 5+; Opus 5+ and Sonnet 5+ (equal, still poor); Sol; Opus 4.8 (owner,
+  2026-12-04).
+  Check this ranking before security, firmware or reverse-engineering work;
+  `handling-ambiguous-work` covers recovery.
 - **Mistake gravity:** how bad its errors are when they happen. A wrong comment is cheap. A silent
   data change, a destructive command or a confident false claim is expensive.
 - **Capability ceiling:** the hardest problem it can solve.

@@ -297,7 +297,7 @@ uses the right pool. An unknown name falls back to the model's provider with a
 build-loop `references/budget.md`.
 
 Do not add `usage-budget-probe` or `antigravity-budget-probe` advisories: vigil warns
-(`usage-legacy-advisories`) when one is configured, because they repeat uw's stale readings.
+(`usage-legacy-advisories`) when one is configured, because they repeat stale readings.
 
 ## Going cold: the work is done
 
@@ -342,14 +342,11 @@ it is next opened, and nothing long is left in the thread.
   ```
 
   Send no resume message after it: going cold means the session stays idle until
-  someone writes to it (the `uw-agent` skill sends one only when it means to
-  continue).
-- Outside T3 Code, ask usagewindow: `uw-agent compact ask <session-id> --reason
-  "<the same summary>"`.
+  someone writes to it.
 
 Write the summary with the `babeltele` skill. Keep the final message itself to
 what the owner needs: what is done, what is not, and where it lives. Do not claim
-the compaction happened until you see it (see `uw-agent`).
+the compaction happened until you see a `/compact` record in your context.
 
 ## Fire rules
 

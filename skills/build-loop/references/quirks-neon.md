@@ -32,7 +32,7 @@ miss re-reads the whole context, billed against the subscription pool; the owner
 - Rule: start a fresh Neon agent instead of continuing one past ~100k context, and brief it from
   files. Avoid idle waits over ~4 minutes inside a Neon run; batch the waiting outside it.
 - Orchestrator: vigil keepalive for an Antigravity orchestrator uses a window under the lifetime
-  (180 s); usagewindow treats Gemini sessions as a 3-minute TTL.
+  (180 s).
 - Detect: `mstack/bin/neon-usage <conversation.db>...` gives cached vs new input per thread; the
   weekly vigil reminder `neon-quirks` reruns it.
 - Evidence: own use, 2026-11-21 (probes above; 5 earlier threads: 90-97% cached while busy).

@@ -2,7 +2,7 @@
 name: publishing-scrub
 description: >-
   Use before pushing to any public repository or fork the owner already
-  publishes (mstack, vigil, agentpace fork, usagewindow, edge, …), before a
+  publishes (mstack, vigil, agentpace fork, edge, …), before a
   publish branch or release, and when private names are found in something
   already public. Covers what to scrub, how, and what still needs the owner.
 ---
@@ -25,7 +25,7 @@ people's names from private work, private email addresses, tokens or keys.
 
 Two tiers. **Generic** (the default): forks of other people's projects (the
 agentpace fork) and anything meant for outside users get the full scrub.
-**Toolbox**: the owner's own repos (mstack, vigil, usagewindow) name hosts and
+**Toolbox**: the owner's own repos (mstack, vigil, agentpace) name hosts and
 home paths by design; there only secrets and denylist lines marked `!`
 (private projects, people, private email) are scrubbed.
 
