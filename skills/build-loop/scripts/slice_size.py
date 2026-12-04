@@ -4,7 +4,7 @@
 Run record beside the checkout's slices/ directory, or pass --root to use a
 research copy. Supply the review-ledger path for that slice with --ledger
 (default: NN.ledger.json next to NN.jsonl). The ledger may be created later.
-Use one ledger per slice so its rounds can span several reviewed commits.
+Slices reviewed together share one ledger, and each takes its round count.
 
 Tune searches the given folders for slices/**/*.jsonl. The latest record in
 each log supplies the sizes. Each slice with rounds contributes once per
@@ -112,16 +112,12 @@ def tune(args):
         if not root.is_dir():
             raise ValueError(f"{root}: expected a research directory")
         paths.update(path.resolve() for path in root.glob("**/slices/**/*.jsonl") if path.stem.isdecimal())
-    ledger_logs = {}
     pending = 0
     for path in sorted(paths):
         entry = latest_record(path)
         if entry is None:
             continue
         ledger = (path.parent / entry.get("ledger", path.with_suffix(".ledger.json").name)).resolve()
-        if ledger in ledger_logs:
-            raise ValueError(f"{ledger}: shared by {ledger_logs[ledger]} and {path}; use one ledger per slice")
-        ledger_logs[ledger] = path
         rounds = round_count(ledger)
         if not rounds:
             pending += 1
