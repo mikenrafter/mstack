@@ -34,7 +34,7 @@ class MarkerKey(unittest.TestCase):
     def test_key_has_markers(self):
         # WHY: an empty key would let the docs check pass while allowing nothing to be read from it.
         # catches: the key table moving or its marker column going blank
-        self.assertEqual(len(key()), 4)
+        self.assertEqual(len(key()), 8)
 
     def test_docs_use_only_keyed_markers(self):
         # WHY: the owner allows markers only from one strict key.
@@ -43,6 +43,11 @@ class MarkerKey(unittest.TestCase):
         found = {str(p.relative_to(ROOT)): strays(p.read_text(), allowed)
                  for top in ("docs", "research") for p in (ROOT / top).rglob("*.md") if p.name != "lexicon.md"}
         self.assertEqual({p: s for p, s in found.items() if s}, {})
+
+    def test_readme_uses_only_keyed_markers(self):
+        # WHY: the README may carry markers too, from the same key (owner, 2026-12-04, Q-07/Q-09).
+        # catches: a README emoji that the key does not define
+        self.assertEqual(strays((ROOT / "README.md").read_text(), key()), [])
 
     def test_code_blocks_are_not_prose(self):
         # WHY: a diagram or quoted output in a code block is not a marker in the text.
