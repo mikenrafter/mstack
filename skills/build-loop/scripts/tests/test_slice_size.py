@@ -48,6 +48,32 @@ class SliceSize(unittest.TestCase):
                 result = self.cli("check", "--normal", 3, "--hidden", 2, "--methods", methods, *flags)
                 self.assertEqual(result.returncode, code, result.stdout)
 
+    def test_check_green_only_slice_rejects_new_tests_and_skips_the_test_band(self):
+        # why: a green-only slice (owner, 2026-12-04 pilot) may edit existing tests but adds none.
+        # catches: holding a green-only slice to the 3–8 / 2–4 test band, or letting it add tests
+        ok = self.cli("check", "--green-only", "--normal", 0, "--hidden", 0, "--methods", 2)
+        self.assertEqual((ok.returncode, ok.stdout, ok.stderr), (0, "", ""))
+        bad = self.cli("check", "--green-only", "--normal", 1, "--hidden", 2, "--methods", 2)
+        self.assertEqual((bad.returncode, bad.stdout), (
+            1, "green-only slice adds 1 normal and 2 hidden tests (expected none)\n"))
+
+    def test_check_allows_one_green_only_slice_per_feature(self):
+        # why: the pilot caps green-only slices at one per feature, so the planner must see an earlier one.
+        # catches: a second green-only slice passing the gate, or the same slice re-checked failing
+        base = ["--feature", "auth", "--kind", "other", "--red-model", "sol", "--green-model", "sonnet",
+                "--reviewer-model", "opus"]
+        rec = self.cli("record", *base, "--slice", 3, "--green-only", "--normal", 0, "--hidden", 0, "--methods", 2)
+        self.assertEqual(rec.returncode, 0, rec.stderr)
+        log = json.loads((self.root / "slices" / "auth" / "03.jsonl").read_text())
+        self.assertIs(log["green_only"], True)
+        same = self.cli("check", "--green-only", "--feature", "auth", "--slice", 3,
+                        "--normal", 0, "--hidden", 0, "--methods", 2)
+        self.assertEqual((same.returncode, same.stdout), (0, ""))
+        second = self.cli("check", "--green-only", "--feature", "auth", "--slice", 4,
+                          "--normal", 0, "--hidden", 0, "--methods", 2)
+        self.assertEqual((second.returncode, second.stdout), (
+            1, "green-only slice: auth already has one (slice 3); the pilot allows one per feature\n"))
+
     def test_record_appends_to_testquest_log_without_rewriting_existing_event(self):
         # why: preserve the original gate bytes, including a valid final row without a newline.
         # catches: truncating the log or appending without a separator
