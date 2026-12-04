@@ -40,7 +40,7 @@ Terms used across mstack whose meaning an agent cannot guess from the word. When
 
 ## Marker key
 
-Long docs in `docs/` and `research/` may carry a small marker beside a passage, from this key only (owner, 2026-12-02). A marker sits beside the words, never instead of them, at most about one every four paragraphs. README prose and replies to the owner carry none. `bin/tests/test_marker_key.py` fails on any emoji in `docs/` or `research/` that is not in the key.
+The README and long docs in `docs/` and `research/` may carry a small marker beside a passage, from this key only (owner, 2026-12-02; README since 2026-12-04). A marker sits beside the words, never instead of them, at most about one every four paragraphs. Replies to the owner carry none. `bin/tests/test_marker_key.py` fails on any emoji in the README, `docs/` or `research/` that is not in the key. The last four mark why a step exists, as in the build-loop diagrams.
 
 | Marker | Means |
 |---|---|
@@ -48,3 +48,7 @@ Long docs in `docs/` and `research/` may carry a small marker beside a passage, 
 | ⏱ | time, or a feedback loop |
 | 👤 | a decision that is the owner's |
 | ⚠ | a known limit |
+| 💰 | saves tokens |
+| 🛡 | protects quality |
+| 🧠 | keeps the work clear to a reader |
+| 🧭 | sets or keeps direction |
