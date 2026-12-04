@@ -10,7 +10,7 @@ const { chromium } = require("playwright");
 const read = name => readFileSync(join(__dirname, name), "utf8");
 const shell = read("shell.html").replace("<!-- mockup-kit scripts -->",
   ["frame.js", "kit.js"].map(name => "<script>\n" + read(name) + "\n</script>").join(""));
-const path = "/home/mini/Documents/repos/demo.research/form.html";
+const path = require("os").homedir() + "/Documents/repos/demo.research/form.html";
 const fixture = `<!doctype html>
 <html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>button { color: rgb(15, 75, 180) }</style>

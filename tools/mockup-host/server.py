@@ -12,7 +12,7 @@ from mcp.server.lowlevel.helper_types import ReadResourceContents
 from mcp.server.stdio import stdio_server
 
 HERE = Path(__file__).resolve().parent
-REPOS = Path("/home/mini/Documents/repos")
+REPOS = Path.home() / "Documents" / "repos"
 MAX_BYTES = 5 * 1024 * 1024
 URI = "ui://mockup-host/shell"
 MIME = "text/html;profile=mcp-app"

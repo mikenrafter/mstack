@@ -16,7 +16,7 @@ Call `open_mockup` with the mock-up's absolute path, title and version.
 
 ```json
 {
-  "path": "/home/mini/Documents/repos/example.research/mockups/settings-v2.html",
+  "path": "~/Documents/repos/example.research/mockups/settings-v2.html",
   "title": "Settings",
   "version": "v2"
 }
