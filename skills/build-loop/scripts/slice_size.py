@@ -6,6 +6,8 @@ research copy. Supply the review-ledger path for that slice with --ledger
 (default: NN.ledger.json next to NN.jsonl). The ledger may be created later.
 Slices reviewed together share one ledger, and each takes its round count.
 
+Check allows up to the method band across modules, and more only inside one module.
+
 Tune searches the given folders for slices/**/*.jsonl. The latest record in
 each log supplies the sizes. Each slice with rounds contributes once per
 distinct model version, across roles and complexity kinds. The proposed
@@ -26,6 +28,8 @@ import sys
 KINDS = ("state", "concurrency", "parsing", "ui", "io", "other")
 MODEL_ROLES = ("red", "green", "reviewer")
 BAND = {"normal": (3, 8), "hidden": (2, 4), "methods": (2, 5)}
+# Up to BAND["methods"] may span modules; a slice inside one module may go up to this (owner, 2026-12-04).
+ONE_MODULE_METHODS = 10
 
 
 def counts(slice_record):
@@ -34,16 +38,24 @@ def counts(slice_record):
 
 def check(args):
     sizes = counts(vars(args))
+    low, high = BAND["methods"]
+    one_module = sizes["modules"] <= 1
     faults = []
-    for field, (low, high) in BAND.items():
+    for field, (low_f, high_f) in BAND.items():
         value = sizes[field]
-        label = field if field == "methods" else f"{field} tests"
+        if field == "methods":
+            high_f = ONE_MODULE_METHODS if one_module else high
         # tq-mutant M-701 boundary assumes=A-701 killed-by=test_check_accepts_both_inclusive_edges
-        # | if not low < value <= high:
-        if not low <= value <= high:
-            faults.append(f"{label}: {value} (expected {low}–{high})")
-    if sizes["modules"] > 1:
-        faults.append(f"modules: {sizes['modules']} (expected at most 1)")
+        # | if low_f < value <= high_f:
+        if low_f <= value <= high_f:
+            continue
+        if field != "methods":
+            faults.append(f"{field} tests: {value} (expected {low_f}–{high_f})")
+        elif one_module:
+            faults.append(f"methods: {value} in one module (expected {low}–{ONE_MODULE_METHODS})")
+        else:
+            faults.append(f"methods: {value} across {sizes['modules']} modules "
+                          f"(expected {low}–{high}; up to {ONE_MODULE_METHODS} in one module)")
     for fault in faults:
         print(fault)
     return int(bool(faults))
@@ -133,12 +145,13 @@ def tune(args):
         cutoff = median(rounds for rounds, _ in samples)
         selected = [sizes for rounds, sizes in samples if rounds <= cutoff]
         proposal = []
-        for field in BAND:
+        for field in ("normal", "hidden"):
             values = [sizes[field] for sizes in selected]
             proposal.append(f"{field} {min(values)}–{max(values)}")
-        modules = max(sizes["modules"] for sizes in selected)
-        print(f"{version} (n={len(samples)}, proposed from {len(selected)}): "
-              f"{', '.join(proposal)}, modules ≤{modules}")
+        for label, wanted in (("methods across modules", True), ("in one module", False)):
+            values = [sizes["methods"] for sizes in selected if (sizes["modules"] > 1) == wanted]
+            proposal.append(f"{label} {min(values)}–{max(values)}" if values else f"{label} none")
+        print(f"{version} (n={len(samples)}, proposed from {len(selected)}): {', '.join(proposal)}")
 
 
 def nonblank(value):

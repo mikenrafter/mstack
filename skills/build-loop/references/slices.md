@@ -32,7 +32,8 @@ Sonnet counts toward the Claude cap. Sol does not.
 ## The slice loop
 
 A slice is 3 to 8 normal and 2 to 4 hidden tests (`holdouts.md`), plus the pinned mutants they
-must kill, for one piece of behaviour: 2 to 5 methods, at most one module. Trial band
+must kill, for one piece of behaviour: 2 to 5 methods across any modules, or up to 10 inside one
+module. Trial band
 (owner, 2026-12-04): each slice records test counts, methods, complexity kind, model versions and
 review rounds; an out-of-band slice is flagged at planning. At a retro the tuner, pooled across kinds
 and fresh per model version, proposes a band. Test: on the next sliced feature, every record has
@@ -130,7 +131,7 @@ Pilots always use the batch flow (`phases.md` §4–§5). Structural work falls 
 - The orchestrator interjects on every slice in an area whose concern bar is 9; below 9, only when the
   gate fails.
 - The orchestrator proposes the slice plan from the bars, the budget and the urgency (vigil advisories,
-  agentpace ETAs). A slice covers 2 to 5 methods and at most one module (trial band, above).
+  agentpace ETAs). A slice's method count follows the trial band above.
 - Log events use a vigil `log:` item kind once it ships; marker files until then.
 - A review-fix slice takes a soft maximum of three findings; one fix that closes several counts as one,
   and the log names every finding it closes.
