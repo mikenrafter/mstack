@@ -35,7 +35,18 @@ class SliceSize(unittest.TestCase):
                           "--module", "ui", "--module", "engine")
         self.assertEqual((result.returncode, result.stdout), (
             1, "normal tests: 9 (expected 3–8)\nhidden tests: 1 (expected 2–4)\n"
-            "methods: 6 (expected 2–5)\nmodules: 2 (expected at most 1)\n"))
+            "methods: 6 across 2 modules (expected 2–5; up to 10 in one module)\n"))
+
+    def test_check_lets_small_slices_span_modules_and_caps_one_module_slices(self):
+        # why: up to 5 methods may span modules; more only inside one module, up to its own cap
+        # (owner, 2026-12-04, Q-08).
+        # catches: treating "one module" as a limit on every slice, or leaving one-module slices uncapped
+        for methods, modules, code in [(4, ["a", "b", "c"], 0), (7, ["a"], 0), (10, [], 0),
+                                       (7, ["a", "b"], 1), (11, ["a"], 1)]:
+            with self.subTest(methods=methods, modules=modules):
+                flags = [x for m in modules for x in ("--module", m)]
+                result = self.cli("check", "--normal", 3, "--hidden", 2, "--methods", methods, *flags)
+                self.assertEqual(result.returncode, code, result.stdout)
 
     def test_record_appends_to_testquest_log_without_rewriting_existing_event(self):
         # why: preserve the original gate bytes, including a valid final row without a newline.
@@ -93,9 +104,9 @@ class SliceSize(unittest.TestCase):
         result = self.cli("tune", self.root, second)
         # Median round counts are 1 for neon-3 and sol-1, and 3 for sol-2.
         self.assertEqual(result.stdout, (
-            "neon-3 (n=3, proposed from 2): normal 3–6, hidden 2–4, methods 2–5, modules ≤1\n"
-            "sol-1 (n=3, proposed from 2): normal 3–6, hidden 2–4, methods 2–5, modules ≤1\n"
-            "sol-2 (n=1, proposed from 1): normal 11–11, hidden 7–7, methods 8–8, modules ≤2\n"
+            "neon-3 (n=3, proposed from 2): normal 3–6, hidden 2–4, methods across modules none, in one module 2–5\n"
+            "sol-1 (n=3, proposed from 2): normal 3–6, hidden 2–4, methods across modules none, in one module 2–5\n"
+            "sol-2 (n=1, proposed from 1): normal 11–11, hidden 7–7, methods across modules 8–8, in one module none\n"
         ))
         self.assertEqual((result.returncode, result.stderr), (0, "1 slice without review rounds\n"))
         self.assertEqual({path: path.read_bytes() for path in self.root.rglob("*") if path.is_file()}, before)
@@ -117,8 +128,8 @@ class SliceSize(unittest.TestCase):
         result = self.cli("tune", self.root)
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         self.assertEqual(result.stdout, (
-            "opus-5 (n=3, proposed from 3): normal 4–4, hidden 3–3, methods 3–3, modules ≤1\n"
-            "sol-1 (n=3, proposed from 3): normal 4–4, hidden 3–3, methods 3–3, modules ≤1\n"))
+            "opus-5 (n=3, proposed from 3): normal 4–4, hidden 3–3, methods across modules none, in one module 3–3\n"
+            "sol-1 (n=3, proposed from 3): normal 4–4, hidden 3–3, methods across modules none, in one module 3–3\n"))
 
 
 if __name__ == "__main__":
