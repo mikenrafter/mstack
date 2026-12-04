@@ -102,6 +102,46 @@ class WorkqData(WorkqCase):
                          {"version": 1, "enabled": False})
         self.assertEqual(len(self.records("inbox.jsonl")), 1)
 
+    def test_late_log_growth_keeps_the_spill_for_retry(self):
+        # why: the active writer can consume bytes after a spill is accepted.
+        # catches: appending over the cap or deleting an accepted pending row.
+        self.cli("on")
+        helpers = runpy.run_path(str(BIN / "workq"))
+        events = self.queue / "events.jsonl"
+        spill = self.queue / "spill.jsonl"
+        before = events.read_bytes()
+        prompt = "Accepted while a queue update is in flight"
+        with patch.dict(os.environ, self.env, clear=True):
+            with helpers["queue_for"]("pilot") as queue:
+                self.assertEqual(self.data("capture", prompt=prompt), {"version": 1})
+                queue.record("add", n=1, text="x" * (2 * 1024 * 1024 - len(before) - 100))
+
+        pending = spill.read_bytes()
+        self.assertEqual(json.loads(pending)["text"], prompt)
+        self.assertEqual(self.data("snapshot"), {"version": 1, "full": True})
+        listing = subprocess.run(
+            [sys.executable, "-IS", str(BIN / "workq"), "list"], env=self.env,
+            text=True, capture_output=True, timeout=2, check=True,
+        )
+        self.assertIn("Pending changes remain in spill.jsonl.", listing.stderr)
+        self.assertEqual(spill.read_bytes(), pending)
+        self.assertEqual((self.queue / "inbox.jsonl").read_bytes(), b"")
+        events.write_bytes(before)
+        self.assertEqual(self.data("snapshot")["messages"][0]["text"], prompt)
+        self.assertEqual(spill.read_bytes(), b"")
+
+    def test_older_spilled_toggle_keeps_the_later_cli_setting(self):
+        # why: replay happens after the CLI releases the lock, even when the
+        # CLI toggle was requested after the spill.
+        # catches: an older spilled on event re-enabling capture after CLI off.
+        self.cli("on")
+        helpers = runpy.run_path(str(BIN / "workq"))
+        with patch.dict(os.environ, self.env, clear=True):
+            with helpers["queue_for"]("pilot") as queue:
+                self.assertEqual(self.data("on"), {"version": 1})
+                queue.record("off")
+        self.assertEqual(self.data("snapshot"), {"version": 1, "enabled": False})
+
     def test_cli_drains_contended_prompts_in_order(self):
         # why: only the CLI allocator can assign inbox ids to spilled prompts.
         # catches: reporting the lock collision without persisting owner input

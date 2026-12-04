@@ -96,7 +96,9 @@ def capture_row(n, timestamp, text, *, spill=None):
 
 def toggle_time(row):
     timestamp = row.get("t")
-    return timestamp if isinstance(timestamp, (int, float)) and math.isfinite(timestamp) else None
+    if isinstance(timestamp, int) or isinstance(timestamp, float) and math.isfinite(timestamp):
+        return timestamp
+    return None
 
 
 def applies_toggle(entry, current):
@@ -306,6 +308,7 @@ def spill_request(path, action, prompt):
         if log_size(path) + spill_size > DATA_LOG_LIMIT:
             raise QueueFull()
         pending = list(rows(spill))
+        timestamp = time.time()
         with open(os.path.join(path, "events.jsonl"), "rb") as events:
             if action == "capture":
                 # A locked writer may be appending a toggle. Use only complete
@@ -329,7 +332,7 @@ def spill_request(path, action, prompt):
                         enabled, current = entry["op"] == "on", toggle_time(entry)
                 if not enabled:
                     return
-            row = {"op": action, "t": time.time(), "spill": os.urandom(16).hex()}
+            row = {"op": action, "t": timestamp, "spill": os.urandom(16).hex()}
             if action == "capture":
                 row["text"] = prompt
 
