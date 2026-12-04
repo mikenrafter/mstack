@@ -41,6 +41,8 @@ those fields and the retro shows a proposed band with its sample count. Confirm 
 joins the running red and green agents' queues; with none running, it goes into
 the next slice's red (owner, 2026-11-28).
 
+Green-only slice: a pilot, `green-only.md`.
+
 **The pipeline (owner, 2026-12-02; replaces "one slice ahead").** Red, green, the spec gate and the
 reviewer run in parallel wherever the slots allow. One red thread and one green thread carry the
 whole feature: red does not get a new session per slice or per pair.

@@ -7,6 +7,8 @@ research copy. Supply the review-ledger path for that slice with --ledger
 Slices reviewed together share one ledger, and each takes its round count.
 
 Check allows up to the method band across modules, and more only inside one module.
+A green-only slice (pilot, owner 2026-12-04) adds no tests and skips the test band; with
+--feature, check also rejects it when the feature already has a green-only slice.
 
 Tune searches the given folders for slices/**/*.jsonl. The latest record in
 each log supplies the sizes. Each slice with rounds contributes once per
@@ -36,12 +38,29 @@ def counts(slice_record):
     return {field: slice_record[field] for field in BAND} | {"modules": len(slice_record["modules"])}
 
 
+def earlier_green_only(root, feature, number):
+    for path in sorted((root / "slices" / feature).glob("*.jsonl")):
+        event = latest_record(path)
+        if event and event.get("green_only") and event.get("slice") != number:
+            return event.get("slice")
+    return None
+
+
 def check(args):
     sizes = counts(vars(args))
     low, high = BAND["methods"]
     one_module = sizes["modules"] <= 1
     faults = []
+    if args.green_only:
+        if sizes["normal"] or sizes["hidden"]:
+            faults.append(f"green-only slice adds {sizes['normal']} normal and {sizes['hidden']} hidden tests (expected none)")
+        if args.feature:
+            prior = earlier_green_only(args.root, args.feature, args.slice)
+            if prior is not None:
+                faults.append(f"green-only slice: {args.feature} already has one (slice {prior}); the pilot allows one per feature")
     for field, (low_f, high_f) in BAND.items():
+        if args.green_only and field != "methods":
+            continue
         value = sizes[field]
         if field == "methods":
             high_f = ONE_MODULE_METHODS if one_module else high
@@ -84,6 +103,8 @@ def record(args):
     path = args.root / "slices" / args.feature / f"{args.slice:02d}.jsonl"
     entry = {field: getattr(args, field) for field in (*BAND, "feature", "slice", "modules", "kind")}
     entry.update({f"{role}_model": getattr(args, f"{role}_model") for role in MODEL_ROLES})
+    if args.green_only:
+        entry["green_only"] = True
     if args.ledger is not None:
         entry["ledger"] = os.path.relpath(args.ledger.resolve(), path.parent.resolve())
     append_event(path, {"event": "slice-size", **entry})
@@ -180,6 +201,11 @@ def main():
             command.add_argument(f"--{field}", type=int, required=True)
         command.add_argument("--module", dest="modules", type=nonblank, action="append", default=[],
                              help="name of a touched module (repeat for multiple modules)")
+        command.add_argument("--green-only", action="store_true",
+                             help="a green-only slice: no red, edits existing tests only (pilot)")
+    planner.add_argument("--root", type=Path, default=Path("."), help="directory containing slices/ (default: cwd)")
+    planner.add_argument("--feature", help="check the one-green-only-slice cap against this feature's log")
+    planner.add_argument("--slice", type=int, help="this slice's number, so its own record does not count")
     tuner = sub.add_parser("tune", help="propose a band per model version from reviewed slices")
     tuner.add_argument("folders", type=Path, nargs="+", help="research folders to scan recursively")
     tuner.set_defaults(run=tune)
