@@ -11,6 +11,7 @@ structural, hardening or release round, and paste the slice rules into the red a
 | `tq slice check N` | Red: in a scratch copy, `tq lint --since <base>` has no gating rows, each test fails on an assertion, and its notes are well formed. After green: every named mutant is killed, with one non-trivial flip per slice. Logs `gate` / `gate-ok`. |
 | `tq mutants check` | Replays inline `tq-mutant` blocks or sidecar pins against clean and mutated trees; classifies each `trivial` / `non-trivial`. |
 | `tq revert-check` | Applies a pin or revert in a detached scratch worktree, runs the restored test there, and compares the live tree before and after. Never `stash`, `reset`, `checkout` or `clean` in the live tree. |
+| `slice-size check/record/tune` | Flags plans, logs sizes, proposes bands by model. |
 | vigil `log:` item | `vigil hold add <hold> --for 'log:<slice log>?event=gate-ok' --label <slice>` ends when the gate passes. Never orchestrator mode for red or green. |
 
 ## When it applies (owner, 2026-11-27)
@@ -26,8 +27,7 @@ flow; their tests are thrown away with the design. tq still runs in every red ga
 | Red | Sol by default, Sonnet now and then (B1); one thread kept for the whole feature | Writes each slice's tests and pinned mutants, runs the slice gate itself, reads each finished green slice, does the white-box pass |
 | Green | The other model | Implements one slice at a time; reads the slice log; may add notes to it |
 
-This fits the current cap: whichever side Sonnet holds is the one working Claude agent, and Sol
-does not count.
+Sonnet counts toward the Claude cap. Sol does not.
 
 ## The slice loop
 
