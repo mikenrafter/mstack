@@ -2,12 +2,14 @@
 import fcntl
 import json
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 BIN = Path(__file__).resolve().parents[4] / "bin"
 
@@ -47,6 +49,55 @@ class WorkqCase(unittest.TestCase):
 
 
 class WorkqData(WorkqCase):
+    def data(self, action, **fields):
+        result = subprocess.run(
+            [sys.executable, "-IS", str(BIN / "workq"), "data"], env=self.env,
+            input=json.dumps({"version": 1, "session": "pilot", "action": action, **fields}),
+            text=True, capture_output=True, timeout=2,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_spill_admission_reserves_the_numbered_inbox_row(self):
+        # why: the spill encoding is smaller than the promoted inbox row.
+        # catches: M-1932 admit based only on the bytes written to spill.jsonl.
+        self.cli("on")
+        events = self.queue / "events.jsonl"
+        inbox = self.queue / "inbox.jsonl"
+        prompt = "A prompt arriving while the Workq CLI holds the queue"
+        spill_size = len(json.dumps({"op": "capture", "spill": "a" * 32, "text": prompt}) + "\n")
+        limit = 2 * 1024 * 1024
+        filler = {"m": "m1", "t": 0, "text": ""}
+        room = limit - events.stat().st_size - spill_size - 1
+        filler["text"] = "x" * (room - len(json.dumps(filler)) - 1)
+        inbox.write_text(json.dumps(filler) + "\n")
+
+        with events.open("rb") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertEqual(self.data("capture", prompt=prompt), {"version": 1, "full": True})
+        self.assertEqual(inbox.stat().st_size, room)
+        self.assertEqual(self.data("snapshot")["enabled"], True)
+
+    def test_capture_accepted_during_cli_off_survives_the_toggle(self):
+        # why: off can own the events lock before the spill but commit after it.
+        # catches: M-1933 discard an accepted capture when replay sees off.
+        self.cli("on")
+        helpers = runpy.run_path(str(BIN / "workq"))
+        prompt = "Eligible prompt during CLI off"
+        with patch.dict(os.environ, self.env, clear=True):
+            with helpers["queue_for"]("pilot") as queue:
+                self.assertEqual(self.data("capture", prompt=prompt), {"version": 1})
+                self.assertEqual(self.records("spill.jsonl")[0]["text"], prompt)
+                queue.record("off")
+
+        self.assertEqual(self.data("snapshot"), {"version": 1, "enabled": False})
+        self.assertTrue((self.queue / "inbox.jsonl").exists())
+        self.assertEqual([(row["m"], row["text"]) for row in self.records("inbox.jsonl")],
+                         [("m1", prompt)])
+        self.assertEqual(self.data("capture", prompt="After opt-out"),
+                         {"version": 1, "enabled": False})
+        self.assertEqual(len(self.records("inbox.jsonl")), 1)
+
     def test_cli_drains_contended_prompts_in_order(self):
         # why: only the CLI allocator can assign inbox ids to spilled prompts.
         # catches: reporting the lock collision without persisting owner input
