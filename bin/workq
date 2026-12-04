@@ -161,7 +161,7 @@ class Queue:
 
 
 @contextmanager
-def queue_for(sid, create=False):
+def queue_for(sid, create=False, *, hook=False):
     path = state_path(sid)
     if create:
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -171,7 +171,12 @@ def queue_for(sid, create=False):
     elif not (path / "events.jsonl").is_file():
         raise OSError("no queue for this session; opt in with workq on")
     with private_file(path / "events.jsonl") as events:
-        fcntl.flock(events, fcntl.LOCK_EX)
+        fcntl.flock(events, fcntl.LOCK_EX | (fcntl.LOCK_NB if hook else 0))
+        if hook:
+            inbox = path / "inbox.jsonl"
+            inbox_size = inbox.stat().st_size if inbox.exists() else 0
+            if os.fstat(events.fileno()).st_size + inbox_size > 2 * 1024 * 1024:
+                raise OSError("queue exceeds the hook read limit")
         queue = Queue(path, events)
         if not queue.exists and not create:
             raise OSError("no queue for this session; opt in with workq on")
@@ -418,10 +423,66 @@ def write_board_page(path, board):
         stream.write(page)
 
 
+DATA_VERSION = 1
+DATA_INPUT_LIMIT = 4 * 1024 * 1024
+
+
+def data(args):
+    """Data protocol for the Vigil hook. Reuse the CLI's lock and replay."""
+    if args.version:
+        print(DATA_VERSION)
+        return
+    request = sys.stdin.buffer.read(DATA_INPUT_LIMIT + 1)
+    if len(request) > DATA_INPUT_LIMIT:
+        raise ValueError("workq data request exceeds the input limit")
+    request = json.loads(request)
+    if not isinstance(request, dict):
+        raise ValueError("workq data requires a JSON object")
+    if request.get("version") != DATA_VERSION:
+        print(json.dumps({"version": DATA_VERSION}))
+        return
+    action = request.get("action")
+    if action not in ("on", "off", "capture", "snapshot"):
+        raise ValueError("unknown workq data operation")
+    prompt = request.get("prompt")
+    if action == "capture" and not isinstance(prompt, str):
+        raise ValueError("capture requires a prompt")
+    try:
+        with queue_for(request.get("session"), create=action == "on", hook=True) as queue:
+            response = {"version": DATA_VERSION, "enabled": queue.enabled}
+            if action in ("on", "off"):
+                queue.record(action)
+                response["enabled"] = queue.enabled
+            elif queue.enabled:
+                pending, unfiled = queue.open_items(), queue.unfiled()
+                response.update(open_count=len(pending), unfiled_count=len(unfiled))
+                response["items"] = [
+                    {**item, "text": item["text"][:120], "age": age(item["t"])}
+                    for item in pending[:6]
+                ]
+                room = 6000
+                response["messages"] = []
+                for message in reversed(unfiled):
+                    excerpt = message["text"][:room]
+                    room -= len(excerpt.encode("utf-8")) + 24
+                    response["messages"].append({
+                        **message, "text": excerpt, "chars": len(message["text"]),
+                    })
+                    if room <= 0:
+                        break
+                if action == "capture":
+                    response["captured"] = queue.capture(prompt)["m"]
+    except BlockingIOError:
+        response = {"version": DATA_VERSION, "busy": True}
+    print(json.dumps(response, ensure_ascii=False))
+
+
 def parser():
     arguments = argparse.ArgumentParser(description=__doc__)
     arguments.add_argument("-s", "--session")
     commands = arguments.add_subparsers(dest="command", required=True)
+    data_command = commands.add_parser("data", help="versioned JSON hook interface")
+    data_command.add_argument("--version", action="store_true")
     for command in ("on", "off"):
         commands.add_parser(command)
     add = commands.add_parser("add")
@@ -448,6 +509,9 @@ def main():
     args = parser().parse_args()
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID") or args.session or os.environ.get("WORKQ_SESSION")
     try:
+        if args.command == "data":
+            data(args)
+            return 0
         if not sid:
             raise OSError("set CLAUDE_CODE_SESSION_ID, -s, or WORKQ_SESSION")
         with queue_for(sid, create=args.command == "on") as queue:
