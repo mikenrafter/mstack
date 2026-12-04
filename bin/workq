@@ -58,13 +58,18 @@ def rows(stream):
             continue
 
 
-def append(stream, row):
-    # A torn final row stays in history but cannot swallow the next valid row.
-    stream.seek(0)
-    content = stream.read()
-    if content and not content.endswith("\n"):
-        stream.write("\n")
-    stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+def encode_row(row):
+    return json.dumps(row, ensure_ascii=False) + "\n"
+
+
+def append(stream, row, *, check_size=None):
+    # Separate a torn tail before appending another record [test_fixture_age_bad_line_and_append_recovery].
+    end = os.fstat(stream.fileno()).st_size
+    separator = "\n" if end and os.pread(stream.fileno(), 1, end - 1) != b"\n" else ""
+    encoded = separator + encode_row(row)
+    if check_size:
+        check_size(len(encoded.encode("utf-8")))
+    stream.write(encoded)
     stream.flush()
 
 
@@ -73,8 +78,11 @@ class Queue:
         self.path, self.events = path, events
         self.enabled = self.exists = False
         self.items, self.order, self.messages, self.filed = {}, [], {}, set()
+        self.spilled = set()
         for event in rows(events):
             self.replay(event)
+            if isinstance(event.get("spill"), str):
+                self.spilled.add(event["spill"])
         inbox = path / "inbox.jsonl"
         if inbox.exists():
             with inbox.open(encoding="utf-8") as stream:
@@ -83,6 +91,8 @@ class Queue:
                         number(row.get("m"), message=True)
                         if isinstance(row.get("text"), str):
                             self.messages[row["m"]] = row
+                            if isinstance(row.get("spill"), str):
+                                self.spilled.add(row["spill"])
                     except BadNumber:
                         continue
 
@@ -127,16 +137,22 @@ class Queue:
         except (BadNumber, KeyError, TypeError, ValueError):
             return
 
-    def record(self, op, **fields):
+    def check_size(self, extra):
+        if log_size(self.path) + extra > DATA_LOG_LIMIT:
+            raise QueueFull()
+
+    def record(self, op, *, bounded=False, **fields):
         event = {"t": time.time(), "op": op, **fields}
-        append(self.events, event)
+        append(self.events, event, check_size=self.check_size if bounded else None)
         self.replay(event)
 
-    def capture(self, text):
+    def capture(self, text, *, bounded=False, spill=None):
         n = max((number(m, message=True) for m in self.messages), default=0) + 1
         message = {"m": f"m{n}", "t": time.time(), "chars": len(text), "text": text}
+        if spill is not None:
+            message["spill"] = spill
         with private_file(self.path / "inbox.jsonl") as stream:
-            append(stream, message)
+            append(stream, message, check_size=self.check_size if bounded else None)
         self.messages[message["m"]] = message
         return message
 
@@ -160,6 +176,98 @@ class Queue:
         return value
 
 
+DATA_LOG_LIMIT = 2 * 1024 * 1024
+DATA_LOCK_WAIT = 0.005
+
+
+class QueueFull(Exception):
+    pass
+
+
+def log_size(path):
+    total = 0
+    for name in ("events.jsonl", "inbox.jsonl"):
+        try:
+            total += (path / name).stat().st_size
+        except FileNotFoundError:
+            pass
+    return total
+
+
+def lock_queue(stream, *, bounded):
+    if not bounded:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        return
+    deadline = time.monotonic() + DATA_LOCK_WAIT
+    while True:
+        try:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise
+            time.sleep(min(0.001, remaining))
+
+
+def drain_spill(queue, *, bounded):
+    path = queue.path / "spill.jsonl"
+    if not path.exists():
+        return
+    # CLAIM(spill-replay): the events lock always precedes the spill lock
+    # during replay. Written inbox rows and toggles carry the spill id so an
+    # interrupted drain can retry [test_cli_drains_contended_prompts_in_order].
+    with private_file(path) as spill:
+        lock_queue(spill, bounded=bounded)
+        if bounded:
+            queue.check_size(os.fstat(spill.fileno()).st_size)
+        for entry in rows(spill):
+            identifier = entry.get("spill")
+            if not isinstance(identifier, str) or identifier in queue.spilled:
+                continue
+            action = entry.get("op")
+            if action in ("on", "off"):
+                queue.record(action, spill=identifier)
+            elif action == "capture" and queue.enabled and isinstance(entry.get("text"), str):
+                queue.capture(entry["text"], spill=identifier)
+            queue.spilled.add(identifier)
+        spill.truncate(0)
+
+
+def spill_request(path, action, prompt):
+    with private_file(path / "spill.jsonl") as spill:
+        lock_queue(spill, bounded=True)
+        def check_size(extra):
+            if log_size(path) + os.fstat(spill.fileno()).st_size + extra > DATA_LOG_LIMIT:
+                raise QueueFull()
+
+        check_size(0)
+        if action == "capture":
+            # A locked CLI may be changing opt-in. Read complete toggle rows
+            # only and fold queued toggles before retaining any owner text.
+            with (path / "events.jsonl").open("rb") as events:
+                raw = events.read(DATA_LOG_LIMIT + 1)
+            if len(raw) > DATA_LOG_LIMIT:
+                raise QueueFull()
+            enabled = False
+            for line in raw.split(b"\n")[:-1]:
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(event, dict) and event.get("op") in ("on", "off"):
+                    enabled = event["op"] == "on"
+            for entry in rows(spill):
+                if entry.get("op") in ("on", "off"):
+                    enabled = entry["op"] == "on"
+            if not enabled:
+                return
+        row = {"op": action, "spill": os.urandom(16).hex()}
+        if action == "capture":
+            row["text"] = prompt
+        append(spill, row, check_size=check_size)
+
+
 @contextmanager
 def queue_for(sid, create=False, *, hook=False):
     path = state_path(sid)
@@ -171,13 +279,11 @@ def queue_for(sid, create=False, *, hook=False):
     elif not (path / "events.jsonl").is_file():
         raise OSError("no queue for this session; opt in with workq on")
     with private_file(path / "events.jsonl") as events:
-        fcntl.flock(events, fcntl.LOCK_EX | (fcntl.LOCK_NB if hook else 0))
-        if hook:
-            inbox = path / "inbox.jsonl"
-            inbox_size = inbox.stat().st_size if inbox.exists() else 0
-            if os.fstat(events.fileno()).st_size + inbox_size > 2 * 1024 * 1024:
-                raise OSError("queue exceeds the hook read limit")
+        lock_queue(events, bounded=hook)
+        if hook and log_size(path) > DATA_LOG_LIMIT:
+            raise QueueFull()
         queue = Queue(path, events)
+        drain_spill(queue, bounded=hook)
         if not queue.exists and not create:
             raise OSError("no queue for this session; opt in with workq on")
         yield queue
@@ -447,11 +553,12 @@ def data(args):
     prompt = request.get("prompt")
     if action == "capture" and not isinstance(prompt, str):
         raise ValueError("capture requires a prompt")
+    sid = request.get("session")
     try:
-        with queue_for(request.get("session"), create=action == "on", hook=True) as queue:
+        with queue_for(sid, create=action == "on", hook=True) as queue:
             response = {"version": DATA_VERSION, "enabled": queue.enabled}
             if action in ("on", "off"):
-                queue.record(action)
+                queue.record(action, bounded=True)
                 response["enabled"] = queue.enabled
             elif queue.enabled:
                 pending, unfiled = queue.open_items(), queue.unfiled()
@@ -471,9 +578,20 @@ def data(args):
                     if room <= 0:
                         break
                 if action == "capture":
-                    response["captured"] = queue.capture(prompt)["m"]
+                    response["captured"] = queue.capture(prompt, bounded=True)["m"]
     except BlockingIOError:
-        response = {"version": DATA_VERSION, "busy": True}
+        try:
+            if action == "snapshot":
+                response = {"version": DATA_VERSION, "busy": True}
+            else:
+                spill_request(state_path(sid), action, prompt)
+                response = {"version": DATA_VERSION}
+        except QueueFull:
+            response = {"version": DATA_VERSION, "full": True}
+        except BlockingIOError:
+            response = {"version": DATA_VERSION, "busy": True}
+    except QueueFull:
+        response = {"version": DATA_VERSION, "full": True}
     print(json.dumps(response, ensure_ascii=False))
 
 
