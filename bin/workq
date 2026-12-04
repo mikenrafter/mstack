@@ -6,12 +6,10 @@ CLAIM(replay): events are append-only; broken rows are skipped [v2 State;
  Queue under one events-file lock, including inbox numbering.
 CLI errors: bad references/arguments exit 2, unreadable/absent queue exit 1.
 """
-from contextlib import contextmanager
 import fcntl
 import json
 import math
 import os
-from pathlib import Path
 import re
 import sys
 import time
@@ -36,8 +34,8 @@ def number(value, message=False):
 
 
 def state_path(sid):
-    root = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
-    return root / "workq" / session_id(sid)
+    root = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    return os.path.join(root, "workq", session_id(sid))
 
 
 def private_file(path):
@@ -82,9 +80,9 @@ class Queue:
             self.replay(event)
             if isinstance(event.get("spill"), str):
                 self.spilled.add(event["spill"])
-        inbox = path / "inbox.jsonl"
-        if inbox.exists():
-            with inbox.open(encoding="utf-8") as stream:
+        inbox = os.path.join(path, "inbox.jsonl")
+        if os.path.exists(inbox):
+            with open(inbox, encoding="utf-8") as stream:
                 for row in rows(stream):
                     try:
                         number(row.get("m"), message=True)
@@ -150,7 +148,7 @@ class Queue:
         message = {"m": f"m{n}", "t": time.time(), "chars": len(text), "text": text}
         if spill is not None:
             message["spill"] = spill
-        with private_file(self.path / "inbox.jsonl") as stream:
+        with private_file(os.path.join(self.path, "inbox.jsonl")) as stream:
             append(stream, message, check_size=self.check_size if bounded else None)
         self.messages[message["m"]] = message
         return message
@@ -187,7 +185,7 @@ def log_size(path):
     total = 0
     for name in ("events.jsonl", "inbox.jsonl"):
         try:
-            total += (path / name).stat().st_size
+            total += os.stat(os.path.join(path, name)).st_size
         except FileNotFoundError:
             pass
     return total
@@ -210,8 +208,8 @@ def lock_queue(stream, *, bounded):
 
 
 def drain_spill(queue, *, bounded):
-    path = queue.path / "spill.jsonl"
-    if not path.exists():
+    path = os.path.join(queue.path, "spill.jsonl")
+    if not os.path.exists(path):
         return
     # CLAIM(spill-replay): the events lock always precedes the spill lock
     # during replay. Written inbox rows and toggles carry the spill id so an
@@ -234,7 +232,7 @@ def drain_spill(queue, *, bounded):
 
 
 def spill_request(path, action, prompt):
-    with private_file(path / "spill.jsonl") as spill:
+    with private_file(os.path.join(path, "spill.jsonl")) as spill:
         lock_queue(spill, bounded=True)
         def check_size(extra):
             if log_size(path) + os.fstat(spill.fileno()).st_size + extra > DATA_LOG_LIMIT:
@@ -244,7 +242,7 @@ def spill_request(path, action, prompt):
         if action == "capture":
             # A locked CLI may be changing opt-in. Read complete toggle rows
             # only and fold queued toggles before retaining any owner text.
-            with (path / "events.jsonl").open("rb") as events:
+            with open(os.path.join(path, "events.jsonl"), "rb") as events:
                 raw = events.read(DATA_LOG_LIMIT + 1)
             if len(raw) > DATA_LOG_LIMIT:
                 raise QueueFull()
@@ -275,34 +273,53 @@ def remember_opt_out(queue):
     state = os.fstat(queue.events.fileno())
     stamp = f"{state.st_dev}:{state.st_ino}:{state.st_size}:{state.st_mtime_ns}\n"
     try:
-        with private_file(queue.path / "opted-out") as marker:
+        with private_file(os.path.join(queue.path, "opted-out")) as marker:
             marker.truncate(0)
             marker.write(stamp)
     except OSError:
         pass
 
 
-@contextmanager
-def queue_for(sid, create=False, *, hook=False):
-    path = state_path(sid)
-    if create:
-        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        path.parent.chmod(0o700)
-        path.mkdir(exist_ok=True, mode=0o700)
-        path.chmod(0o700)
-    elif not (path / "events.jsonl").is_file():
-        raise OSError("no queue for this session; opt in with workq on")
-    with private_file(path / "events.jsonl") as events:
-        lock_queue(events, bounded=hook)
-        if hook and log_size(path) > DATA_LOG_LIMIT:
-            raise QueueFull()
-        queue = Queue(path, events)
-        drain_spill(queue, bounded=hook)
-        if not queue.exists and not create:
+class LockedQueue:
+    def __init__(self, path, create, bounded):
+        self.path = path
+        self.create = create
+        self.bounded = bounded
+
+    def __enter__(self):
+        events_path = os.path.join(self.path, "events.jsonl")
+        if self.create:
+            parent = os.path.dirname(self.path)
+            os.makedirs(parent, mode=0o700, exist_ok=True)
+            os.chmod(parent, 0o700)
+            os.makedirs(self.path, mode=0o700, exist_ok=True)
+            os.chmod(self.path, 0o700)
+        elif not os.path.isfile(events_path):
             raise OSError("no queue for this session; opt in with workq on")
-        yield queue
-        if queue.exists and not queue.enabled:
-            remember_opt_out(queue)
+        self.events = private_file(events_path)
+        try:
+            lock_queue(self.events, bounded=self.bounded)
+            if self.bounded and log_size(self.path) > DATA_LOG_LIMIT:
+                raise QueueFull()
+            self.queue = Queue(self.path, self.events)
+            drain_spill(self.queue, bounded=self.bounded)
+            if not self.queue.exists and not self.create:
+                raise OSError("no queue for this session; opt in with workq on")
+            return self.queue
+        except BaseException:
+            self.events.close()
+            raise
+
+    def __exit__(self, error_type, error, traceback):
+        try:
+            if error_type is None and self.queue.exists and not self.queue.enabled:
+                remember_opt_out(self.queue)
+        finally:
+            self.events.close()
+
+
+def queue_for(sid, create=False, *, hook=False):
+    return LockedQueue(state_path(sid), create, hook)
 
 
 def age(timestamp):
