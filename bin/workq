@@ -6,7 +6,6 @@ CLAIM(replay): events are append-only; broken rows are skipped [v2 State;
  Queue under one events-file lock, including inbox numbering.
 CLI errors: bad references/arguments exit 2, unreadable/absent queue exit 1.
 """
-import argparse
 from contextlib import contextmanager
 import fcntl
 import json
@@ -177,7 +176,7 @@ class Queue:
 
 
 DATA_LOG_LIMIT = 2 * 1024 * 1024
-DATA_LOCK_WAIT = 0.005
+DATA_LOCK_WAIT = 0.003
 
 
 class QueueFull(Exception):
@@ -250,13 +249,16 @@ def spill_request(path, action, prompt):
             if len(raw) > DATA_LOG_LIMIT:
                 raise QueueFull()
             enabled = False
-            for line in raw.split(b"\n")[:-1]:
+            for line in reversed(raw.split(b"\n")[:-1]):
+                if b'"on"' not in line and b'"off"' not in line and b"\\" not in line:
+                    continue
                 try:
                     event = json.loads(line)
                 except ValueError:
                     continue
                 if isinstance(event, dict) and event.get("op") in ("on", "off"):
                     enabled = event["op"] == "on"
+                    break
             for entry in rows(spill):
                 if entry.get("op") in ("on", "off"):
                     enabled = entry["op"] == "on"
@@ -266,6 +268,18 @@ def spill_request(path, action, prompt):
         if action == "capture":
             row["text"] = prompt
         append(spill, row, check_size=check_size)
+
+
+def remember_opt_out(queue):
+    """Cache the exact event log identity for Vigil's opted-out fast path."""
+    state = os.fstat(queue.events.fileno())
+    stamp = f"{state.st_dev}:{state.st_ino}:{state.st_size}:{state.st_mtime_ns}\n"
+    try:
+        with private_file(queue.path / "opted-out") as marker:
+            marker.truncate(0)
+            marker.write(stamp)
+    except OSError:
+        pass
 
 
 @contextmanager
@@ -287,6 +301,8 @@ def queue_for(sid, create=False, *, hook=False):
         if not queue.exists and not create:
             raise OSError("no queue for this session; opt in with workq on")
         yield queue
+        if queue.exists and not queue.enabled:
+            remember_opt_out(queue)
 
 
 def age(timestamp):
@@ -533,11 +549,8 @@ DATA_VERSION = 1
 DATA_INPUT_LIMIT = 4 * 1024 * 1024
 
 
-def data(args):
+def data():
     """Data protocol for the Vigil hook. Reuse the CLI's lock and replay."""
-    if args.version:
-        print(DATA_VERSION)
-        return
     request = sys.stdin.buffer.read(DATA_INPUT_LIMIT + 1)
     if len(request) > DATA_INPUT_LIMIT:
         raise ValueError("workq data request exceeds the input limit")
@@ -596,6 +609,8 @@ def data(args):
 
 
 def parser():
+    import argparse
+
     arguments = argparse.ArgumentParser(description=__doc__)
     arguments.add_argument("-s", "--session")
     commands = arguments.add_subparsers(dest="command", required=True)
@@ -624,12 +639,18 @@ def parser():
 
 
 def main():
-    args = parser().parse_args()
-    sid = os.environ.get("CLAUDE_CODE_SESSION_ID") or args.session or os.environ.get("WORKQ_SESSION")
     try:
-        if args.command == "data":
-            data(args)
+        if sys.argv[1:] == ["data"]:
+            data()
             return 0
+        args = parser().parse_args()
+        if args.command == "data":
+            if args.version:
+                print(DATA_VERSION)
+            else:
+                data()
+            return 0
+        sid = os.environ.get("CLAUDE_CODE_SESSION_ID") or args.session or os.environ.get("WORKQ_SESSION")
         if not sid:
             raise OSError("set CLAUDE_CODE_SESSION_ID, -s, or WORKQ_SESSION")
         with queue_for(sid, create=args.command == "on") as queue:
