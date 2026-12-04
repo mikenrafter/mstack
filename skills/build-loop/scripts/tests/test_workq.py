@@ -1,4 +1,5 @@
 """workq v2 pilot subprocess cases, with independent state fixtures."""
+import fcntl
 import json
 import os
 import subprocess
@@ -43,6 +44,27 @@ class WorkqCase(unittest.TestCase):
 
     def records(self, name):
         return [json.loads(line) for line in (self.queue / name).read_text().splitlines()]
+
+
+class WorkqData(WorkqCase):
+    def test_cli_drains_contended_prompts_in_order(self):
+        # why: only the CLI allocator can assign inbox ids to spilled prompts.
+        # catches: reporting the lock collision without persisting owner input
+        self.cli("on")
+        with (self.queue / "events.jsonl").open("r") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            for prompt in ("first owner prompt", "second owner prompt"):
+                result = subprocess.run([sys.executable, "-I", str(BIN / "workq"), "data"],
+                                        env=self.env, input=json.dumps({
+                                            "version": 1, "session": "pilot",
+                                            "action": "capture", "prompt": prompt,
+                                        }), text=True, capture_output=True, timeout=2)
+                self.assertEqual(result.returncode, 0, result.stderr)
+        self.cli("list")
+        inbox = self.queue / "inbox.jsonl"
+        self.assertTrue(inbox.is_file(), "the next CLI call must drain the spill")
+        self.assertEqual([(row["m"], row["text"]) for row in self.records("inbox.jsonl")],
+                         [("m1", "first owner prompt"), ("m2", "second owner prompt")])
 
 
 class WorkqCLI(WorkqCase):
