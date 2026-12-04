@@ -132,7 +132,10 @@ A repo with no check covering a repeated family is itself a finding.
 Write `<project>.research/retro/<date>.md`: families ranked by cost (rounds,
 tokens, owner time), each with evidence (session ids, PR comment links,
 counts), cause, and the proposed fix. Include **The owner's behaviour**, with ranked
-costs and savings, their causes, and proposed changes, and **Outside evidence and easy wins**. End with a **Cores** part
+costs and savings, their causes, and proposed changes, and **Outside evidence and easy wins**. Include a **Diagrams** section: every
+diagram and explainer in mstack (the README graphs, `docs/*.svg`, `docs/build-loop/`),
+each marked accurate or naming what has drifted. Rebuild their agent-time rows from
+agentpace that day (owner, 2026-12-04). End with a **Cores** part
 (`legible-cores`, "Cores part"). Propose; do not apply. The owner picks
 what to do. Issues, PRs and upstream reports need approval
 (`no-unsolicited-upstream`). After the owner decides, record the outcome and
