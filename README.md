@@ -321,7 +321,7 @@ A feature goes through up to four stages: a mock-up I approve first, a pilot tha
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/build-loop/a8a-dark.svg"><img alt="A8.a · Who builds" src="docs/build-loop/a8a-light.svg"></picture>
 
-<p><b>Reuse first.</b> A builder or fixer whose last thread still has room and a warm cache is reused, since starting fresh costs time and tokens. Otherwise the Claude budget decides: Sonnet or Opus when it's healthy, Sol when it's low.</p>
+<p><b>Reuse first.</b> A builder or fixer whose last thread still has room and a warm cache is reused, since starting fresh costs time and tokens. Otherwise the Claude budget decides: Sonnet or Opus when it's healthy, Sol when it's low.</p><p><b>Plan sizes.</b> My plans set the budgets: $100 a month for Claude (Opus and Fable), $100 for ChatGPT (Codex, which runs Sol) and $20 for Google's Pro plan (Antigravity, which runs Neon and a separate Sonnet pool). The two $100 plans carry the building and reviewing; the $20 plan is why Neon reads only for legibility.</p>
 
 <ul><li>💰 <b>Tokens.</b> A thread with room and a warm cache is cheaper than a new session.</li></ul>
 
