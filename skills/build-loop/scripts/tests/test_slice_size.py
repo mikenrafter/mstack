@@ -100,6 +100,26 @@ class SliceSize(unittest.TestCase):
         self.assertEqual((result.returncode, result.stderr), (0, "1 slice without review rounds\n"))
         self.assertEqual({path: path.read_bytes() for path in self.root.rglob("*") if path.is_file()}, before)
 
+    def test_tune_counts_a_shared_review_ledger_for_each_slice_it_covers(self):
+        # why: one review round covers three slices, so slices in a batch share one ledger.
+        # catches: rejecting a ledger shared by the slices of one review batch
+        models = ("sol-1", "sol-1", "opus-5")
+        for number in (1, 2, 3):
+            self.write_slice(self.root, "batch", number, "state", models, (4, 3, 3, ["m"]), None)
+        ledger = dict(schema=2, rounds=[dict(n=1, tier=1, sha="s1", reviewer="opus", model="opus-5"),
+                                        dict(n=2, tier=1, sha="s2", reviewer="opus", model="opus-5")])
+        (self.root / "batch-1-3.ledger.json").write_text(json.dumps(ledger))
+        for number in (1, 2, 3):
+            log = self.root / "slices" / "batch" / f"{number:02d}.jsonl"
+            rows = [json.loads(line) for line in log.read_text().splitlines()]
+            rows[-1]["ledger"] = "../../batch-1-3.ledger.json"
+            log.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        result = self.cli("tune", self.root)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertEqual(result.stdout, (
+            "opus-5 (n=3, proposed from 3): normal 4–4, hidden 3–3, methods 3–3, modules ≤1\n"
+            "sol-1 (n=3, proposed from 3): normal 4–4, hidden 3–3, methods 3–3, modules ≤1\n"))
+
 
 if __name__ == "__main__":
     unittest.main()
