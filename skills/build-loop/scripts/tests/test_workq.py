@@ -65,7 +65,9 @@ class WorkqData(WorkqCase):
         events = self.queue / "events.jsonl"
         inbox = self.queue / "inbox.jsonl"
         prompt = "A prompt arriving while the Workq CLI holds the queue"
-        spill_size = len(json.dumps({"op": "capture", "spill": "a" * 32, "text": prompt}) + "\n")
+        # Use an 18-byte epoch timestamp, the maximum representation at this epoch.
+        spill = {"op": "capture", "spill": "a" * 32, "text": prompt, "t": 1700000000.1234567}
+        spill_size = len(json.dumps(spill) + "\n")
         limit = 2 * 1024 * 1024
         filler = {"m": "m1", "t": 0, "text": ""}
         room = limit - events.stat().st_size - spill_size - 1
@@ -87,13 +89,15 @@ class WorkqData(WorkqCase):
         with patch.dict(os.environ, self.env, clear=True):
             with helpers["queue_for"]("pilot") as queue:
                 self.assertEqual(self.data("capture", prompt=prompt), {"version": 1})
-                self.assertEqual(self.records("spill.jsonl")[0]["text"], prompt)
+                pending = self.records("spill.jsonl")[0]
+                self.assertEqual(pending["text"], prompt)
                 queue.record("off")
 
         self.assertEqual(self.data("snapshot"), {"version": 1, "enabled": False})
         self.assertTrue((self.queue / "inbox.jsonl").exists())
-        self.assertEqual([(row["m"], row["text"]) for row in self.records("inbox.jsonl")],
-                         [("m1", prompt)])
+        capture, = self.records("inbox.jsonl")
+        self.assertEqual((capture["m"], capture["text"], capture["t"]), ("m1", prompt, pending["t"]))
+        self.assertLess(capture["t"], self.records("events.jsonl")[-1]["t"])
         self.assertEqual(self.data("capture", prompt="After opt-out"),
                          {"version": 1, "enabled": False})
         self.assertEqual(len(self.records("inbox.jsonl")), 1)

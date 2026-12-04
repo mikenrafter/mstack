@@ -46,7 +46,11 @@ def private_file(path):
 
 def rows(stream):
     stream.seek(0)
-    for line in stream:
+    return decoded_rows(stream)
+
+
+def decoded_rows(lines):
+    for line in lines:
         try:
             row = json.loads(line)
             if isinstance(row, dict):
@@ -59,21 +63,52 @@ def encode_row(row):
     return json.dumps(row, ensure_ascii=False) + "\n"
 
 
+def needs_separator(stream):
+    end = os.fstat(stream.fileno()).st_size
+    return bool(end and os.pread(stream.fileno(), 1, end - 1) != b"\n")
+
+
 def append(stream, row, *, check_size=None):
     # Separate a torn tail before appending another record [test_fixture_age_bad_line_and_append_recovery].
-    end = os.fstat(stream.fileno()).st_size
-    separator = "\n" if end and os.pread(stream.fileno(), 1, end - 1) != b"\n" else ""
-    encoded = separator + encode_row(row)
+    encoded = ("\n" if needs_separator(stream) else "") + encode_row(row)
     if check_size:
         check_size(len(encoded.encode("utf-8")))
     stream.write(encoded)
     stream.flush()
 
 
+def next_message_number(ids):
+    largest = 0
+    for identifier in ids:
+        try:
+            largest = max(largest, number(identifier, message=True))
+        except BadNumber:
+            continue
+    return largest + 1
+
+
+def capture_row(n, timestamp, text, *, spill=None):
+    row = {"m": f"m{n}", "t": timestamp, "chars": len(text), "text": text}
+    if spill is not None:
+        row["spill"] = spill
+    return row
+
+
+def toggle_time(row):
+    timestamp = row.get("t")
+    return timestamp if isinstance(timestamp, (int, float)) and math.isfinite(timestamp) else None
+
+
+def applies_toggle(entry, current):
+    timestamp = toggle_time(entry)
+    return current is None or timestamp is None or timestamp >= current
+
+
 class Queue:
     def __init__(self, path, events):
         self.path, self.events = path, events
         self.enabled = self.exists = False
+        self.toggle_time = None
         self.items, self.order, self.messages, self.filed = {}, [], {}, set()
         self.spilled = set()
         for event in rows(events):
@@ -98,6 +133,7 @@ class Queue:
         if op in ("on", "off"):
             self.enabled = op == "on"
             self.exists |= self.enabled
+            self.toggle_time = toggle_time(event)
             return
         try:
             timestamp = event["t"]
@@ -138,16 +174,14 @@ class Queue:
         if log_size(self.path) + extra > DATA_LOG_LIMIT:
             raise QueueFull()
 
-    def record(self, op, *, bounded=False, **fields):
-        event = {"t": time.time(), "op": op, **fields}
+    def record(self, op, *, bounded=False, timestamp=None, **fields):
+        event = {"t": time.time() if timestamp is None else timestamp, "op": op, **fields}
         append(self.events, event, check_size=self.check_size if bounded else None)
         self.replay(event)
 
-    def capture(self, text, *, bounded=False, spill=None):
-        n = max((number(m, message=True) for m in self.messages), default=0) + 1
-        message = {"m": f"m{n}", "t": time.time(), "chars": len(text), "text": text}
-        if spill is not None:
-            message["spill"] = spill
+    def capture(self, text, *, bounded=False, spill=None, timestamp=None):
+        n = next_message_number(self.messages)
+        message = capture_row(n, time.time() if timestamp is None else timestamp, text, spill=spill)
         with private_file(os.path.join(self.path, "inbox.jsonl")) as stream:
             append(stream, message, check_size=self.check_size if bounded else None)
         self.messages[message["m"]] = message
@@ -216,56 +250,97 @@ def drain_spill(queue, *, bounded):
     # interrupted drain can retry [test_cli_drains_contended_prompts_in_order].
     with private_file(path) as spill:
         lock_queue(spill, bounded=bounded)
-        if bounded:
-            queue.check_size(os.fstat(spill.fileno()).st_size)
+        if bounded and os.fstat(spill.fileno()).st_size > DATA_LOG_LIMIT:
+            raise QueueFull()
         for entry in rows(spill):
             identifier = entry.get("spill")
             if not isinstance(identifier, str) or identifier in queue.spilled:
                 continue
             action = entry.get("op")
-            if action in ("on", "off"):
-                queue.record(action, spill=identifier)
-            elif action == "capture" and queue.enabled and isinstance(entry.get("text"), str):
-                queue.capture(entry["text"], spill=identifier)
+            timestamp = toggle_time(entry)
+            if action in ("on", "off") and applies_toggle(entry, queue.toggle_time):
+                queue.record(action, bounded=True, spill=identifier, timestamp=timestamp)
+            # Admission already checked opt-in. The accepted timestamp may
+            # precede an off event committed by the writer that held the lock.
+            # tq-mutant M-1933 condition assumes=A-1933 killed-by=test_capture_accepted_during_cli_off_survives_the_toggle
+            # | elif action == "capture" and queue.enabled and isinstance(entry.get("text"), str):
+            elif action == "capture" and isinstance(entry.get("text"), str):
+                queue.capture(entry["text"], bounded=True, spill=identifier, timestamp=timestamp)
             queue.spilled.add(identifier)
         spill.truncate(0)
+
+
+def projected_spill_size(path, events, pending):
+    inbox_path = os.path.join(path, "inbox.jsonl")
+    try:
+        with open(inbox_path, "rb") as inbox:
+            raw = inbox.read(DATA_LOG_LIMIT + 1)
+        if len(raw) > DATA_LOG_LIMIT:
+            raise QueueFull()
+        inbox_separator = bool(raw and not raw.endswith(b"\n"))
+        n = next_message_number(row.get("m") for row in decoded_rows(raw.split(b"\n")))
+    except FileNotFoundError:
+        inbox_separator, n = False, 1
+    events_separator = needs_separator(events)
+    size = 0
+    for entry in pending:
+        action, timestamp, identifier = entry.get("op"), toggle_time(entry), entry.get("spill")
+        if timestamp is None:
+            timestamp = time.time()
+        if action == "capture" and isinstance(entry.get("text"), str):
+            row = capture_row(n, timestamp, entry["text"], spill=identifier)
+            size += inbox_separator + len(encode_row(row).encode("utf-8"))
+            inbox_separator = False
+            n += 1
+        elif action in ("on", "off"):
+            row = {"t": timestamp, "op": action, "spill": identifier}
+            size += events_separator + len(encode_row(row).encode("utf-8"))
+            events_separator = False
+    return size
 
 
 def spill_request(path, action, prompt):
     with private_file(os.path.join(path, "spill.jsonl")) as spill:
         lock_queue(spill, bounded=True)
-        def check_size(extra):
-            if log_size(path) + os.fstat(spill.fileno()).st_size + extra > DATA_LOG_LIMIT:
-                raise QueueFull()
-
-        check_size(0)
-        if action == "capture":
-            # A locked CLI may be changing opt-in. Read complete toggle rows
-            # only and fold queued toggles before retaining any owner text.
-            with open(os.path.join(path, "events.jsonl"), "rb") as events:
+        spill_size = os.fstat(spill.fileno()).st_size
+        if log_size(path) + spill_size > DATA_LOG_LIMIT:
+            raise QueueFull()
+        pending = list(rows(spill))
+        with open(os.path.join(path, "events.jsonl"), "rb") as events:
+            if action == "capture":
+                # A locked writer may be appending a toggle. Use only complete
+                # events, then fold pending toggles in their admission order.
                 raw = events.read(DATA_LOG_LIMIT + 1)
-            if len(raw) > DATA_LOG_LIMIT:
-                raise QueueFull()
-            enabled = False
-            for line in reversed(raw.split(b"\n")[:-1]):
-                if b'"on"' not in line and b'"off"' not in line and b"\\" not in line:
-                    continue
-                try:
-                    event = json.loads(line)
-                except ValueError:
-                    continue
-                if isinstance(event, dict) and event.get("op") in ("on", "off"):
-                    enabled = event["op"] == "on"
-                    break
-            for entry in rows(spill):
-                if entry.get("op") in ("on", "off"):
-                    enabled = entry["op"] == "on"
-            if not enabled:
-                return
-        row = {"op": action, "spill": os.urandom(16).hex()}
-        if action == "capture":
-            row["text"] = prompt
-        append(spill, row, check_size=check_size)
+                if len(raw) > DATA_LOG_LIMIT:
+                    raise QueueFull()
+                enabled, current = False, None
+                for line in reversed(raw.split(b"\n")[:-1]):
+                    if b'"on"' not in line and b'"off"' not in line and b"\\" not in line:
+                        continue
+                    try:
+                        event = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(event, dict) and event.get("op") in ("on", "off"):
+                        enabled, current = event["op"] == "on", toggle_time(event)
+                        break
+                for entry in pending:
+                    if entry.get("op") in ("on", "off") and applies_toggle(entry, current):
+                        enabled, current = entry["op"] == "on", toggle_time(entry)
+                if not enabled:
+                    return
+            row = {"op": action, "t": time.time(), "spill": os.urandom(16).hex()}
+            if action == "capture":
+                row["text"] = prompt
+
+            def check_size(extra):
+                # tq-mutant M-1932 wrong-constant assumes=A-1932 killed-by=test_spill_admission_reserves_the_numbered_inbox_row
+                # | projected = 0
+                projected = projected_spill_size(path, events, [*pending, row])
+                if log_size(path) + max(spill_size + extra, projected) > DATA_LOG_LIMIT:
+                    raise QueueFull()
+
+            append(spill, row, check_size=check_size)
 
 
 def remember_opt_out(queue):
@@ -302,7 +377,14 @@ class LockedQueue:
             if self.bounded and log_size(self.path) > DATA_LOG_LIMIT:
                 raise QueueFull()
             self.queue = Queue(self.path, self.events)
-            drain_spill(self.queue, bounded=self.bounded)
+            try:
+                drain_spill(self.queue, bounded=self.bounded)
+            except QueueFull:
+                if self.bounded:
+                    raise
+                # A write already in flight could grow the log after admission.
+                # Keep the spill for retry and leave existing CLI data accessible.
+                print("workq: queue full. Pending changes remain in spill.jsonl.", file=sys.stderr)
             if not self.queue.exists and not self.create:
                 raise OSError("no queue for this session; opt in with workq on")
             return self.queue
