@@ -439,16 +439,20 @@ def collect(args):
                 else:
                     items = poll_feed(source)
             except Exception as error:  # one dead feed must not stop the run
-                status["status"] = "failed"
+                reason = str(error)[:300]
+                status.update(status="failed", outcome="error", reason=reason)
                 failures.append({"person": person["slug"], "url": source["url"],
-                                 "kind": kind, "error": str(error)[:300]})
+                                 "kind": kind, "error": reason})
                 continue
             status["newest"] = max((item["published"] for item in items if item["published"]), default=None)
+            status["outcome"] = "ok"
             if kind == "page":
                 status["status"] = "changed" if items else "unchanged"
             else:
                 latest = status["newest"]
                 status["status"] = "recent" if latest and latest >= quiet_since else "no-date-in-21-days"
+                if latest is None:
+                    status.update(outcome="inconclusive", reason="poll returned no dated items")
             excluded = source.get("exclude", [])
             included = source.get("include", [])
             for item in items:
@@ -498,8 +502,8 @@ def collect(args):
           f" ({len(record['items'])} items, {len(record['failures'])} failures today)")
     for entry in sources:
         display_url = entry["url"] + (f" ({entry['path']})" if "path" in entry else "")
-        newest = entry["newest"] or "no dated item returned"
-        print(f"{entry['person']} {display_url}: {newest} [{entry['status']}]")
+        evidence = entry.get("reason") or entry["newest"] or entry["status"]
+        print(f"{entry['person']} {display_url}: {evidence} [{entry['outcome']}, {entry['status']}]")
 
 
 def main():

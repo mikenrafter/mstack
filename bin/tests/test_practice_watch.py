@@ -71,6 +71,32 @@ class Fetch(unittest.TestCase):
         [record] = self.inbox.glob("*.json")
         return json.loads(record.read_text()), calls
 
+    def test_source_outcomes_keep_undated_data_separate_from_poll_errors(self):
+        # An undated item remains usable even when source freshness is unknown.
+        people = [{"slug": "watch", "sources": [
+            {"kind": "feed", "url": f"https://example.com/{name}"}
+            for name in ("dated", "undated", "broken")
+        ]}]
+        item = {"id": "undated", "url": "https://example.com/item",
+                "title": "Undated item", "published": "", "kind": "feed"}
+
+        with patch.object(watch, "load_sources", return_value=people), \
+                patch.object(watch, "poll_feed", side_effect=[
+                    [dict(item, id="dated", published="2026-01-01T00:00:00Z")],
+                    [item], OSError("feed unavailable"),
+                ]):
+            watch.fetch(SimpleNamespace(days=3, person=None, dry_run=False,
+                                        captions=False, to_reader=False))
+        [record] = self.inbox.glob("*.json")
+        payload = json.loads(record.read_text())
+        dated, undated, broken = payload["sources"]
+        self.assertEqual(dated["outcome"], "ok")
+        self.assertEqual(undated["outcome"], "inconclusive")
+        self.assertEqual(undated["reason"], "poll returned no dated items")
+        self.assertEqual(broken["outcome"], "error")
+        self.assertEqual(broken["reason"], "feed unavailable")
+        self.assertEqual([item["id"] for item in payload["items"]], ["undated"])
+
     def test_same_day_subset_keeps_previous_items_and_failures(self):
         # A follow-up poll of one person cannot erase the digest's earlier batch.
         first, _ = self.fetch(["https://youtu.be/abc"], [
