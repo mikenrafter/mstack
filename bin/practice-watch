@@ -12,6 +12,7 @@ Exit codes: 0 ok (some sources may have failed, listed in the inbox), 2 bad
 arguments or sources file.
 """
 import argparse
+import fcntl
 import hashlib
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -372,16 +373,50 @@ def load_sources():
         sys.exit(f"practice-watch: cannot read {SOURCES}: {error}")
 
 
+def write_json(path, data, *, indent=None):
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                     delete=False) as temporary:
+        pending = Path(temporary.name)
+        try:
+            json.dump(data, temporary, indent=indent)
+            temporary.write("\n")
+            temporary.close()
+            os.replace(pending, path)
+        finally:
+            pending.unlink(missing_ok=True)
+
+
 def fetch(args):
+    if args.dry_run:
+        collect(args)
+        return
+    INBOX.mkdir(parents=True, exist_ok=True)
+    with (INBOX / ".fetch.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        collect(args)
+
+
+def collect(args):
     people = load_sources()
     seen_path = STATE / "seen.json"
     seen = set(json.loads(seen_path.read_text())) if seen_path.exists() else set()
     hashes_path = STATE / "page-hashes.json"
     page_hashes = json.loads(hashes_path.read_text()) if hashes_path.exists() else {}
-    since = (datetime.now(timezone.utc) - timedelta(days=args.days)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    now = datetime.now(timezone.utc)
+    since = (now - timedelta(days=args.days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    quiet_since = (now - timedelta(days=21)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    today = now.strftime("%Y-%m-%d")
+    out = INBOX / f"{today}.json"
+    prior = {"items": [], "failures": [], "since": since}
+    if not args.dry_run:
+        for path in sorted(INBOX.glob("????-??-??.json")):
+            stored = json.loads(path.read_text())
+            seen.update(item["id"] for item in stored["items"])
+            if path == out:
+                prior = stored
+
     captions_dir = STATE / "captions" / today
-    new, failures = [], []
+    new, failures, sources = [], [], []
     for person in people:
         if args.person and person["slug"] not in args.person:
             continue
@@ -391,17 +426,29 @@ def fetch(args):
             kind = source["kind"]
             if kind == "social":
                 continue
+            status = {"person": person["slug"], "url": source["url"], "kind": kind,
+                      "newest": None}
+            if source.get("path"):
+                status["path"] = source["path"]
+            sources.append(status)
             try:
                 if kind == "github_repo":
-                    items = poll_github_repo(source, since)
+                    items = poll_github_repo(source, min(since, quiet_since))
                 elif kind == "page":
                     items = poll_page(source, page_hashes)
                 else:
                     items = poll_feed(source)
             except Exception as error:  # one dead feed must not stop the run
+                status["status"] = "failed"
                 failures.append({"person": person["slug"], "url": source["url"],
                                  "kind": kind, "error": str(error)[:300]})
                 continue
+            status["newest"] = max((item["published"] for item in items if item["published"]), default=None)
+            if kind == "page":
+                status["status"] = "changed" if items else "unchanged"
+            else:
+                latest = status["newest"]
+                status["status"] = "recent" if latest and latest >= quiet_since else "no-date-in-21-days"
             excluded = source.get("exclude", [])
             included = source.get("include", [])
             for item in items:
@@ -428,19 +475,31 @@ def fetch(args):
                         failures.append({"person": slug, "url": url, "stage": "reader-save",
                                          "error": str(error)})
                 new.append(item)
-    record = {"fetched": today, "since": since, "items": new, "failures": failures}
+    record = {"fetched": today, "since": since, "items": new, "failures": failures,
+              "sources": sources}
     if args.dry_run:
         json.dump(record, sys.stdout, indent=2)
         print()
         return
-    INBOX.mkdir(parents=True, exist_ok=True)
-    out = INBOX / f"{today}.json"
-    out.write_text(json.dumps(record, indent=2) + "\n")
+
+    def source_key(entry):
+        return entry["person"], entry["url"], entry["kind"], entry.get("path")
+
+    source_status = {source_key(entry): entry for entry in prior.get("sources", [])}
+    source_status.update((source_key(entry), entry) for entry in sources)
+    record.update(since=min(prior["since"], since), items=prior["items"] + new,
+                  failures=prior["failures"] + failures, sources=list(source_status.values()))
+    write_json(out, record, indent=2)
     # ↳ CLAIM(seen-once)
     STATE.mkdir(parents=True, exist_ok=True)
-    seen_path.write_text(json.dumps(sorted(seen)))
-    hashes_path.write_text(json.dumps(page_hashes, indent=2))
-    print(f"{len(new)} new items, {len(failures)} failures -> {out}")
+    write_json(seen_path, sorted(seen))
+    write_json(hashes_path, page_hashes, indent=2)
+    print(f"{len(new)} new items, {len(failures)} failures -> {out}"
+          f" ({len(record['items'])} items, {len(record['failures'])} failures today)")
+    for entry in sources:
+        display_url = entry["url"] + (f" ({entry['path']})" if "path" in entry else "")
+        newest = entry["newest"] or "no dated item returned"
+        print(f"{entry['person']} {display_url}: {newest} [{entry['status']}]")
 
 
 def main():

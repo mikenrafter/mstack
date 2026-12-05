@@ -26,7 +26,7 @@ The human overview is [README.md](README.md). This file is for an agent or a per
 - Every skill is model-invocable; do not set `disable-model-invocation`.
 - Write the description as conditions saying when to invoke it; the model reads it as a prose hook. It must be strict YAML, at most 1,024 characters, with no `<` or `>` (`test_skill_frontmatter.py` checks this).
 - `build-loop/SKILL.md` stays under 1,800 words and each of its references under 1,700 (`test_skill_size.py`).
-- Before installing an edit that changes a rule, try a read-back: give three fresh agents only the changed text and a concrete situation, ask what they would do, and fix the wording wherever one misreads it. Log it in `mstack.research/skill-readback.md`. This is a pilot over ten edits.
+- Before installing an edit that changes a rule, try a read-back: give three fresh agents only the changed text and a concrete situation, ask what they would do, and fix the wording wherever one misreads it. Log it in `mstack.research/skill-readback.md`. This is a pilot over ten edits. Set the pass rule before dispatch. Include a case where the rule’s precondition is absent. For a rule with an archived situation, replay the same case against old and new wording with fresh readers and log improved, same or regressed. Mark cases used to draft the wording as exposed and exclude them from held-out results.
 - A skill change the owner asked for may move a golden in `bin/tests/goldens/`; regenerate it with `UPDATE_GOLDENS=1` and say so. Otherwise a golden change needs the owner.
 
 ## Helper scripts

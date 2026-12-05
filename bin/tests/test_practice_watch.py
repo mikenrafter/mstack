@@ -71,6 +71,44 @@ class Fetch(unittest.TestCase):
         [record] = self.inbox.glob("*.json")
         return json.loads(record.read_text()), calls
 
+    def test_same_day_subset_keeps_previous_items_and_failures(self):
+        # A follow-up poll of one person cannot erase the digest's earlier batch.
+        first, _ = self.fetch(["https://youtu.be/abc"], [
+            subprocess.CompletedProcess([], 1, "", "HTTP Error 429"),
+        ])
+        with patch.object(watch, "poll_feed", return_value=[{
+            "id": "yt:video:def", "url": "https://youtu.be/def",
+            "title": "Second video", "published": "", "kind": "youtube",
+        }]), patch.object(watch, "load_sources", return_value=[{
+            "slug": "second", "sources": [{"kind": "youtube", "url": "https://example.com/second"}],
+        }]):
+            args = SimpleNamespace(days=3, person=["second"], dry_run=False,
+                                   captions=False, to_reader=False)
+            watch.fetch(args)
+            watch.fetch(args)
+        [record] = self.inbox.glob("*.json")
+        merged = json.loads(record.read_text())
+        self.assertEqual([item["id"] for item in merged["items"]], ["yt:video:abc", "yt:video:def"])
+        self.assertEqual(merged["failures"], first["failures"])
+
+    def test_retry_after_state_write_failure_keeps_single_inbox_item(self):
+        # The inbox survives an interrupted state update and a retry reuses its IDs.
+        url = "https://youtu.be/abc"
+        real_replace = watch.os.replace
+
+        def fail_seen(source, target):
+            if Path(target).name == "seen.json":
+                raise OSError("interrupted state write")
+            return real_replace(source, target)
+
+        with patch.object(watch.os, "replace", side_effect=fail_seen):
+            with self.assertRaisesRegex(OSError, "interrupted state write"):
+                self.fetch([url], [], captions=False)
+        record, calls = self.fetch([url], [], captions=False, to_reader=True)
+        self.assertEqual([item["id"] for item in record["items"]], ["yt:video:abc"])
+        calls.assert_not_called()
+        self.assertIn("yt:video:abc", json.loads((self.state / "seen.json").read_text()))
+
     def test_youtube_url_forms_find_the_exact_caption_file(self):
         # WHY: the URL need not end in an equals sign and the video ID.
         # catches: use the last query value or accept a filename with a longer ID.
@@ -104,6 +142,8 @@ class Fetch(unittest.TestCase):
         for process, stderr_tail in cases:
             with self.subTest(stderr_tail=stderr_tail):
                 self.state.joinpath("seen.json").unlink(missing_ok=True)
+                for record in self.inbox.glob("*.json"):
+                    record.unlink()
                 record, _ = self.fetch([url], [process])
                 self.assertIsNone(record["items"][0]["captions"])
                 [failure] = record["failures"]
