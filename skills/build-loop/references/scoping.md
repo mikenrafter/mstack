@@ -98,6 +98,8 @@ The work stages are pilot → structural → hardening:
 Before a structural round lands on an integration branch the owner runs: the structural review
 at normal bars, Fable at round 3, no extra triage. Before an upstream PR or a project release: hardening.
 
+For merges, follow the [hardening merge check](merge-check.md).
+
 **Test the design, not the symptom, until hardening.** When a fix rules a bug out by construction,
 one assertion that the construction is in place is the test. Symptom tests (frame stepping, pixel
 sampling, timing, sweeps over every item) are hardening work.
