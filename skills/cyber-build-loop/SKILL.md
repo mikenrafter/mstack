@@ -157,6 +157,14 @@ flight; take the safe default and log it when the owner is away.
 and upstream review loop do not apply — this effort ships no PRs and touches no
 production files (owner, 2026-11-24). Use this skill's phase loop instead.
 
+## Orchestration
+
+Use OpenAI GPT-6.2 Sol with the dequirked interventions to coordinate this
+work. Use DeepSeek as a primary implementer for eligible spec-only work in
+isolated sandboxes. Apply the lane input rules to every model. Switch the
+orchestrator to Mythos when the owner confirms access and the configured
+provider and model.
+
 ## Ship of Theseus before another flash
 
 Start with incremental replacement of the reference firmware and verify each
