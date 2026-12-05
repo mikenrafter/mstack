@@ -157,6 +157,20 @@ flight; take the safe default and log it when the owner is away.
 and upstream review loop do not apply — this effort ships no PRs and touches no
 production files (owner, 2026-11-24). Use this skill's phase loop instead.
 
+## Ship of Theseus before another flash
+
+Start with incremental replacement of the reference firmware and verify each
+replacement against the reference behavior before moving on. Keep research
+variants in the research lane. Redistributable candidates must come from the
+spec-only clean lane.
+
+Before another physical flash, check the exact candidate's provenance,
+boot-critical behavior, and recovery evidence. A failed or unverified check
+blocks the flash. Record the artifact hash, the result and evidence for each
+check, and the remaining hardware uncertainty. The owner wants 98% confidence
+before flashing again. Report the evidence and uncertainty without assigning
+an unsupported probability.
+
 ## Authorization and ethics
 
 Owner-owned hardware; clean-room RE for interoperability. No third-party
