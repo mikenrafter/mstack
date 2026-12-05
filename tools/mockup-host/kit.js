@@ -37,6 +37,9 @@
   let observedMax = 0;
   let halfwayMode = "auto";
   let newestItemChange = 0;
+  let assistantStatus;
+  let statusTimer;
+  let checkingStatus = false;
 
   function post(message) {
     parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
@@ -80,6 +83,51 @@
     byId("feedback-status").textContent = status;
     byId("inline-status").textContent = status;
     resize();
+  }
+
+  function renderAssistantStatus() {
+    const notice = byId("assistant-status");
+    const text = assistantStatus?.text ?? "";
+    if (notice.textContent !== text) notice.textContent = text;
+    notice.hidden = !text;
+    notice.classList.toggle("stale", Boolean(text &&
+      state.feedbackMarks.filter(mark => mark > assistantStatus.feedbackThrough).length >= 2));
+  }
+
+  function reviewVisible() {
+    return state && context.displayMode === "fullscreen" && !document.hidden;
+  }
+
+  async function refreshAssistantStatus() {
+    if (!reviewVisible() || checkingStatus) return;
+    checkingStatus = true;
+    try {
+      const { path, version } = state;
+      const result = await request("tools/call", { name: "mockup_status", arguments: { path, version } }, 5_000);
+      if (!result?.isError && result?.structuredContent && "status" in result.structuredContent) {
+        assistantStatus = result.structuredContent.status;
+        renderAssistantStatus();
+      }
+    } catch {
+      // A status lookup cannot interrupt feedback or autosave.
+    } finally {
+      checkingStatus = false;
+    }
+  }
+
+  function syncStatusPolling() {
+    if (reviewVisible() && statusTimer === undefined) {
+      void refreshAssistantStatus();
+      statusTimer = setInterval(refreshAssistantStatus, 3_000);
+    } else if (!reviewVisible() && statusTimer !== undefined) {
+      clearInterval(statusTimer);
+      statusTimer = undefined;
+    }
+  }
+
+  function markFeedback(next) {
+    const mark = Math.max(Math.ceil(itemChangeTime()), (next.feedbackMarks.at(-1) ?? 0) + 1);
+    return { ...next, feedbackMarks: [...next.feedbackMarks.slice(-1), mark] };
   }
 
   function persist(bounded = fitItems(state)) {
@@ -173,6 +221,7 @@
     actionStatus = "";
     saveProgress(checkHalfway);
     renderFeedback();
+    renderAssistantStatus();
     return true;
   }
 
@@ -250,6 +299,7 @@
       items: {},
       halfwayRequested: false,
       notes: [],
+      feedbackMarks: [],
       selection: null,
       draft: "",
     };
@@ -264,6 +314,8 @@
         const max = saved.scroll?.max;
         observedMax = Number.isFinite(max) && max >= 0 && max <= 1 ? max : 0;
         state = { ...state, ...saved, items, title: page.title, page, scroll: { current: 0, max: observedMax } };
+        state.feedbackMarks = Array.isArray(saved.feedbackMarks)
+          ? saved.feedbackMarks.filter(Number.isSafeInteger).slice(-2) : [];
         delete state.recreated;
         for (const [key, item] of Object.entries(items)) {
           newestItemChange = Math.max(newestItemChange, item.changedAt);
@@ -331,6 +383,7 @@
       if (full && !loaded) void showMockup();
     }
     renderFeedback();
+    syncStatusPolling();
   }
 
   function updateHost(changes) {
@@ -364,11 +417,12 @@
     if (named) touchedNames.add(itemKey);
     const previous = Object.hasOwn(state.items, itemKey) ? state.items[itemKey] : {};
     const item = { ...previous, named, hasNote: true, changedAt: itemChangeTime(), sent: false };
-    return change({ ...next, items: { ...state.items, [itemKey]: item } }, checkHalfway);
+    return change(markFeedback({ ...next, items: { ...state.items, [itemKey]: item } }), checkHalfway);
   }
 
   async function sendFeedback(halfway) {
     const exit = !halfway;
+    const feedbackThrough = state.feedbackMarks.at(-1) ?? 0;
     const unsentNotes = state.notes.filter(entry => !entry.sent);
     const unsentItems = Object.entries(state.items).filter(([, item]) => !item.sent);
     if (exit) editing = false;
@@ -380,7 +434,7 @@
         const list = unsentNotes.map(entry => entry.number + ". " + entry.snippet + " — " + entry.text);
         const notes = unsentNotes.map(({ sent, ...entry }) => entry);
         const items = Object.fromEntries(unsentItems.map(([key, { sent, ...item }]) => [key, item]));
-        const json = JSON.stringify({ path: state.path, version: state.version, notes, items });
+        const json = JSON.stringify({ path: state.path, version: state.version, feedbackThrough, notes, items });
         const headingText = halfway ? heading(state) + " Halfway notice" : heading(state);
         const text = [headingText, ...list, "", json].join("\n");
         try {
@@ -447,7 +501,8 @@
       } else if (message.type === "mockup-kit/items" && Array.isArray(message.items) &&
           context.displayMode === "fullscreen") {
         updateGeometry(message);
-        change(updateItems(state, message.items));
+        const next = updateItems(state, message.items);
+        change(message.committed === true ? markFeedback(next) : next);
       } else if (message.type === "mockup-kit/selected" && editing && !sending) {
         if (isSelection(message.selection) && typeof message.item?.key === "string") {
           const { elementPath, snippet, viewportWidth } = message.selection;
@@ -515,6 +570,7 @@
   });
   done.addEventListener("click", finish);
   window.addEventListener("pagehide", () => flushScroll(false));
+  document.addEventListener("visibilitychange", syncStatusPolling);
 
   let lastHeight = 0;
   function resize() {

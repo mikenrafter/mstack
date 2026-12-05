@@ -39,6 +39,7 @@ function runHost(args, markup) {
   window.calls = [];
   window.contexts = [];
   window.accepted = [];
+  window.assistantStatus = null;
   window.decline = false;
   window.inlineOnConfirm = true;
   window.holdContextReplies = false;
@@ -90,7 +91,8 @@ function runHost(args, markup) {
         post({ method: "ui/notifications/tool-input", params: { arguments: args } });
         break;
       case "tools/call":
-        post({ id, result: { structuredContent: { html: markup } } });
+        post({ id, result: { structuredContent: params.name === "mockup_status"
+          ? { status: window.assistantStatus } : { html: markup } } });
         break;
       case "ui/request-display-mode":
         window.changeMode(params.mode);
@@ -132,7 +134,7 @@ before(async () => {
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   origin = "http://127.0.0.1:" + server.address().port;
-  browser = await chromium.launch();
+  browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH });
 });
 
 after(async () => {
@@ -155,6 +157,43 @@ function waitForContext(page, predicate) {
   return page.waitForFunction("window.contexts.length > 0 && (" + predicate +
     ")(window.contexts.at(-1).structuredContent)");
 }
+
+test("assistant status dims after two feedback items and refreshes in place", async () => {
+  // catches: counting navigation as feedback, dimming one item early, or requiring a reopen to refresh.
+  await withHost(async (page, app, preview) => {
+    const proof = process.env.MOCKUP_STATUS_EVIDENCE;
+    await page.evaluate(() => {
+      window.assistantStatus = { text: "Checking the new review notes", feedbackThrough: 0 };
+    });
+    await mountTelemetry(page, app,
+      '<details><summary>Context</summary><p>Details</p></details>' +
+      '<label>One <select data-name="First"><option>A</option><option>B</option></select></label>' +
+      '<label>Two <select data-name="Second"><option>A</option><option>B</option></select></label>',
+      true, "off");
+    const status = app.locator("#assistant-status");
+    await status.waitFor({ state: "visible" });
+    assert.ok((await status.boundingBox()).x < (await app.locator("#toggle").boundingBox()).x);
+    const currentColor = await status.evaluate(node => getComputedStyle(node).color);
+    if (proof) await page.screenshot({ path: join(proof, "current-411.png") });
+    await preview.locator("summary").click();
+    await preview.getByLabel("One").selectOption("B");
+    await waitForContext(page, state => state.feedbackMarks?.length === 1);
+    assert.equal(await status.evaluate(node => node.classList.contains("stale")), false);
+    await preview.getByLabel("Two").selectOption("B");
+    await app.locator("#assistant-status.stale").waitFor();
+    assert.notEqual(await status.evaluate(node => getComputedStyle(node).color), currentColor);
+    if (proof) await page.screenshot({ path: join(proof, "stale-411.png") });
+    await page.evaluate(() => {
+      window.assistantStatus = {
+        text: "Both decisions are now recorded",
+        feedbackThrough: window.contexts.at(-1).structuredContent.feedbackMarks.at(-1),
+      };
+    });
+    await app.getByText("Both decisions are now recorded", { exact: true }).waitFor();
+    assert.equal(await status.evaluate(node => node.classList.contains("stale")), false);
+    if (proof) await page.screenshot({ path: join(proof, "updated-411.png") });
+  });
+});
 
 test("full screen paints the host theme's background behind the mock-up", async () => {
   // why: the owner saw a white page in full screen; the frame had no background and no colour scheme.

@@ -80,8 +80,8 @@ function installMockupFeedback() {
     parent.postMessage({ type, ...geometry() }, "*");
   }
 
-  function reportItems(items) {
-    parent.postMessage({ type: "mockup-kit/items", items, ...geometry() }, "*");
+  function reportItems(items, committed = false) {
+    parent.postMessage({ type: "mockup-kit/items", items, committed, ...geometry() }, "*");
   }
 
   function controlChanged(event) {
@@ -104,7 +104,10 @@ function installMockupFeedback() {
       lastControlState.set(element, serialized);
       changed.push(item);
     }
-    if (changed.length) reportItems(changed);
+    const named = Boolean(namedControl(control)?.dataset.name);
+    const discrete = control.matches("select, input[type=checkbox], input[type=radio]");
+    const committed = named && (discrete ? changed.length > 0 : event.type === "change");
+    if (changed.length || committed) reportItems(changed, committed);
   }
 
   function select(event) {

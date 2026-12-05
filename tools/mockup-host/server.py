@@ -2,8 +2,9 @@
 
 import asyncio
 import os
+import sqlite3
 import stat
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from mcp import types
@@ -23,10 +24,24 @@ HALFWAY_GUIDANCE = (
     "half scroll, or when half the named items are touched on a page that fits); \"auto\" (default) "
     "sends once, at half scroll, only when the page is at least 4x the viewport height."
 )
+VERSION = {"type": "string"}
+FEEDBACK_THROUGH = {"type": "integer", "minimum": 0, "maximum": 2**53 - 1}
+STATUS_TEXT = {"type": "string", "maxLength": 100}
+STATUS_TABLE = """CREATE TABLE IF NOT EXISTS status (
+    path TEXT, version TEXT, text TEXT, through INTEGER,
+    PRIMARY KEY (path, version)
+)"""
 READ_ONLY = types.ToolAnnotations(
     readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
 )
-server = Server("mockup-host")
+server = Server(
+    "mockup-host",
+    instructions=(
+        "On receiving Mock-up Kit feedback, post an assistant status in one to five words through "
+        "set_mockup_status as you start and when progress changes. Pass the submitted path, version, "
+        "and feedbackThrough unchanged, even if more feedback may have arrived."
+    ),
+)
 
 
 @contextmanager
@@ -75,13 +90,45 @@ def open_page(path):
         os.close(descriptor)
 
 
-def schema(**extra):
+def schema(required=(), **extra):
     return {
         "type": "object",
         "properties": {"path": {"type": "string"}, **extra},
-        "required": ["path"],
+        "required": ["path", *required],
         "additionalProperties": False,
     }
+
+
+def status_database():
+    state = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
+    return Path(state) / "mockup-kit" / "status.sqlite"
+
+
+def read_status(path, version):
+    database = status_database()
+    if not database.exists():
+        return None
+    with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+        row = db.execute(
+            "SELECT text, through FROM status WHERE path = ? AND version = ?", (path, version)
+        ).fetchone()
+    return {"text": row[0], "feedbackThrough": row[1]} if row else None
+
+
+def write_status(path, version, text, through):
+    words = text.split()
+    if not 1 <= len(words) <= 5:
+        raise ValueError("Use one to five words for the assistant status.")
+    database = status_database()
+    database.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    with closing(sqlite3.connect(database, timeout=1)) as db, db:
+        db.execute(STATUS_TABLE)
+        changed = db.execute("""
+            INSERT INTO status (path, version, text, through) VALUES (?, ?, ?, ?)
+            ON CONFLICT (path, version) DO UPDATE SET text = excluded.text, through = excluded.through
+            WHERE excluded.through >= status.through
+        """, (path, version, " ".join(words), through)).rowcount
+    return bool(changed)
 
 
 @server.list_tools()
@@ -108,6 +155,28 @@ async def list_tools():
             annotations=READ_ONLY,
             _meta={"ui": {"visibility": ["app"]}},
         ),
+        types.Tool(
+            name="set_mockup_status",
+            title="Update mock-up status",
+            description=(
+                "Post an assistant notice of up to five words beside Feedback and Done. After receiving mock-up "
+                "feedback, use its exact path, version, and feedbackThrough so unseen feedback can dim the notice. "
+                "Use feedbackThrough 0 for an initial notice before any feedback."
+            ),
+            inputSchema=schema(required=("version", "text", "feedbackThrough"), version=VERSION,
+                               text=STATUS_TEXT, feedbackThrough=FEEDBACK_THROUGH),
+            annotations=types.ToolAnnotations(readOnlyHint=False, destructiveHint=False,
+                                              idempotentHint=True, openWorldHint=False),
+            _meta={"ui": {"visibility": ["model"]}},
+        ),
+        types.Tool(
+            name="mockup_status",
+            title="Read mock-up status",
+            description="Read the assistant notice for this mock-up version.",
+            inputSchema=schema(required=("version",), version=VERSION),
+            annotations=READ_ONLY,
+            _meta={"ui": {"visibility": ["app"]}},
+        ),
     ]
 
 
@@ -116,6 +185,13 @@ async def call_tool(name, args):
     with open_page(args["path"]) as page:
         if name == "open_mockup":
             return [types.TextContent(type="text", text="Mock-up launcher opened.")]
+        if name == "mockup_status":
+            notice = read_status(args["path"], args["version"])
+            return [], {"status": notice}
+        if name == "set_mockup_status":
+            updated = write_status(args["path"], args["version"], args["text"], args["feedbackThrough"])
+            message = "Mock-up status updated." if updated else "The current notice covers newer feedback."
+            return [types.TextContent(type="text", text=message)]
         markup = page.read(MAX_BYTES + 1)
     if len(markup) > MAX_BYTES:
         raise ValueError("Choose a .html file of at most 5 MiB.")

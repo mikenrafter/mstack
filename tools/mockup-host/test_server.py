@@ -30,6 +30,7 @@ class MockupHostTests(unittest.TestCase):
         self.research = self.root / "project.research"
         self.research.mkdir(parents=True)
         self.enterContext(patch.object(server, "REPOS", self.root))
+        self.enterContext(patch.dict("os.environ", {"XDG_STATE_HOME": str(self.root.parent / "state")}))
         self.page = self.research / "research page.html"
         self.markup = '<!doctype html>\r\n<p>Crème 🧪</p><script>window.mockup = 1</script>'
         self.page.write_bytes(self.markup.encode())
@@ -114,13 +115,35 @@ class MockupHostTests(unittest.TestCase):
         # why: T3 reads _meta to mount the shell and annotations to skip the fetch confirmation.
         # catches: crossing model and app visibility or advertising fetch as a writing tool.
         tools = {tool.name: tool for tool in (await self.client.list_tools()).tools}
-        self.assertEqual(set(tools), {"open_mockup", "mockup_page"})
+        self.assertEqual(set(tools), {"open_mockup", "mockup_page", "set_mockup_status", "mockup_status"})
         self.assertEqual(tools["open_mockup"].meta, {"ui": {
             "resourceUri": "ui://mockup-host/shell", "visibility": ["model"],
         }})
         self.assertEqual(tools["mockup_page"].meta, {"ui": {"visibility": ["app"]}})
         self.assertTrue(tools["open_mockup"].annotations.readOnlyHint)
         self.assertTrue(tools["mockup_page"].annotations.readOnlyHint)
+
+    @mcp_test
+    async def test_status_is_versioned_and_older_updates_cannot_replace_it(self):
+        # catches: leaking a different version's notice or letting a delayed reply replace a newer one.
+        args = {"path": str(self.page), "version": "v1"}
+
+        async def status(version):
+            result = await self.client.call_tool("mockup_status", {**args, "version": version})
+            return result.structuredContent["status"]
+
+        self.assertIsNone(await status("v1"))
+        for text, through in [("Checking the two new notes", 23), ("Still reading the first note", 10)]:
+            result = await self.client.call_tool("set_mockup_status", {
+                **args, "text": text, "feedbackThrough": through,
+            })
+            self.assertFalse(result.isError)
+        invalid = await self.client.call_tool("set_mockup_status", {
+            **args, "text": "This would be six words total", "feedbackThrough": 24,
+        })
+        self.assertTrue(invalid.isError)
+        self.assertEqual(await status("v1"), {"text": "Checking the two new notes", "feedbackThrough": 23})
+        self.assertIsNone(await status("v2"))
 
     @mcp_test
     async def test_open_mockup_declares_halfway_modes(self):

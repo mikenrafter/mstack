@@ -52,7 +52,24 @@
   #editor, #actions > * {
     pointer-events: auto;
   }
-  #actions { display: flex; justify-content: end; gap: .4rem }
+  #actions { display: flex; justify-content: end; align-items: center; gap: .4rem }
+  #assistant-status {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: .16rem .45rem;
+    border-radius: var(--radius, .5rem);
+    background: var(--popover, Canvas);
+    color: var(--popover-foreground, CanvasText);
+    font-size: .85rem;
+    line-height: 1.25;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  #assistant-status.stale {
+    color: var(--muted-foreground, color-mix(in srgb, CanvasText 67%, Canvas));
+  }
+  #actions > button { flex: none }
+
   #editor {
     box-sizing: border-box;
     width: 100%;
@@ -102,6 +119,7 @@
       <button id="add" type="submit" disabled>Add note</button>
     </form>
     <div id="actions">
+      <span id="assistant-status" role="status" aria-label="Assistant status" hidden></span>
       <button id="toggle" type="button" disabled>Feedback</button>
       <button id="exit" type="button">Done</button>
     </div>
