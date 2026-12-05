@@ -16,17 +16,17 @@ what, if anything, the owner should change.
 
 Never pause a person (`enabled = false`) or drop a source without asking the owner first. Being in Reader already is not a reason to stop watching someone (owner, 2026-12-02).
 
-1. Run `bin/practice-watch fetch --captions --to-reader` and read
-   `research/practice-watch/inbox/<date>.json`. Reader saves are automatic.
+1. Run `bin/practice-watch fetch --captions` and read
+   `research/practice-watch/inbox/<date>.json`. Apply the Readwise eligibility
+   check below before saving anything.
    Carry every inbox failure into the digest's **Failures** section and
    link each original source and record whether the fallback recovered the item.
 2. Read each primary source, including hits from step 3. For videos, try
    these routes in order and stop at the first usable transcript.
    - **Captions.** Clean the VTT in `captions`. Drop repeated rolling lines,
      rejoin split text and keep timestamps about once a minute.
-   - **Reader, then local transcription.** If captions fail and the video
-     is unsaved, try `bin/practice-watch reader-save URL --person SLUG`.
-     Then run `bin/practice-watch video-fallback URL --out FILE` with the
+   - **Reader, then local transcription.** Use an existing Reader copy if
+     available. Run `bin/practice-watch video-fallback URL --out FILE` with the
      original video URL. Follow `low-ram-hosts` on a shared low-RAM host.
      Read the file if the JSON reports a route. Add its `failures` entries
      to **Failures** even when the local transcript recovers the video.
@@ -53,8 +53,11 @@ Never pause a person (`enabled = false`) or drop a source without asking the own
    it. Never add social accounts as polled sources.
 4. Skip items with no bearing on engineering practice (sponsor reads,
    product news, drama). List them in one line at the end.
-5. For each remaining item, compare against the mstack skills
-   (`skills/*/SKILL.md`) and earlier digests in `research/practice-watch/`.
+5. Compare each remaining item with earlier digests, the mstack skills and
+   the owner's activity across repositories. Use a dated commit and research
+   index to find relevant projects; inspect the matching evidence and report
+   which repositories were visible. Mark practices already surpassed and
+   explain the current approach beside the source.
    Say what is new relative to both.
 
 ## Digest
@@ -138,16 +141,19 @@ Read [Estimate calibration](references/estimates.md) before writing the digestâ€
 
 ## Readwise
 
-Tag every automatic Reader save and highlight with `Automaton`,
+Keep PRs, issues, commits, diffs and repository docs in the digest. Save
+authored books, articles, talks, videos, transcripts and occasional substantive
+social posts only if they offer a self-contained passage worth retrieving.
+Tag each approved automatic save and highlight with `Automaton`,
 `practice-watch` and `pw-SLUG`. If Reader lacks a transcript and you have
 cleaned captions, you can supply them with `reader-create-document --markdown`
 on the source URL using those tags.
 
 Add at most one highlight with a note per item read. Check the digest and
 the document's existing highlights first.
-Pick the passage that changes what we do. Take a slightly larger span to
-carry the context and cut the middle with `[â€¦]` where needed. In the note,
-say why the passage matters and name the skill, project or decision it bears on.
+Select the passage that carries the claim and enough context to understand
+it unaided. Skip fragments that depend on the surrounding thread. The note
+states why the owner would retrieve it and names a relevant decision.
 
 Prefer `readwise reader-create-highlight` with the document ID, exact
 contiguous source text, note and tags. Show the shortened quote in the
