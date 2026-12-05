@@ -1,5 +1,5 @@
 #!/usr/bin/env -S python3 -I
-"""Opt-in owner inbox and ordered work items. See workq-pilot-spec.md v2.
+"""Owner inbox and ordered work items, on unless opted out. See workq-pilot-spec.md v2.
 
 CLAIM(replay): events are append-only; broken rows are skipped [v2 State;
  test_fixture_age_bad_line_and_append_recovery]. The CLI and workq-hook share
@@ -109,7 +109,7 @@ def applies_toggle(entry, current):
 class Queue:
     def __init__(self, path, events):
         self.path, self.events = path, events
-        self.enabled = self.exists = False
+        self.enabled = True
         self.toggle_time = None
         self.items, self.order, self.messages, self.filed = {}, [], {}, set()
         self.spilled = set()
@@ -134,7 +134,6 @@ class Queue:
         op = event.get("op")
         if op in ("on", "off"):
             self.enabled = op == "on"
-            self.exists |= self.enabled
             self.toggle_time = toggle_time(event)
             return
         try:
@@ -262,7 +261,7 @@ def drain_spill(queue, *, bounded):
             timestamp = toggle_time(entry)
             if action in ("on", "off") and applies_toggle(entry, queue.toggle_time):
                 queue.record(action, bounded=True, spill=identifier, timestamp=timestamp)
-            # Admission already checked opt-in. The accepted timestamp may
+            # Admission already checked for an opt-out. The accepted timestamp may
             # precede an off event committed by the writer that held the lock.
             # tq-mutant M-1933 condition assumes=A-1933 killed-by=test_capture_accepted_during_cli_off_survives_the_toggle
             # | elif action == "capture" and queue.enabled and isinstance(entry.get("text"), str):
@@ -316,7 +315,7 @@ def spill_request(path, action, prompt):
                 raw = events.read(DATA_LOG_LIMIT + 1)
                 if len(raw) > DATA_LOG_LIMIT:
                     raise QueueFull()
-                enabled, current = False, None
+                enabled, current = True, None
                 for line in reversed(raw.split(b"\n")[:-1]):
                     if b'"on"' not in line and b'"off"' not in line and b"\\" not in line:
                         continue
@@ -373,7 +372,7 @@ class LockedQueue:
             os.makedirs(self.path, mode=0o700, exist_ok=True)
             os.chmod(self.path, 0o700)
         elif not os.path.isfile(events_path):
-            raise OSError("no queue for this session; opt in with workq on")
+            raise OSError("no work recorded for this session")
         self.events = private_file(events_path)
         try:
             lock_queue(self.events, bounded=self.bounded)
@@ -388,8 +387,6 @@ class LockedQueue:
                 # A write already in flight could grow the log after admission.
                 # Keep the spill for retry and leave existing CLI data accessible.
                 print("workq: queue full. Pending changes remain in spill.jsonl.", file=sys.stderr)
-            if not self.queue.exists and not self.create:
-                raise OSError("no queue for this session; opt in with workq on")
             return self.queue
         except BaseException:
             self.events.close()
@@ -397,7 +394,7 @@ class LockedQueue:
 
     def __exit__(self, error_type, error, traceback):
         try:
-            if error_type is None and self.queue.exists and not self.queue.enabled:
+            if error_type is None and not self.queue.enabled:
                 remember_opt_out(self.queue)
         finally:
             self.events.close()
@@ -670,7 +667,7 @@ def data():
         raise ValueError("capture requires a prompt")
     sid = request.get("session")
     try:
-        with queue_for(sid, create=action == "on", hook=True) as queue:
+        with queue_for(sid, create=action != "snapshot", hook=True) as queue:
             response = {"version": DATA_VERSION, "enabled": queue.enabled}
             if action in ("on", "off"):
                 queue.record(action, bounded=True)
@@ -755,7 +752,7 @@ def main():
         sid = os.environ.get("CLAUDE_CODE_SESSION_ID") or args.session or os.environ.get("WORKQ_SESSION")
         if not sid:
             raise OSError("set CLAUDE_CODE_SESSION_ID, -s, or WORKQ_SESSION")
-        with queue_for(sid, create=args.command == "on") as queue:
+        with queue_for(sid, create=args.command in ("add", "on", "off")) as queue:
             command = args.command
             if command in ("on", "off"):
                 queue.record(command)

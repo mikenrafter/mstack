@@ -163,12 +163,8 @@ class WorkqData(WorkqCase):
 
 
 class WorkqCLI(WorkqCase):
-    def test_unknown_session_refused_and_off_preserves_history(self):
-        """WHY/CLAIM(opt-in): a typo must not create a second silent queue."""
-        # catches: creating a queue implicitly on add
-        self.cli("add", "lost", code=1)
-        self.assertFalse(self.queue.exists())
-        self.cli("on")
+    def test_first_add_creates_queue_and_off_preserves_history(self):
+        # A manually entered first item needs no opt-in, and an opt-out keeps history.
         self.cli("add", "retained")
         self.cli("off")
         self.assertEqual(self.hook(), "")
@@ -257,18 +253,23 @@ class WorkqCLI(WorkqCase):
 
 class WorkqHook(WorkqCase):
     def test_opted_out_and_delegates_silent(self):
-        """WHY/CLAIM(opt-in): global hooks leave other sessions and delegates alone."""
-        # catches: capturing default-off or delegate prompts
-        self.assertEqual(self.hook(), "")
-        self.assertFalse(self.queue.exists())
+        # Default-on capture belongs to the owner, and explicit opt-out wins.
         self.env["T3CODE_THREAD_ID"] = "thread:delegated-task:pilot"
         self.assertEqual(self.hook("workq on"), "")
+        self.assertEqual(self.hook(), "")
         self.assertFalse(self.queue.exists())
         self.env.pop("T3CODE_THREAD_ID")
-        self.cli("on")
-        self.env["T3CODE_THREAD_ID"] = "thread:delegated-task:pilot"
+        self.hook("workq off")
         self.assertEqual(self.hook(), "")
         self.assertFalse((self.queue / "inbox.jsonl").exists())
+
+    def test_first_prompt_captured_without_opt_in_and_resumes_after_off(self):
+        self.assertIn("m1 captured", self.hook())
+        self.hook("workq off")
+        self.assertEqual(self.hook(), "")
+        self.hook("workq on")
+        self.assertIn("m2 captured", self.hook())
+        self.assertEqual(len(self.records("inbox.jsonl")), 2)
 
     def test_owner_capture_private_and_cli_parity(self):
         """WHY/CLAIM(capture): raw owner requests survive without agent cooperation."""

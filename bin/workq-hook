@@ -81,7 +81,7 @@ def main():
     script = os.environ.get("WORKQ_SCRIPT") or str(Path(__file__).with_name("workq"))
     helpers = runpy.run_path(script, run_name="workq_library")
     toggle = event == "UserPromptSubmit" and prompt in ("workq on", "workq off")
-    with helpers["queue_for"](sid, create=toggle and prompt == "workq on") as queue:
+    with helpers["queue_for"](sid, create=event == "UserPromptSubmit") as queue:
         if toggle:
             queue.record(prompt.split()[1])
             return

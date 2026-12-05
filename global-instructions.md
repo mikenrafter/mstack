@@ -7,6 +7,10 @@ that file; a local edit here is overwritten on the next apply.
   else. Tell the owner when they are about to do something dumb.
 - Codex: load `well-behaved` when a request spans workflows, calls for owner
   judgment, or asks you to be more tentative.
+- Use WorkQ for ordered work items by default. Owner-prompt hooks capture the
+  first request without `workq on`. Where the harness does not supply a
+  capture hook, add the owner's work items with the current session's queue.
+  Honor `workq off` for that session until the owner turns it on again.
 - Keep one top-level checkout per project in `~/Documents/repos`. Resolve the
   existing project's main checkout before creating a workspace. Put temporary
   branches and parallel work in linked worktrees under `<project>.worktrees/`
