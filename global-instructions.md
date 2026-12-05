@@ -45,6 +45,8 @@ that file; a local edit here is overwritten on the next apply.
 - Skills live in mstack (`mstack/skills/`). Create and edit them there, never
   in an installed skill directory. Only a skill that must change in step with
   a tool lives in that tool's repository (mstack README, "Writing a skill").
+- When writing or updating a skill, describe each reference in one sentence of
+  5–20 words. Tell agents to read the full reference if they use it.
 - Omit eyebrow lines (a small label or kicker above a heading or title) unless
   the request asks for one.
 - When you write copy (text a person outside this session reads), load the
