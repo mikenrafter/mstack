@@ -23,6 +23,7 @@ The human overview is [README.md](README.md). This file is for an agent or a per
 
 ## Writing a skill
 
+- Before creating a new skill, sort its prose into repetition, mechanically checkable claims, and judgment. Remove straightforward repetition. A check can miss real failures or flag valid cases; keep the agent check where it covers a meaningful gap. Before removing a duplicate safeguard, show the owner what the tool checks, what it can miss, and what the prose costs.
 - Every skill is model-invocable; do not set `disable-model-invocation`.
 - Write the description as conditions saying when to invoke it; the model reads it as a prose hook. It must be strict YAML, at most 1,024 characters, with no `<` or `>` (`test_skill_frontmatter.py` checks this).
 - `build-loop/SKILL.md` stays under 1,800 words and each of its references under 1,700 (`test_skill_size.py`).
