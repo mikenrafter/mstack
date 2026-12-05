@@ -62,6 +62,8 @@ Never pause a person (`enabled = false`) or drop a source without asking the own
 
 ## Digest
 
+Apply [Digest legibility](references/legibility.md) before delivering the digest or saving to Reader.
+
 Write `research/practice-watch/<date>.md`. Follow `research/BRIEF.md`:
 plain prose, a URL and date per claim, an evidence grade A to D, and
 `[unverified]` where it applies. Per item:

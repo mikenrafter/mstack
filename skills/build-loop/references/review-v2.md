@@ -36,6 +36,11 @@ the previous reviewer with its bundle (`reviewer: opus+review`); pass it to `rou
 | 3 | Fable (`--reviewer fable`) | CHECKPOINT, NIT-CULL, FIX-KEPT, STOP-AGREED | ARGUE, then STEP-BACK |
 | 4-5 (after a pivot) | Sol, Opus or Neon | same as round 3 | ARGUE (round 4), then next round; STOP-STUCK after round 5 (the owner decides) |
 
+**Budget-routed Codex.** Before dispatching rounds 4–5, check Claude's
+current weekly remaining percentage (see [budgets](budget.md)). Above 15%,
+exclude Sol from both rounds, including dequirked Sol. At 15% or below, use the
+normal eligibility rules.
+
 **Neon in the pool (owner, 2026-11-21; narrowed 2026-12-03).** Gemini 4 Neon (`--reviewer neon`; T3
 provider `antigravity`, model `gemini-4-neon`) keeps the mock-up legibility read and is not dispatched to
 general review rounds. This is a budget decision (its Gemini pool is the smallest), not a judgement of
