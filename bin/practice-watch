@@ -192,7 +192,9 @@ def fetch_captions(video_url, out_dir):
                       else "no English captions file")
             stderr = result.stderr.strip()[-300:]
             raise RuntimeError(f"yt-dlp: {reason}" + (f"\n{stderr}" if stderr else ""))
-        return str(downloaded.replace(out_dir / name))
+        target = out_dir / name
+        shutil.move(downloaded, target)
+        return str(target)
 
 
 def readwise_json(command, *args):

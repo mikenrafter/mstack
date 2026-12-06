@@ -155,6 +155,9 @@ class Fetch(unittest.TestCase):
                     path = watch.fetch_captions(url, Path(directory))
                 expected_id = "AbC_def-123" if "/shorts/" in url else "abc"
                 self.assertEqual(Path(path).name, f"{expected_id}.en.vtt")
+                # WHY: the download happened in a TemporaryDirectory; returning that
+                # path left a name for a file that was deleted on function exit.
+                self.assertTrue(Path(path).is_file())
 
     def test_caption_failure_is_recorded_even_on_successful_exit_without_a_file(self):
         # WHY: both 429s and successful yt-dlp exits without subtitles looked unreadable and error-free.

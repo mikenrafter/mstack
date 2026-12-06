@@ -30,6 +30,8 @@ Never pause a person (`enabled = false`) or drop a source without asking the own
      original video URL. Follow `low-ram-hosts` on a shared low-RAM host.
      Read the file if the JSON reports a route. Add its `failures` entries
      to **Failures** even when the local transcript recovers the video.
+   If Reader's copy holds the "no subtitles" placeholder, repair it first:
+   read [Reader imports](references/reader.md).
    Mark a video unread only if all three fail. Name each route tried and
    its result under **Failures** when reporting a failure. For a post or
    page that fails to load, including a page in inbox failures, try Reader
@@ -78,6 +80,12 @@ plain prose, a URL and date per claim, an evidence grade A to D, and
   line;
 - where it conflicts with an existing skill, say which rule and who has the
   better evidence.
+
+Add a **References** part: every work or named idea each item points to,
+with a link and timestamp, grouped by kind in speaking order. When the item
+has a Reader document, put the same list, in Markdown, in one top-level
+note on it; the ledger is a note, not highlights. See
+[Reader imports](references/reader.md).
 
 Add a **Cores** part (`legible-cores`, "Cores part"): what the week's items
 say about cores we have or lack.
@@ -147,12 +155,13 @@ Keep PRs, issues, commits, diffs and repository docs in the digest. Save
 authored books, articles, talks, videos, transcripts and occasional substantive
 social posts only if they offer a self-contained passage worth retrieving.
 Tag each approved automatic save and highlight with `Automaton`,
-`practice-watch` and `pw-SLUG`. If Reader lacks a transcript and you have
-cleaned captions, you can supply them with `reader-create-document --markdown`
-on the source URL using those tags.
+`practice-watch` and `pw-SLUG`.
+
+For a failed transcript import, follow [Reader imports](references/reader.md).
 
 Add at most one highlight with a note per item read. Check the digest and
-the document's existing highlights first.
+the document's existing highlights first. Do not create a highlight for each
+reference named in an item; the references ledger is one top-level note.
 Select the passage that carries the claim and enough context to understand
 it unaided. Skip fragments that depend on the surrounding thread. The note
 states why the owner would retrieve it and names a relevant decision.
