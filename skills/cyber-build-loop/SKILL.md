@@ -27,7 +27,7 @@ This file is a router. Detail lives in `references/`.
 
 | File | Read it |
 |---|---|
-| `references/models.md` | Before assigning any task to a model, or writing provenance. The full model-per-task policy. |
+| `references/models.md` | Before assigning any task to a model, or writing provenance. Model denials, parallel assignments, and provenance requirements. |
 | `references/lanes.md` | Before launching a clean sandbox, admitting an input, or deleting any sandbox. The firewall, clean-agent construction, sandbox hygiene, retrieval and audit gates. |
 | `references/phases.md` | At the start of each increment. The RE phase loop, check-in cadence, stuck flag, authorization. |
 
@@ -82,7 +82,7 @@ only that spec; a separate, isolated clean implementer builds the kept code
 from it. Clean outputs carry only spec-derived inputs in their provenance.
 
 **Review arguments are clean-only too (owner, 2026-11-24).** The dirty-lane
-orchestrator (Opus 4.8) never argues the substance of a clean artifact, takes a side
+orchestrator never argues the substance of a clean artifact, takes a side
 in a disputed finding, or proposes a design change — that would leak dirty context
 into the clean room. Clean reviewers argue with clean implementers; the orchestrator
 runs the logistics only. Even the non-copying cross-check crosses back as a bare
@@ -95,9 +95,7 @@ from*, not that it is an emulator.
 - **Dirty: oracle emulation of their device.** We own no vendor silicon, so the
   Renode chip models that run the stock closed-source firmware are inferred
   purely from how that firmware behaves — they are derived from vendor bytes.
-  Building or advancing the oracle emulator is **dirty lane: Anthropic Claude
-  Opus 4.8 only**, never Sol or Gemini. (Earlier budget-driven oracle runs used
-  Sol; that is corrected — the oracle emulator is Opus-only going forward.)
+  Building or advancing the oracle emulator is dirty-lane work.
 - **Clean: emulated hardware to exercise our firmware.** Synthetic sensor/FIFO
   models built from the kept firmware's own expectations, the frozen spec and
   public datasheets — not from vendor-firmware behavior — for testing the kept
@@ -106,42 +104,35 @@ from*, not that it is an emulator.
 
 Keep the two emulators in separate lanes with separate provenance.
 
-## Model-per-task policy (the headline)
+## Model denials and parallel assignments
 
-Full table and rules: `references/models.md`. Name every model in full
-(provider + model + version + reasoning effort), per the owner's provenance
-rule — never a bare "Sol" or "Opus".
+Exclude Opus below 4.6 or at 5 and above, all Sonnet, all Haiku, GPT
+below 6.2, Terra, and Luna. Read all of `references/models.md` when
+assigning work or recording model provenance.
 
-| Task | Model allowed |
-|---|---|
-| **Dirty lane** — vendor bytes, decompile, emulate/patch stock firmware, infer hardware from stock firmware, BLE/HCI snoop, any dirty-audit or retrieval-trace review | **Anthropic Claude Opus 4.8 only** (the orchestrator, or another Opus 4.8). No other model touches vendor bytes. |
-| **Clean lane** — kept firmware, drivers, clean-room emulated hardware, from frozen spec-only inputs | Any capable model, in a fresh isolated sandbox. Default **OpenAI GPT-6.2 Sol (high reasoning)** — 6.2 over 6.1 in all cases (owner, 2026-11-24); 6.1 only when 6.2 is unavailable in that path, then fix the path. **Google Gemini 4 Neon** allowed. Never seeded with dirty context. |
-| **Non-RE public work** — public-datasheet research, public-protocol synthesis, docs, status pages | Any model, cheaper where it fits. Still no vendor bytes. |
-
-Opus 4.8 is the pinned dirty-lane model because, of the models here, it has the
-least aggressive safety filters on legitimate RE work (`roles.md` §2b); other
-models refuse or derail on it. This pin is a capability choice, not a
-preference. If a different-family clean-lane review is ever needed, it reviews
-only spec-derived clean artifacts, never dirty material.
+For parallel MAVERICK vendor investigation, pair DeepSeek and OpenAI GPT-6.2
+Sol. Give one Ghidra and the other Binary Ninja, with independent workspaces
+and a common evidence checkpoint. Exchange verified findings after 30 minutes
+within the vendor lane. Use `parallel-discovery-rounds` for the handoff.
 
 ## The phase loop
 
 Detail, check-in cadence and the stuck flag: `references/phases.md`. One
 increment runs:
 
-1. **Dirty oracle** (Opus 4.8) — emulate or decompile to establish ground
+1. **Dirty oracle** — emulate or decompile to establish ground
    truth: chip IDs, bus/pin wiring, config values, the sample-to-output
    pipeline shape, protocol framing. Honest limits recorded; absent chips stay
    absent, failures stay visible.
-2. **Frozen spec distillation** (Opus 4.8) — turn the dirty findings into a
+2. **Frozen spec distillation** — turn the dirty findings into a
    spec-only bundle (established / inferred / unknown, with provenance, golden
    fixtures, public-datasheet citations) + a SHA manifest. Owner freezes it.
 3. **Clean implementation** (isolated clean implementer) — build the kept code
    from the frozen bundle and admitted public inputs only.
-4. **Non-copying cross-check** (Opus 4.8, REA skill) — `match_native_functions`
+4. **Non-copying cross-check** (REA skill) — `match_native_functions`
    / `compare_functions` of the produced code against the decompiled firmware.
    Isolation already guarantees non-copying; this is added assurance.
-5. **Retrieval + audit + acceptance** (Opus 4.8) — pull all work and complete
+5. **Retrieval + audit + acceptance** — pull all work and complete
    traces, verify every hash, audit the trace for out-of-ledger reads, then
    accept and delete the sandbox. Gates in `references/lanes.md`.
 
@@ -159,11 +150,8 @@ production files (owner, 2026-11-24). Use this skill's phase loop instead.
 
 ## Orchestration
 
-Use OpenAI GPT-6.2 Sol with the dequirked interventions to coordinate this
-work. Use DeepSeek as a primary implementer for eligible spec-only work in
-isolated sandboxes. Apply the lane input rules to every model. Switch the
-orchestrator to Mythos when the owner confirms access and the configured
-provider and model.
+Use OpenAI GPT-6.2 Sol to coordinate this work. Apply the lane input rules
+to every model.
 
 ## Ship of Theseus before another flash
 

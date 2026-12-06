@@ -30,7 +30,7 @@ work was quarantined).
 
 Every clean implementer runs as a fresh CLI process entirely inside a fresh
 Boat `--no-snapshots --no-env` sandbox. No T3 host delegate with access to the
-research tree. The coordinator (Opus 4.8):
+research tree. The coordinator:
 
 1. Installs the CLI in the fresh sandbox (record CLI version and model identity).
 2. Uploads **only** individually admitted inputs and a fresh brief — nothing

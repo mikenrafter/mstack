@@ -22,29 +22,26 @@ expects, on both sides:
 
 ## One increment
 
-1. **Dirty oracle** (Anthropic Claude Opus 4.8). Emulate or decompile to
+1. **Dirty oracle**. Emulate or decompile to
    establish ground truth: chip IDs, bus/pin wiring, config values, FIFO depth
    and sample rate, the sample-to-output pipeline shape, protocol framing and
    golden wire bytes. Record honest limits — absent chips stay absent, failed
    probes stay visible, instruction counts are not coverage. No impersonation of
    results the emulator did not produce.
-2. **Frozen spec distillation** (Opus 4.8). Turn the dirty findings into a
+2. **Frozen spec distillation**. Turn the dirty findings into a
    spec-only bundle in the established / inferred / unknown shape, with
    provenance, golden fixtures and public-datasheet citations, plus a SHA
-   manifest. Owner reviews and freezes. Opus must **not** write the kept code
-   from here — seeing the vendor bytes contaminates it for implementation;
+   manifest. Owner reviews and freezes. The distiller has seen vendor bytes and stays in the vendor lane;
    only the spec is admissible clean-lane prep (`lanes.md`).
-3. **Clean implementation** (isolated clean implementer per `lanes.md`,
-   default OpenAI GPT-6.2 Sol high effort — 6.2 over 6.1 in all cases, 6.1 only
-   as a fallback when 6.2 is unavailable in the path, per `models.md`). Test-first:
+3. **Clean implementation** (isolated clean implementer per `lanes.md`). Test-first:
    one confirmed red gate for the increment's scope, then green from the frozen
    bundle and admitted public inputs only. The implementer writes its report early
    and keeps it current so a cut-off run still leaves one. Load `test-quality`.
-4. **Non-copying cross-check** (Opus 4.8, REA skill). Run
+4. **Non-copying cross-check** (REA skill). Run
    `match_native_functions` / `compare_functions` of the produced code against
    the decompiled firmware. Isolation already guarantees non-copying; this is
    added assurance, not the basis of the guarantee.
-5. **Retrieval + audit + acceptance** (Opus 4.8). Pull work and complete
+5. **Retrieval + audit + acceptance**. Pull work and complete
    traces, verify every hash, audit the trace, confirm auth scrub, then accept
    and delete the sandbox — gates and order in `lanes.md`. Update the ledger,
    status generator and journey; name the next increment. Outputs are pending
@@ -78,7 +75,7 @@ Instead:
 
 Clean artifacts get the build-loop's review rounds (build-loop `references/review.md`),
 but the **argument stays entirely inside the clean lane** (owner, 2026-11-24). The
-dirty-lane orchestrator (Opus 4.8, which has seen vendor bytes) must NOT argue the
+dirty-lane orchestrator must NOT argue the
 substance of a clean artifact, pick a side in a disputed finding, or propose a design
 change — any of that would carry dirty context into the clean room and break the
 firewall.
@@ -104,7 +101,7 @@ bar and the gate. Any framing it sets (priority concerns, the bar) comes ONLY fr
 frozen spec and general engineering — never from anything it learned looking at vendor
 bytes. It feeds the clean room no dirty-derived observation and takes no side.
 
-The **non-copying cross-check** (phase 4, Opus 4.8 + REA) is separate from this
+The **non-copying cross-check** (phase 4, REA) is separate from this
 argument and stays out of it: it returns a pass/fail non-copying verdict, not a design
 critique. On a fail, the clean lane re-derives the implicated piece from the spec in a
 fresh clean run; it is NOT told which vendor function matched or how — that specific is
