@@ -23,8 +23,11 @@ Never pause a person (`enabled = false`) or drop a source without asking the own
    link each original source and record whether the fallback recovered the item.
 2. Read each primary source, including hits from step 3. For videos, try
    these routes in order and stop at the first usable transcript.
-   - **Captions.** Clean the VTT in `captions`. Drop repeated rolling lines,
-     rejoin split text and keep timestamps about once a minute.
+   - **Captions.** Clean the VTT in `captions`: drop rolling duplicates,
+     rejoin split text and keep one timestamp every five minutes. Then
+     context-edit it for a reading copy and link each source at first
+     mention to a lawful page; [Transcripts](references/transcripts.md) has
+     the paragraph, filler, name, speaker and linking rules.
    - **Reader, then local transcription.** Use an existing Reader copy if
      available. Run `bin/practice-watch video-fallback URL --out FILE` with the
      original video URL. Follow `low-ram-hosts` on a shared low-RAM host.
@@ -32,6 +35,7 @@ Never pause a person (`enabled = false`) or drop a source without asking the own
      to **Failures** even when the local transcript recovers the video.
    If Reader's copy holds the "no subtitles" placeholder, repair it first:
    read [Reader imports](references/reader.md).
+   Whichever route recovered the text, apply the reading-copy edit and links.
    Mark a video unread only if all three fail. Name each route tried and
    its result under **Failures** when reporting a failure. For a post or
    page that fails to load, including a page in inbox failures, try Reader

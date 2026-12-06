@@ -294,7 +294,7 @@ class Transcribe(unittest.TestCase):
                 self.assertEqual(Path(command[command.index("--file") + 1]).read_bytes(), b"converted audio")
                 self.assertEqual(Path(command[command.index("--model") + 1]).read_bytes(), self.model)
                 prefix = command[command.index("--output-file") + 1]
-                # Starts 59.99 seconds apart, then 60 seconds apart.
+                # Under a minute apart; the next marker waits five minutes.
                 segments = [(2000, " First line.   "), (61990, "Second line."),
                             (62000, "Next minute.")]
                 if len(work_dirs) == 2:
@@ -306,7 +306,7 @@ class Transcribe(unittest.TestCase):
 
         with patch.object(watch.subprocess, "run", side_effect=run), \
                 patch.object(watch.urllib.request, "urlopen", side_effect=[io.BytesIO(self.model)]) as download:
-            opening = "[00:02] First line. Second line.\n\n[01:02] Next minute.\n"
+            opening = "[00:02] First line. Second line. Next minute.\n"
             self.run_cli("--max-minutes", "10")
             self.assertEqual(self.out.read_text(), opening)
             self.run_cli()

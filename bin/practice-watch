@@ -303,7 +303,7 @@ def run_transcription_tool(program, package, *args):
 
 
 def clean_transcript(path):
-    """Turn whisper-cli JSON segments into paragraphs marked about once a minute."""
+    """Turn whisper-cli JSON segments into paragraphs marked every five minutes."""
     paragraphs = []
     previous_start = None
     try:
@@ -312,7 +312,7 @@ def clean_transcript(path):
             if not line:
                 continue
             start = segment["offsets"]["from"]
-            if previous_start is None or start - previous_start >= 60_000:
+            if previous_start is None or start - previous_start >= 300_000:
                 minutes, seconds = divmod(start // 1000, 60)
                 paragraphs.append([f"[{minutes:02d}:{seconds:02d}]"])
                 previous_start = start

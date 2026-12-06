@@ -25,6 +25,13 @@ readwise reader-move-documents --document-ids <old-id> --location archive
 The Reader CLI has no delete command, so archive is the closest available
 removal. Record both document IDs in the digest.
 
+## Enhanced transcripts
+
+Reader's web app can enhance the transcript of a video it already has. The
+CLI and public API expose no equivalent call, and the docs do not establish
+that the control refetches a missing caption track. A placeholder document
+still needs the captions or `video-fallback` route above, then a re-import.
+
 ## References ledger
 
 For each item read, list every work or named idea it points to, with a link
