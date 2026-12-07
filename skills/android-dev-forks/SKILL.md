@@ -90,6 +90,11 @@ signing explicitly on its fork-only release variant.
 
 ## Build and verify
 
+Unless the owner says otherwise, treat the latest APK successfully delivered
+to them at least 30 minutes ago as installed. Record delivery time, source
+branch and commit, version code, and signing certificate in the project
+ledger. Build from that source or a descendant and increment its version code.
+
 Before any build, write down the issue or request it serves, the source
 branch, the upstream base, and the exact commit to build. Fetch current
 upstream main and confirm it is an ancestor of that commit with
