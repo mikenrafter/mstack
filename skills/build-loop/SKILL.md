@@ -13,11 +13,11 @@ vigil hold and its background keepalive in that turn (§10).
 
 This file is a router; detail lives in `references/`. Section numbers are stable.
 
-**Load the companions.**
+**Companions**
 
 | Skill | Load it when |
 |---|---|
-| `momentum` | By default. Handle side requests and continue approved work. |
+| `momentum` | By default. |
 | `technical-excellence` | Before design or code, and when judging a finding. |
 | `test-quality` | Before red, when tests come back, when a fix touches a test. |
 | `question-everything` | The grill (§1b), before green (§4a). |
@@ -25,7 +25,7 @@ This file is a router; detail lives in `references/`. Section numbers are stable
 | `vigil` | As soon as work is in flight (§10); `manual-keepalive` only if vigil fails. |
 | `qex`, `low-ram-hosts` | Before any heavy job (§8–9). |
 
-**Load the references at their step.**
+**References by phase**
 
 | File | Read it |
 |---|---|

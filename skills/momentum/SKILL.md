@@ -1,5 +1,7 @@
 ---
 name: momentum
+metadata:
+  size: micro
 description: Use by default during active work, especially build loops, and whenever the owner says "momentum" to handle a quick question or one-off task without losing the main task.
 ---
 

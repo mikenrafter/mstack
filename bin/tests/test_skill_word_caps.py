@@ -1,6 +1,7 @@
 """Skill word caps by nesting depth (owner, 2026-12-02, Q-35).
 
-Every skill's SKILL.md may hold 1700 words; each file one link further from it holds 100 fewer
+A micro skill marked with metadata.size: micro may hold 200 words in SKILL.md.
+Other SKILL.md files may hold 1700 words; each file one link further from it holds 100 fewer
 (its references 1600, a reference reached only through another reference 1500, ...). Depth is the
 shortest link path inside the skill's own directory. Files over their cap today are listed in
 skill-word-caps-baseline.json with their current count: they may only shrink, and an entry must be
@@ -11,10 +12,11 @@ import json
 from pathlib import Path
 import unittest
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
-SKILLS = ROOT / "skills"
 BASELINE = Path(__file__).resolve().parent / "skill-word-caps-baseline.json"
-TOP, STEP = 1700, 100
+TOP, MICRO, STEP = 1700, 200, 100
 
 
 def words(path):
@@ -47,13 +49,23 @@ def depths(skill):
     return seen
 
 
-def over_cap():
+def entry_cap(entry):
+    text = entry.read_text()
+    frontmatter = text.split("\n---\n", 1)[0] if text.startswith("---\n") else ""
+    header = yaml.safe_load(frontmatter[4:]) or {}
+    metadata = header.get("metadata") or {}
+    return MICRO if isinstance(metadata, dict) and metadata.get("size") == "micro" else TOP
+
+
+def over_cap(root=ROOT):
     rows = {}
-    for skill in sorted(p for p in SKILLS.iterdir() if (p / "SKILL.md").is_file()):
+    for skill in sorted(p for p in (root / "skills").iterdir() if (p / "SKILL.md").is_file()):
+        top = entry_cap(skill / "SKILL.md")
         for page, depth in depths(skill).items():
-            cap, n = max(0, TOP - STEP * depth), words(page)
+            cap = top if depth == 0 else max(0, TOP - STEP * depth)
+            n = words(page)
             if n > cap:
-                rows[str(page.relative_to(ROOT))] = {"words": n, "cap": cap, "depth": depth}
+                rows[str(page.relative_to(root))] = {"words": n, "cap": cap, "depth": depth}
     return rows
 
 
@@ -75,6 +87,26 @@ class SkillWordCaps(unittest.TestCase):
         current = over_cap()
         stale = [path for path in json.loads(BASELINE.read_text()) if path not in current]
         self.assertEqual(stale, [], "these now fit their cap; remove them from the baseline")
+
+    def test_micro_skill_entrypoint_cap(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, count, micro in (
+                ("at-limit", 200, True),
+                ("over-limit", 201, True),
+                ("standard", 201, False),
+            ):
+                entry = root / "skills" / name / "SKILL.md"
+                entry.parent.mkdir(parents=True)
+                metadata = "metadata:\n  size: micro\n" if micro else ""
+                header = f"---\nname: {name}\ndescription: Fixture\n{metadata}---\n"
+                entry.write_text(header + "word " * (count - len(header.split())))
+            self.assertEqual(
+                over_cap(root),
+                {"skills/over-limit/SKILL.md": {"words": 201, "cap": 200, "depth": 0}},
+            )
 
     def test_depth_follows_links_and_caps_shrink(self):
         # positive control on a scratch skill: SKILL.md -> a.md -> b.md
