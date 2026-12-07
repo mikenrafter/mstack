@@ -12,7 +12,8 @@ the implementer reuses that code. New code covers only what the mock-up adds.
 ## Who makes the mock-up
 
 The orchestrator, always (owner, 2026-11-21). It writes and revises every mock-up version itself,
-shows it through the mock-up kit (below) and gets sign-off.
+shows it through the mock-up kit (below) and gets sign-off. Implementation starts after
+the owner explicitly signs off on the mock-up.
 
 **Showing a mock-up (owner, 2026-12-02).** Every mock-up, real build or other HTML page the owner
 asks for goes through the mock-up kit (mstack `tools/mockup-host`, installed by agent-integration as

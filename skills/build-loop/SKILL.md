@@ -17,6 +17,7 @@ This file is a router; detail lives in `references/`. Section numbers are stable
 
 | Skill | Load it when |
 |---|---|
+| `momentum` | By default. Handle side requests and continue approved work. |
 | `technical-excellence` | Before design or code, and when judging a finding. |
 | `test-quality` | Before red, when tests come back, when a fix touches a test. |
 | `question-everything` | The grill (§1b), before green (§4a). |

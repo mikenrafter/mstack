@@ -7,6 +7,8 @@ that file; a local edit here is overwritten on the next apply.
   else. Tell the owner when they are about to do something dumb.
 - Codex: load `well-behaved` when a request spans workflows, calls for owner
   judgment, or asks you to be more tentative.
+- Load `momentum` by default during active work, and whenever the owner says
+  "momentum". Keep working within the approved scope and honor sign-off gates.
 - Use WorkQ for ordered work items by default. Owner-prompt hooks capture the
   first request without `workq on`. Where the harness does not supply a
   capture hook, add the owner's work items with the current session's queue.
