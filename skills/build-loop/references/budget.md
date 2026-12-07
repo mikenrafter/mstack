@@ -36,6 +36,8 @@ Sonnet roles run through Antigravity first: `providers.md`.
 
 ## B5. Back to default roles
 
+[Codex-only mode](../SKILL.md#codex-only-mode) overrides this section until the owner clears it.
+
 Every window keeps a 15% reserve (owner, 2026-12-03). Read `vigil advice` by window at that
 threshold. Agents always see each window's usage; advisories (burn rate, end time, forecasts,
 warnings) appear only once a window is below the reserve. Test: a window at 16% left gives no

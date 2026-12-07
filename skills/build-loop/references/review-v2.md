@@ -29,6 +29,8 @@ the previous reviewer with its bundle (`reviewer: opus+review`); pass it to `rou
 
 ## Schedule
 
+In [Codex-only mode](../SKILL.md#codex-only-mode), fill these reviewer slots with independent Codex runs.
+
 | Round | Reviewer | If it passes | If not |
 |---|---|---|---|
 | Pilot: 1, then 2 | 1: Sol, Opus or Neon, not author; 2: Fable | All agreed concern bars met plus owner build thumbs-up: CHECKPOINT, NIT-CULL, FIX-KEPT, STOP-AGREED | Round 2: ARGUE, then STEP-BACK; normal caps after that |

@@ -3,13 +3,16 @@ name: build-loop
 description: >-
   Use when implementing multi-phase features, triaging upstream review-bot
   comments, or when the user says "build loop", "opus loop" or "sol loop".
+  Includes Codex-only budget mode.
 ---
 
 # build-loop
 
-**After compaction: reread this skill**, `vigil` and the reference for your step before
-anything else; a summary keeps the task but loses these rules. If work is in flight, re-arm a
-vigil hold and its background keepalive in that turn (§10).
+## Codex-only mode
+
+Use Codex for every role on owner request or when Vigil reports **2% or less** of Claude’s weekly budget. Send a defaulted confirmation and keep working. Read all of `references/codex-only.md` for how to switch, review, and clear this mode.
+
+**After compaction:** reread this skill, `vigil` and the current phase reference. Rearm the hold and background keepalive for work in flight (§10).
 
 This file is a router; detail lives in `references/`. Section numbers are stable.
 
@@ -108,13 +111,7 @@ AskUserQuestion only on request: it blocks. Never block; take the safe default a
 
 ## 2. Roles and budget
 
-**Agent cap.** One working Claude agent (any model, any working role) at a time;
-reviewers have their own cap of one. Only the owner raises it, with an end condition.
-It outranks the harness's advice to parallelise: several requests in one message run
-in a stated order. Before every `delegate_task` or Agent call, check in one line that
-working Claude agents (`vigil status <hold>`; Codex/Sol runs and commands don't count)
-are under the cap and the run serves the priority workstream, else queue it. Codex and
-Sol may run in parallel when it helps; watch their limits.
+**Agent cap.** One working Claude agent and one Claude reviewer. Only the owner can raise those caps with an end condition. Order multiple requests. Before dispatch, state whether the run fits both the cap (`vigil status <hold>`) and the priority workstream. Otherwise queue it. Codex runs and commands do not count toward these caps.
 
 | Role | Default | Does |
 |---|---|---|
@@ -132,9 +129,7 @@ the user pinned. State who holds which role at the start of each phase.
 
 ## 3–5. Scope, red, spec gate, green
 
-**ETA first.** Before the first red run of a pilot or large feature, write its agentpace plan
-(`agentpace` skill) and hand the owner commit / P50 / slip P80; re-send it at each phase change
-(owner, 2026-12-02).
+**ETA first.** Before red on a pilot or large feature, write its `agentpace` plan. Send commit, P50 and slip P80 now and at each phase change.
 
 Find the base, ONE diff command (§3). Pilots: one red run for the whole scope; verify
 the red gate yourself, commit red (§4). Structural round on: `references/slices.md`. Spec gate before green (§4a). Green in
