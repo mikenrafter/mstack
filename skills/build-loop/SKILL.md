@@ -138,6 +138,8 @@ batches, verified and committed per phase (§5). Shared tree: `git commit
 
 ## 6. Review loop (scored, bounded)
 
+Read [small-change](../small-change/SKILL.md) before choosing review depth.
+
 After green, or before filing a PR, review runs across model families, then
 bots get triaged (§6e). **Read `references/review.md` and
 `references/review-v2.md` before round 1**; drive the rounds with

@@ -67,6 +67,8 @@ research/16 proposed a one-week jj trial; a stack is a good place to run it.
 
 ## 3. Size limit
 
+Use [small-change](../small-change/SKILL.md) to classify the diff and choose review depth.
+
 **Limit: 4,000 changed lines per PR without a stack plan (owner, 2026-11-18).**
 The limit only goes down. Raising it needs the owner's written reason in
 `limit.json`.
@@ -77,9 +79,7 @@ Before filing any PR run:
 python3 -I <this skill>/scripts/pr-size check --base origin/main
 ```
 
-It counts added plus deleted lines, excluding lockfiles, snapshots and
-generated files, and exits 1 when the PR is over the limit and its body or
-spec has no `## Stack` section. Over the limit: split it, or ask the owner.
+It counts additions and deletions, skipping lockfiles, snapshots and generated files. Over-limit diffs need a `## Stack` section. Over the limit: split it, or ask the owner.
 If the owner waves it through, record it:
 
 ```sh
