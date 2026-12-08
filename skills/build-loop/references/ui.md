@@ -22,6 +22,12 @@ directory, opened with `open_mockup {path, title, version, halfway}`. Leave `hal
 screen and **Feedback** to leave numbered notes, which arrive as model context. Link the HTML
 file by absolute path in the reply. Test: the reply carries an Open launcher from `open_mockup`.
 
+Show the version without asking for sign-off. Ask for sign-off only if the owner
+has neither left a mock-up comment nor sent a message about that version, and at
+least five minutes have passed since you showed it. Keep already approved
+independent work moving. Silence and feedback without explicit sign-off leave
+the implementation gate in place.
+
 Every page for T3 leaves about 6rem below its last card for the mobile navigation. Never put a mock-up step in an implementer or
 reviewer brief; an implementer that needs a design change asks the orchestrator.
 

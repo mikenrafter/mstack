@@ -76,6 +76,11 @@ that file; a local edit here is overwritten on the next apply.
   (owner, 2026-12-02). Link the HTML file by absolute path in the reply. The kit's
   Feedback notes come back as model context; read them on the next turn. Test: the
   reply that shows a requested page carries an Open launcher from `open_mockup`.
+- Show each mock-up version without asking for sign-off. Ask for sign-off only
+  if the owner has neither left a mock-up comment nor sent a message about that
+  version, and at least five minutes have passed since you showed it. Keep
+  already approved independent work moving while you wait. Implementation
+  still requires explicit sign-off (build-loop `references/ui.md`).
 - When the owner asks to keep the session warm, restart the background `vigil keepalive`
   each time it returns until the owner asks to go cold.
 - Going cold always means compacting (owner, 2026-11-27, after it was skipped more than once): cancel
