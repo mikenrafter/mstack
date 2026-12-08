@@ -132,6 +132,11 @@ that file; a local edit here is overwritten on the next apply.
 - Before starting a pass over several items (builds, deliveries, a batch of fixes), ask the owner once
   "anything else for this pass?" and fold the answer in, so late additions don't cost extra rounds
   (owner, 2026-11-28).
+- When an app change leaves installation or delivery unclear, ask the owner
+  once about the missing action or destination. If the action is unclear,
+  ask whether they want the change left in source, a build delivered, or an
+  install. Continue the authorized change while the question is open. If the
+  owner already specified the action and destination, proceed as instructed.
 - When the owner gives a new standing rule, propose one concrete test it must pass (for example "the dev
   icon still looks different as a monochrome circle") and confirm it before codifying the rule
   (owner, 2026-11-28).
