@@ -52,14 +52,21 @@ Auto-compact cuts wherever the window fills, often mid-step, and the summary
 drops what it did not know mattered. Choose the moment yourself, at a phase
 boundary where every decision and open question is already in a file or the
 ledger: the end of the grill (§1b step 5), after the spec and
-stack plan, after a PR merges, between review rounds. Then queue two messages to your own thread with
+stack plan, after a PR merges, between review rounds.
+
+For Codex in T3 Code, follow the shared Codex sequence. Put the hand-written
+BabelTele summary in a collapsed `<details>` card. Send exactly `/compact` in
+one queued message, then queue the separate resume message. End the turn.
+
+For other providers, queue two messages to your own thread with
 `t3_thread_send` (`threadId` from `$T3CODE_THREAD_ID`, `mode: "queue"`):
 `/compact next: <what comes next>`, then a resume message (`Resume: read <state
 file>, then <step>`), since the compaction alone does not wake you. End the turn.
-Both messages follow these rules (owner, 2026-11-27): load the `babeltele`
-skill first and write a BabelTele summary by hand into the `/compact` message (never the
-`babeltele` CLI), and mark the resume message as a self-resume, so a session that has already
-resumed treats a late copy as stale: `[self-resume <id> · queued before /compact at <UTC time> · stale if already resumed]`. A self-resume that arrives after you have already reread the state file is stale; say so in one line and carry on. Do not claim the compaction happened until a `/compact` record is in your context.
+Load the `babeltele` skill first and write a BabelTele summary by hand into the
+`/compact` message (never the `babeltele` CLI).
+
+For either sequence, mark the resume message as a self-resume so a session that
+has already resumed treats a late copy as stale (owner, 2026-11-27): `[self-resume <id> · queued before /compact at <UTC time> · stale if already resumed]`. A self-resume that arrives after you have already reread the state file is stale; say so in one line and carry on. Do not claim the compaction happened until a `/compact` record is in your context.
 Above 500k tokens a hook (`bin/compact-advice-hook`) reminds you with your
 session id. Subagent, Sol and peer runs keep going through a compaction
 and report back as usual, so they are no reason to wait. They stay reachable too: to steer one, send to its

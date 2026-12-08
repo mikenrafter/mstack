@@ -301,9 +301,8 @@ Do not add `usage-budget-probe` or `antigravity-budget-probe` advisories: vigil 
 
 ## Going cold: the work is done
 
-**Going cold always compacts.** Cancel, queue ONE `/compact` with the summary, end the turn: all
-three, every time (owner, 2026-11-27). A final message alone is not going cold, whatever a tool's
-`next` text says.
+**Going cold always compacts.** Cancel your watches and holds, compact using the steps for your
+provider, and end the turn. A final message alone is not going cold, whatever a tool's `next` text says.
 
 A keepalive that returns with nothing left in flight is the signal to go cold — but pad it first
 (owner, 2026-11-30). Keep the session warm for one grace window of **min(30 min, W − margin)**, where W is THIS provider
@@ -321,12 +320,21 @@ BabelTele summary (owner, 2026-11-29).
 There is always a session to keep warm while work is in flight. The only cold
 path is going from working or waiting to done. vigil never wakes or revives a
 session, so when the work is done (or you are told to end the session), call the
-MCP tool `cold` (or run `vigil cold ID...`) to cancel your watches and holds,
-queue ONE `/compact` that carries the BabelTele summary of the session, and end
-the turn. Then stop calling vigil. Before `cold`, run `vigil remind show
-practice-questions`; if it is due, answer it for this run first.
+MCP tool `cold` (or run `vigil cold ID...`) to cancel your watches and holds.
+Then stop calling vigil. Before `cold`, run `vigil remind show practice-questions`
+and answer it for this run if it is due.
 Never start a long cold wait instead: no background command that only waits for
 something that may come much later, no sleeping until a result might arrive.
+
+### Codex in T3 Code
+
+Follow the shared Codex compaction sequence. Post the BabelTele summary in a
+collapsed `<details>` card. Queue a message containing exactly `/compact` to
+your own thread with `t3_thread_send` in queue mode. Then queue a separate
+resume message asking the session to stay idle until the owner writes. End
+the turn.
+
+### Other providers
 
 The summary goes into the compaction, not into your final message as a
 `<details>` block (owner, 2026-11-21): the session is then already compacted when

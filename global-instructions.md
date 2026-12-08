@@ -83,8 +83,16 @@ that file; a local edit here is overwritten on the next apply.
   still requires explicit sign-off (build-loop `references/ui.md`).
 - When the owner asks to keep the session warm, restart the background `vigil keepalive`
   each time it returns until the owner asks to go cold.
-- Going cold always means compacting (owner, 2026-11-27, after it was skipped more than once): cancel
-  the holds (vigil `cold`), queue ONE `/compact` to your own thread carrying a BabelTele summary of the
+- For Codex in T3 Code, use this sequence for manual compaction.
+  1. Post the BabelTele summary in a collapsed Markdown `<details>` card with
+     `<summary>BabelTele summary</summary>`.
+  2. Use `t3_thread_send` in queue mode to send a message to your own thread
+     whose entire text is `/compact`.
+  3. Queue the resume message to the same thread as a separate message. Tell it
+     where to resume, or to stay idle if you are going cold. End the turn.
+- Going cold always means compacting (owner, 2026-11-27, after it was skipped more than once). Cancel
+  the holds (vigil `cold`) and use the Codex sequence above if it applies. For other providers,
+  queue ONE `/compact` to your own thread carrying a BabelTele summary of the
   session (vigil skill, "Going cold"), then end the turn. A final message alone, however complete, is
   not going cold. This holds even when a tool's own `next` text says only to post a summary.
   A keepalive that returns with nothing in flight (no subagent, background command or wait) is the
@@ -92,8 +100,8 @@ that file; a local edit here is overwritten on the next apply.
   of min(30 min, W − margin), where W is this provider session's cache/keepalive window — ~1 h for
   Claude (so 30 min, margin 5 min), ~3–5 min for Codex/Antigravity (margin just 1 min, e.g. a 5-min
   window → 4-min pad) — in case the owner comes back. If the owner writes during the pad, drop it and resume. If the pad
-  elapses with still nothing in flight and no new owner message, go cold then: cancel, queue the
-  /compact, end the turn. Open questions never keep a session warm beyond the pad: they are answered
+  elapses with still nothing in flight and no new owner message, follow the going-cold steps above.
+  Open questions never keep a session warm beyond the pad: they are answered
   after the compaction, never by waiting warm (owner, 2026-11-29).
 - vigil notices are one-time announcements from the owner. Claude Code and
   Codex get them from a hook. In a harness without hooks (Antigravity / Neon),

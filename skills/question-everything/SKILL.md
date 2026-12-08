@@ -186,8 +186,6 @@ Before anything else, write down:
 3. the spec, with states, edges, invariants and test seams;
 4. the stack plan with door labels (`pr-stacks` §2), one ticket per line.
 
-Every decision must now live in a file. This is the best moment to compact:
-nothing important exists only in the conversation. If the session is large,
-compact yourself (queue `/compact next: <first ticket>` and then a resume
-message to your own thread with `t3_thread_send`; see build-loop `references/front.md`) and reread this skill and
-build-loop after.
+Every decision must now live in a file. If the session is large, compact using
+build-loop `references/front.md`. Set the next step to the first ticket.
+Reread this skill and build-loop after compaction.
