@@ -4,7 +4,7 @@ Apply this denial list across the workflow:
 
 - Anthropic Claude Opus versions below 4.6 and versions 5 or higher.
 - All Anthropic Claude Sonnet and Haiku models.
-- OpenAI GPT models below 6.2.
+- OpenAI GPT models below 6.1, and GPT-6.2 Sol at every effort and in every bundle.
 - All Terra and Luna models.
 
 Choose from the remaining models available in the assigned environment. Lane
@@ -13,7 +13,7 @@ Read that reference in full for its firewall, admission and retrieval gates.
 
 ## MAVERICK vendor pairs
 
-Use DeepSeek and OpenAI GPT-6.2 Sol in parallel. Assign Ghidra to one and
+Use DeepSeek and OpenAI GPT-6.1 Sol in parallel. Assign Ghidra to one and
 Binary Ninja to the other. Give each its own workspace and the same pinned
 vendor inputs, functional question and evidence criteria.
 

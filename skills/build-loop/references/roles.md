@@ -13,6 +13,8 @@ The agent cap and the role table stay in SKILL.md §2. This file holds the rest.
   code, ask the reviewer to judge it.
 - **Genuinely blocked.** Do other planned work, or stay in cache (§10).
 
+Read all of [model eligibility](model-policy.md) before assignments: minimums, blacklist, bundles.
+
 ## 2. Role rules
 
 - **B1 Alternate, leaning on Sol for red.** Outside low budget, Sonnet and Sol

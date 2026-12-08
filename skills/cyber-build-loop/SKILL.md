@@ -107,10 +107,10 @@ Keep the two emulators in separate lanes with separate provenance.
 ## Model denials and parallel assignments
 
 Exclude Opus below 4.6 or at 5 and above, all Sonnet, all Haiku, GPT
-below 6.2, Terra, and Luna. Read all of `references/models.md` when
+below 6.1, GPT-6.2 Sol at every effort and in every bundle, Terra, and Luna. Read all of `references/models.md` when
 assigning work or recording model provenance.
 
-For parallel MAVERICK vendor investigation, pair DeepSeek and OpenAI GPT-6.2
+For parallel MAVERICK vendor investigation, pair DeepSeek and OpenAI GPT-6.1
 Sol. Give one Ghidra and the other Binary Ninja, with independent workspaces
 and a common evidence checkpoint. Exchange verified findings after 30 minutes
 within the vendor lane. Use `parallel-discovery-rounds` for the handoff.
@@ -150,7 +150,7 @@ production files (owner, 2026-11-24). Use this skill's phase loop instead.
 
 ## Orchestration
 
-Use OpenAI GPT-6.2 Sol to coordinate this work. Apply the lane input rules
+Use OpenAI GPT-6.1 Sol to coordinate this work. Apply the lane input rules
 to every model.
 
 ## Ship of Theseus before another flash
