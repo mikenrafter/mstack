@@ -14,5 +14,8 @@ Sol's minimum is GPT-6.1; GPT-6.2 Sol is blacklisted at every effort and in
 every bundle. Use GPT-6.1 Sol for current assignments. Other families keep
 their existing role-specific floors and exclusions.
 
+Resolve the exact provider, family and version before choosing a bundle;
+a blacklist overrides any minimum or role assignment.
+
 Read the [selection policy](../skills/build-loop/references/model-policy.md)
 for blacklist precedence, version checks, trials and bundle provenance.
