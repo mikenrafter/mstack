@@ -34,6 +34,12 @@ that overwrites values cannot, even with a down migration, because rows
 written after the deploy are lost on the way back. Name the nuance; never
 let the label stand alone (§5).
 
+For a data or security change at review bar 9, a two-way claim requires a
+[rollback rehearsal](../build-loop/references/merge-check.md). Read the full
+reference for the upgrade, previous-release and reapply checks. Loss of promised
+data or access makes the change one-way. For a clearly one-way change, name its
+recovery path without requiring a downgrade.
+
 
 ## 2. The stack plan
 
@@ -141,7 +147,7 @@ result. Be explicit about the journey in every PR.
   dropped option with its reason, as it happens. Mock-up `PROVENANCE.md`
   files and decision logs feed it.
 - **In the PR body**: an open "How we got here" and a collapsed Journey
-  (§5, items 3 and 11), citing donor commits, pilot branches and mock-up
+  (§5), citing donor commits, pilot branches and mock-up
   versions by SHA or link.
 - **Mock-ups as images.** Show each mock-up version that matters as a PNG
   or GIF in the PR body, so reviewers never have to open HTML to follow the
@@ -151,11 +157,6 @@ result. Be explicit about the journey in every PR.
   never change under the PR.
 
 ## 5. PR body
-
-Order the body like a README (`readme` §1): the person and the why first,
-then the agent's and the reviewer's technical detail, collapsed. A reader
-who stops after the first screen knows what changes, why, whether it can be
-undone, and what is not done.
 
 **Project template first.** Before drafting, look for the project's own PR
 template (`.github/PULL_REQUEST_TEMPLATE.md`, `.github/PULL_REQUEST_TEMPLATE/`,
@@ -172,60 +173,24 @@ Apply it as a GitHub label in the owner's repos (create the label if it is
 missing); in a repo where you cannot add labels, the Door line below
 carries it.
 
-Open, not collapsed:
+Read the full [PR body template](references/pr-template.md) for the fallback
+required sections, their order and drafting prompts. Copy it when the project
+has no template.
 
-0. **Draft reason**, only on a draft: its first line says why it is a draft,
-   in plain words, for example "Draft for now. The code is ready for review.
-   It is a draft only so it can't be merged before the full test suite
-   finishes on this commit." Remove it when marking the PR ready.
-1. **Header lines.** Reviewers outside this workflow do not know these
-   terms, so each carries a plain gloss on the same line (owner, 2026-11-20):
-   ```
-   Door: two-way (easy to undo: reverting this PR puts everything back, and it changes no stored data)
-   Door: one-way (harder to undo: <what stays changed after a revert>)
-   Blast radius: <one word: none, ui, data, api, auth, build> (<what that means here, e.g. tests only; no screen changes>)
-   Stack: 3 of 5, after #41
-   ```
-2. **What it does**, in plain words: what people see or what changes for
-   them. Then **why**, in one to three short paragraphs: the problem, what it
-   costs, why this approach over the simpler one.
-3. **How we got here**, open, three to eight lines: the path to this
-   design, not just the result. Name the mock-up versions, pilots and
-   earlier attempts by link or SHA, what each one taught, the dead ends and
-   why they were dropped, and the owner corrections that changed course.
-   Full detail goes in the collapsed Journey section (§5, item 11).
-4. **Why this door.** Two to five sentences, never just the label: what a
-   revert undoes and what it cannot; stored, exported or sent data the PR
-   touches; the nuance when the label is close (§1), such as a migration
-   that is additive or a down migration that loses rows written meanwhile;
-   and how to roll back in practice.
-5. **Known limits**, with file:line.
-6. **Questions for reviewers**, if any.
+Keep the user outcome, why, journey summary, door explanation and known limits
+open. Give the header lines a plain gloss. Remove the first-line draft reason
+when marking the PR ready. Use compact impact rows when they help review. For a change with meaningful
+rollback risk, name the shared paths affected, the symptom that triggers
+rollback, and the steps to roll back or recover.
 
-Collapsed (`<details>`), in this order:
+Put captioned screenshots or GIFs under Media for UI changes. Identify the
+build, capture method and synthetic data where relevant. When missing and zero
+are distinct, show how the UI represents each and what gets stored.
 
-7. **Media**, one `<details>` per item, for UI changes. Prefer an image or GIF
-   to a paragraph.
-8. **Review check** (below).
-9. **New terms**, when the project has a lexicon (`residual/lexicon.csv`,
-   `GLOSSARY.md`, `CONTEXT.md`) and the PR adds or renames a term: per term,
-   its scenario table (`question-everything`: five to seven sentences, one
-   column per candidate name, "is this how the owner talks"), the chosen name
-   and the avoid entries. A PR that adds a term without one is not ready.
-10. **Decisions**: ADRs added or touched, one line each.
-11. **Journey**: every step that led here, oldest first: mock-up versions
-    and what changed in each, pilots (branch and SHA) and what they showed,
-    review findings that changed the design, rejected options with the
-    reason, and the owner's decisions with dates. Link the pilot branches and
-    mock-ups where reviewers can open them.
-12. **Change size**: files and lines added and removed by area (product code,
-    tests, docs, tools, generated), with a total row; for a stacked PR also
-    this section alone, with a link to its own diff.
-13. **Tests**: what ran and the counts, and what is not claimed.
-14. **Provenance**, in repos that welcome AI work (check `CONTRIBUTING`; ask
-    the owner the first time): who wrote which parts and every review round
-    with the reviewer model in full, its verdict and scores
-    (`build-loop` `references/handoff.md`).
+Under Tests, give the command, conditions and observed results. When comparing
+runs, name the exact base and head and give passed, skipped and failed counts.
+Report rollback rehearsal results there too, including any loss or unexercised
+paths. Name remaining device coverage.
 
 Before the body goes to the owner or upstream, run `scripts/pr-body-check BODY.md --repo DIR` and fix every finding. Pass `--ui` for UI changes, `--draft` for drafts, and `--provenance` when the repo requires it and CONTRIBUTING does not mention AI.
 
@@ -234,33 +199,7 @@ each Review check Hint link and Answer.
 
 ### Review check
 
-10 questions in four levels of `<details>`, all collapsed by default:
-
-1. the whole set, opening with: "If you can answer these at 80% or better
-   (24 of 30 points) correctly, you have probably reviewed it well
-   enough.";
-2. each question;
-3. under each question two siblings: **Hint** (specific files and line
-   numbers, linked to the PR head) and **Answer** (three specific facts,
-   one point each);
-4. once the owner has answered in chat, a third sibling, **Owner**: their
-   answer, or "wrong; fixed by <commit>".
-
-```html
-<details><summary>Review check (10 questions, 30 points)</summary>
-
-If you can answer these at 80% or better (24 of 30 points) correctly, you
-have probably reviewed it well enough.
-
-<details><summary>1. What happens to a stored row when …?</summary>
-<details><summary>Hint</summary>
-
-[src/store.rs:120](…/blob/<head>/src/store.rs#L120)
-</details>
-<details><summary>Answer</summary>
-
-1. … 2. … 3. …
-</details>
-</details>
-</details>
-```
+Use the nested structure in the template. Each of the ten questions has a
+collapsed Hint linking to specific lines at the PR head and a collapsed Answer
+with three facts worth one point each. Add a collapsed Owner entry after the
+teach-back, with their answer or the commit that addressed it (§4).

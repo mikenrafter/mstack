@@ -13,6 +13,9 @@ SKILL.md §11 holds the push and approval rule. The rest:
   need no full suite; run it again on the final head before the PR can merge,
   and keep the PR draft until that run passes: a merged PR cannot be
   un-merged, so the draft guard comes before the run, never after.
+- For a rollback claim covered by `pr-stacks` §1, read the full
+  [merge check](merge-check.md) and rehearse before filing. Put results under
+  Tests.
 - For a project you do not own, check the PR against its reviewer notes
   (`references/reviewers.md`).
 - In a PR body, add:
