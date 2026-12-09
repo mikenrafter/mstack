@@ -156,6 +156,11 @@ that file; a local edit here is overwritten on the next apply.
   ask whether they want the change left in source, a build delivered, or an
   install. Continue the authorized change while the question is open. If the
   owner already specified the action and destination, proceed as instructed.
+- When the owner changes models, budget, roles or scope, copy their words verbatim into the session's
+  owner-notes or state file at once, before acting on it, and read your paraphrase back against the
+  quote; a compaction must never carry only your summary of it (owner, 2026-12-09, after "lean on
+  Claude and Neon … Claude and Gemini being reviewers" was summarized as "Opus implements").
+  Test: every policy line in a state file points to a verbatim quote with its timestamp.
 - When the owner gives a new standing rule, propose one concrete test it must pass (for example "the dev
   icon still looks different as a monochrome circle") and confirm it before codifying the rule
   (owner, 2026-11-28).

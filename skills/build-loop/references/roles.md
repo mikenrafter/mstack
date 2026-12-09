@@ -141,6 +141,13 @@ verifies. Sol low or at its limit: Sonnet implements, Opus reviews or waits
 for Sol (§8). Never quietly substitute a model for a role the user pinned.
 Name each role's holder when a phase starts.
 
+**"Lean on Claude" names a provider, not a model (owner, 2026-12-09).** It
+moves work within the role table: Sonnet implements and Opus or Fable
+review. It never makes Opus the implementer, and it never merges red and
+green into one run or lifts the agent cap. "Lean on Neon" adds review
+rounds for Neon, not implementation. If a budget message seems to reassign a
+role, quote the owner's words beside the role table and ask.
+
 **Batching.** Both budgets low and Sol available now and then: red for the
 whole scope, then one big green run per batch. Else 1-2 phases per run.
 
