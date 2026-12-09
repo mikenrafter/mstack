@@ -25,11 +25,13 @@ file by absolute path in the reply. Test: the reply carries an Open launcher fro
 **Inline demo is the default (owner, 2026-12-08).** A mock-up is the app screen itself, filling
 the viewport: no heading or prose above or below it, and no phone frame. Controls that exist only
 for the mock-up (layout variants, state switches, alternative defaults) go inside the screen's own
-scroll as app-style cards. All commentary goes in the reply, never on the page. When the owner
-wants variants side by side, keep one inline demo and add a control inside it that switches between
-the variants; that control stays visible at all times (pinned, not scrolled away). Test: the first
-screen of the mock-up shows only the app screen, with no text outside it, and any variant switch is
-on screen at every scroll position.
+scroll as app-style cards, in the page flow, usually at the end of the scroll. All commentary goes
+in the reply, never on the page. When the owner wants variants side by side, keep one inline demo and
+add a control inside it that switches between the variants. Demo controls are not pinned: a fixed bar
+makes it hard to feel the app, and having to scroll to the controls is preferred. Fix a control on
+screen only when some configuration would leave it unreachable, such as a full-screen state with no
+way out (owner, 2026-12-09). Test: the first screen of the mock-up shows only the app screen, with no
+text outside it, and every demo state can be left without a fixed control.
 
 Show the version without asking for sign-off. Ask for sign-off only if the owner
 has neither left a mock-up comment nor sent a message about that version, and at
