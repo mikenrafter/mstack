@@ -10,6 +10,13 @@ Register `tools/mockup-host/run-server.sh` as the command for the `mockup-host` 
 
 Open a new thread after registering the server. T3's agent sessions take their tool list at startup.
 
+## Write a mock-up
+
+Write it as an inline demo: the app screen fills the page, with no heading, prose or phone frame
+around it. Put controls that exist only for the mock-up (variants, states) inside the screen as
+app-style cards, and keep commentary in the reply. To compare variants, add a switch inside the
+screen that stays visible while scrolling, rather than placing several screens side by side.
+
 ## Open a mock-up
 
 Call `open_mockup` with the mock-up's absolute path, title and version.

@@ -76,6 +76,11 @@ that file; a local edit here is overwritten on the next apply.
   (owner, 2026-12-02). Link the HTML file by absolute path in the reply. The kit's
   Feedback notes come back as model context; read them on the next turn. Test: the
   reply that shows a requested page carries an Open launcher from `open_mockup`.
+  A mock-up is an inline demo by default (owner, 2026-12-08): the app screen fills the
+  viewport with no prose or frame around it, and mock-up-only controls sit inside it as
+  app-style cards; commentary goes in the reply. Variants the owner wants side by side are
+  switched by a control inside the demo that stays visible at every scroll position (build-loop
+  `references/ui.md`). Test: the first screen of the mock-up shows only the app screen.
 - Show each mock-up version without asking for sign-off. Ask for sign-off only
   if the owner has neither left a mock-up comment nor sent a message about that
   version, and at least five minutes have passed since you showed it. Keep

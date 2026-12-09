@@ -22,6 +22,15 @@ directory, opened with `open_mockup {path, title, version, halfway}`. Leave `hal
 screen and **Feedback** to leave numbered notes, which arrive as model context. Link the HTML
 file by absolute path in the reply. Test: the reply carries an Open launcher from `open_mockup`.
 
+**Inline demo is the default (owner, 2026-12-08).** A mock-up is the app screen itself, filling
+the viewport: no heading or prose above or below it, and no phone frame. Controls that exist only
+for the mock-up (layout variants, state switches, alternative defaults) go inside the screen's own
+scroll as app-style cards. All commentary goes in the reply, never on the page. When the owner
+wants variants side by side, keep one inline demo and add a control inside it that switches between
+the variants; that control stays visible at all times (pinned, not scrolled away). Test: the first
+screen of the mock-up shows only the app screen, with no text outside it, and any variant switch is
+on screen at every scroll position.
+
 Show the version without asking for sign-off. Ask for sign-off only if the owner
 has neither left a mock-up comment nor sent a message about that version, and at
 least five minutes have passed since you showed it. Keep already approved
