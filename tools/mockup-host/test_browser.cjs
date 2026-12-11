@@ -38,9 +38,12 @@ function runHost(args, markup) {
   let mode;
   window.calls = [];
   window.contexts = [];
+  window.modelContexts = [];
+  window.savedStates = {};
   window.accepted = [];
   window.assistantStatus = null;
   window.decline = false;
+  window.failState = false;
   window.inlineOnConfirm = true;
   window.holdContextReplies = false;
   const pendingContexts = new Map();
@@ -91,6 +94,19 @@ function runHost(args, markup) {
         post({ method: "ui/notifications/tool-input", params: { arguments: args } });
         break;
       case "tools/call":
+        if (params.name === "save_mockup_state") {
+          if (window.failState) { post({ id, result: { isError: true } }); break; }
+          window.savedStates[params.arguments.version] = params.arguments.state;
+          const snapshot = { structuredContent: params.arguments.state };
+          window.contexts.push(snapshot);
+          pendingContexts.set(id, snapshot);
+          if (!window.holdContextReplies) window.releaseContext(id);
+          break;
+        }
+        if (params.name === "mockup_state") {
+          post({ id, result: { structuredContent: { state: window.savedStates[params.arguments.version] ?? null } } });
+          break;
+        }
         post({ id, result: { structuredContent: params.name === "mockup_status"
           ? { status: window.assistantStatus } : { html: markup } } });
         break;
@@ -99,9 +115,8 @@ function runHost(args, markup) {
         post({ id, result: { mode } });
         break;
       case "ui/update-model-context":
-        window.contexts.push(params);
-        pendingContexts.set(id, params);
-        if (!window.holdContextReplies) window.releaseContext(id);
+        window.modelContexts.push(params);
+        post({ id, result: {} });
         break;
       case "ui/message":
         if (window.inlineOnConfirm) window.changeMode("inline");
@@ -223,7 +238,7 @@ test("opaque shell runs the mock-up, pins two targets, and retries a refused sen
     assert.equal(await launch.evaluate(button => getComputedStyle(button).color), "rgb(1, 2, 3)");
     await page.waitForFunction(() => window.calls.some(call =>
       call.method === "ui/notifications/size-changed" && call.params.height > 0));
-    assert.equal(await page.evaluate(() => window.calls.some(call => call.method === "tools/call")), false);
+    assert.equal(await page.evaluate(() => window.calls.some(call => call.method === "tools/call" && call.params.name === "mockup_page")), false);
     assert.equal(await app.locator("html").evaluate(() => {
       try { void localStorage.length; return "available"; } catch (error) { return error.name; }
     }), "SecurityError");
@@ -254,7 +269,9 @@ test("opaque shell runs the mock-up, pins two targets, and retries a refused sen
         viewportWidth: 411, text: "This answer needs a source.", sent: false },
     ];
     assert.deepEqual(saved.structuredContent.notes, expected);
-    assert.deepEqual(JSON.parse(saved.content[0].text.split("\n")[1]), saved.structuredContent);
+    const model = await page.evaluate(() => window.modelContexts.at(-1));
+    assert.equal(model.structuredContent, undefined);
+    assert.deepEqual(JSON.parse(model.content[0].text.split("\n")[1]).notes, expected);
     assert.equal(await page.evaluate(() => window.calls.some(call => call.method === "ui/message")), false);
 
     await page.evaluate(() => { window.decline = true; });
@@ -272,8 +289,7 @@ test("opaque shell runs the mock-up, pins two targets, and retries a refused sen
     await app.getByRole("button", { name: "Done" }).tap();
     await waitForContext(page, state => state.notes.length === 2 && state.notes.every(note => note.sent));
     const [text] = await page.evaluate(() => window.accepted);
-    assert.ok(text.startsWith("[mock-up feedback · Form v2]\n1. Answer sheet — Make the title shorter.\n" +
-      "2. Second answer — This answer needs a source.\n"));
+    assert.ok(text.startsWith("[mock-up feedback · Form v2]\n{"));
     const sent = JSON.parse(text.split("\n").at(-1));
     assert.deepEqual(sent.notes, expected.map(({ sent, ...note }) => note));
     assert.equal(await page.evaluate(() => window.calls.filter(call => call.method === "ui/message").length), 2);
@@ -362,7 +378,7 @@ test("control changes save with feedback hidden while timers and earlier replies
     assert.ok(Number.isFinite(saved.items.Choice.changedAt));
     assert.ok(await page.evaluate(() => window.contexts.length) > writes);
     await page.evaluate(() => {
-      const contextWrites = window.calls.filter(call => call.method === "ui/update-model-context");
+      const contextWrites = window.calls.filter(call => call.method === "tools/call" && call.params.name === "save_mockup_state");
       window.holdContextReplies = false;
       window.releaseContext(contextWrites.at(-1).id);
       window.releaseContext(contextWrites.at(-2).id);
@@ -483,7 +499,7 @@ test("scrolling past halfway sends once and Done sends only later feedback", asy
     const [first] = await page.evaluate(() => window.accepted);
     assert.match(first, /halfway/i);
     assert.match(first, /First note\./);
-    assert.equal(JSON.parse(first.split("\n").at(-1)).items["#target"].hasNote, true);
+    assert.equal(JSON.parse(first.split("\n").at(-1)).stateFile, path.replace(/\.html$/, ".state.json"));
     await preview.locator("body").evaluate(() => scrollTo(0, 0));
     await waitForContext(page, state => state.scroll?.current === 0 && state.scroll.max >= 0.5);
     await preview.locator("body").evaluate(() => scrollTo(0, 1600));
@@ -495,7 +511,7 @@ test("scrolling past halfway sends once and Done sends only later feedback", asy
     const last = await page.evaluate(() => window.accepted.at(-1));
     assert.match(last, /Later note\./);
     assert.doesNotMatch(last, /First note\./);
-    assert.equal(JSON.parse(last.split("\n").at(-1)).items.Unchanged, undefined);
+    assert.equal(JSON.parse(last.split("\n").at(-1)).items, undefined);
   });
 });
 
@@ -515,12 +531,16 @@ test("a non-scrolling page sends only when half its named items have been touche
     await page.waitForFunction(() => window.accepted.length === 1);
     const [message] = await page.evaluate(() => window.accepted);
     assert.match(message, /halfway/i);
-    const items = JSON.parse(message.split("\n").at(-1)).items;
-    assert.deepEqual(Object.keys(items), ["A", "B"]);
+    const delivered = JSON.parse(message.split("\n").at(-1));
+    assert.equal(delivered.items, undefined);
+    assert.equal(delivered.stateFile, path.replace(/\.html$/, ".state.json"));
+    const items = await page.evaluate(() => window.savedStates.v2.items);
+    assert.equal(items.A.named, true);
+    assert.equal(items.B.named, true);
   });
 });
 
-test("oversized item state evicts older entries and preserves notes", async () => {
+test("large item state stays durable while model context excludes click logs", async () => {
   // why: the host enforces a byte limit on the combined context payload.
   // catches: counting characters, dropping notes, or keeping older items ahead of recent touches.
   await withHost(async (page, app, preview) => {
@@ -538,13 +558,16 @@ test("oversized item state evicts older entries and preserves notes", async () =
     });
     await waitForContext(page, state => state.items?.["#item-29"]);
     const contexts = await page.evaluate(() => window.contexts);
-    for (const { content, structuredContent } of contexts) {
-      assert.ok(Buffer.byteLength(content[0].text + "\n" + JSON.stringify(structuredContent)) <= 16 * 1024);
+    const models = await page.evaluate(() => window.modelContexts);
+    for (const model of models) {
+      assert.equal(model.structuredContent, undefined);
+      assert.ok(Buffer.byteLength(model.content[0].text) < 2000);
+      assert.ok(!model.content[0].text.includes("🌲"));
     }
     const latest = contexts.at(-1).structuredContent;
     assert.equal(latest.notes[0].text, "Keep this note.");
     assert.equal(latest.notes[0].elementPath, "#target");
-    assert.equal(latest.items["#item-0"], undefined);
+    assert.equal(latest.items["#item-0"].value, "🌲".repeat(250));
     assert.equal(latest.items["#item-29"].value, "🌲".repeat(250));
   });
 });
@@ -656,7 +679,7 @@ test("a hidden-overflow page waits for the selected note before asking halfway",
   });
 });
 
-test("an opaque remount leaves prior context alone during passive scrolling", async () => {
+test("an opaque remount restores prior feedback during passive scrolling", async () => {
   await withHost(async (page, app, preview) => {
     const html = '<button id="target">Target</button><div style="height:2200px"></div>';
     await mountTelemetry(page, app, html);
@@ -668,9 +691,9 @@ test("an opaque remount leaves prior context alone during passive scrolling", as
     await preview.locator("body").evaluate(() => scrollTo(0, 200));
     await page.evaluate(() => window.teardown());
     await page.waitForFunction(() => window.calls.some(call => call.id === "teardown" && call.result));
-    assert.equal(await page.evaluate(() => window.contexts.length), count);
+    assert.ok(await page.evaluate(() => window.contexts.length) > count);
     assert.equal(await page.evaluate(() => window.durableContext.structuredContent.notes[0]?.text), "Keep prior feedback.");
-    assert.equal(await page.evaluate(() => window.contexts[0].structuredContent.recreated), true);
+
   });
 });
 
@@ -697,5 +720,54 @@ test("a draft write during a pending scroll save still triggers halfway", async 
     await app.locator("#note").fill("Draft still in progress.");
     await page.waitForFunction(() => window.accepted.length === 1);
     await waitForContext(page, state => state.draft === "Draft still in progress." && state.halfwayRequested);
+  });
+});
+
+
+test("delivered notes shrink to a pointer and tuning state reloads in an opaque remount", async () => {
+  // why: repeated compaction must not replay delivered feedback or named tuning blobs.
+  await withHost(async (page, app, preview) => {
+    const html = '<button id="target">Target</button><select data-name="fit-state"><option>A</option><option>B</option></select>';
+    await mountTelemetry(page, app, html);
+    await preview.locator("select").selectOption("B");
+    await app.getByRole("button", { name: "Feedback" }).tap();
+    await leaveNote(app, preview.locator("#target"), "A note to deliver.");
+    await app.getByRole("button", { name: "Done", exact: true }).tap();
+    await page.waitForFunction(() => window.contexts.at(-1).structuredContent.notes[0]?.sent);
+    await page.waitForFunction(() => window.modelContexts.at(-1)?.content[0].text.includes("1 notes") &&
+      !window.modelContexts.at(-1).content[0].text.includes("A note to deliver."));
+    const model = await page.evaluate(() => window.modelContexts.at(-1));
+    assert.ok(Buffer.byteLength(model.content[0].text) <= 300);
+    assert.equal(model.structuredContent, undefined);
+    assert.match(model.content[0].text, /form\.state\.json/);
+    await mountTelemetry(page, app, html);
+    await app.getByRole("button", { name: "Feedback" }).tap();
+    await preview.locator("#target").tap();
+    await waitForContext(page, state => state.notes[0]?.sent && state.items["fit-state"]?.value === "B");
+  });
+});
+
+
+test("a failed state save keeps feedback unsent and newer local notes survive remount", async () => {
+  // why: a state-file pointer must never replace feedback whose file failed to save.
+  await withHost(async (page, app, preview) => {
+    const html = '<button id="target">Target</button>';
+    await mountTelemetry(page, app, html, false);
+    await app.getByRole("button", { name: "Feedback" }).tap();
+    await leaveNote(app, preview.locator("#target"), "Saved note.");
+    await waitForContext(page, state => state.notes.length === 1);
+    await page.evaluate(() => { window.failState = true; });
+    await leaveNote(app, preview.locator("#target"), "Newer local note.");
+    await app.getByRole("button", { name: "Done", exact: true }).tap();
+    await app.locator("#feedback-status").getByText("Not sent. Save feedback before sending.", { exact: false }).waitFor();
+    assert.equal(await page.evaluate(() => window.accepted.length), 0);
+    await page.evaluate(() => { window.failState = false; });
+    await mountTelemetry(page, app, html, false);
+    await app.getByRole("button", { name: "Feedback" }).tap();
+    await preview.locator("#target").tap();
+    await waitForContext(page, state => state.notes.length === 2);
+    const notes = await page.evaluate(() => window.savedStates.v2.notes);
+    assert.deepEqual(notes.map(note => note.text), ["Saved note.", "Newer local note."]);
+    assert.ok(notes.every(note => !note.sent));
   });
 });

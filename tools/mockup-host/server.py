@@ -1,6 +1,9 @@
 """Serve a shared MCP Apps shell and read self-contained research mock-ups."""
 
 import asyncio
+import json
+import tempfile
+import fcntl
 import os
 import sqlite3
 import stat
@@ -131,6 +134,44 @@ def write_status(path, version, text, through):
     return bool(changed)
 
 
+def state_path(path):
+    return Path(path).resolve().with_suffix(".state.json")
+
+
+def read_state(path, version):
+    target = state_path(path)
+    try:
+        with open(os.open(target, os.O_RDONLY | os.O_NOFOLLOW), encoding="utf-8") as saved:
+            return json.load(saved).get(version)
+    except FileNotFoundError:
+        return None
+
+
+def write_state(path, version, state):
+    target = state_path(path)
+    # Multiple kit processes can save different versions of one HTML file.
+    with open(os.open(str(target) + ".lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            with open(os.open(target, os.O_RDONLY | os.O_NOFOLLOW), encoding="utf-8") as saved:
+                versions = json.load(saved)
+        except FileNotFoundError:
+            versions = {}
+        versions[version] = state
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent, delete=False) as saved:
+                temporary = saved.name
+                json.dump(versions, saved, ensure_ascii=False)
+                saved.flush()
+                os.fsync(saved.fileno())
+            os.replace(temporary, target)
+        finally:
+            if temporary and os.path.exists(temporary):
+                os.unlink(temporary)
+    return str(target)
+
+
 @server.list_tools()
 async def list_tools():
     return [
@@ -169,6 +210,22 @@ async def list_tools():
                                               idempotentHint=True, openWorldHint=False),
             _meta={"ui": {"visibility": ["model"]}},
         ),
+
+        types.Tool(
+            name="save_mockup_state", title="Save review state",
+            description="Persist review notes and named tuning state beside the mock-up.",
+            inputSchema=schema(required=("version", "state"), version=VERSION,
+                               state={"type": "object"}),
+            annotations=types.ToolAnnotations(readOnlyHint=False, destructiveHint=False,
+                                              idempotentHint=True, openWorldHint=False),
+            _meta={"ui": {"visibility": ["app"]}},
+        ),
+        types.Tool(
+            name="mockup_state", title="Load review state",
+            description="Restore review state for this mock-up version.",
+            inputSchema=schema(required=("version",), version=VERSION),
+            annotations=READ_ONLY, _meta={"ui": {"visibility": ["app"]}},
+        ),
         types.Tool(
             name="mockup_status",
             title="Read mock-up status",
@@ -183,6 +240,13 @@ async def list_tools():
 @server.call_tool()
 async def call_tool(name, args):
     with open_page(args["path"]) as page:
+        if name == "save_mockup_state":
+            if len(json.dumps(args["state"], ensure_ascii=False).encode()) > MAX_BYTES:
+                raise ValueError("Review state exceeds 5 MiB; save a smaller state.")
+            target = write_state(args["path"], args["version"], args["state"])
+            return [types.TextContent(type="text", text=f"Review state saved: {target}")]
+        if name == "mockup_state":
+            return [], {"state": read_state(args["path"], args["version"])}
         if name == "open_mockup":
             return [types.TextContent(type="text", text="Mock-up launcher opened.")]
         if name == "mockup_status":

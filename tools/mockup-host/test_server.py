@@ -1,3 +1,4 @@
+import json
 import asyncio
 import tempfile
 import unittest
@@ -115,7 +116,7 @@ class MockupHostTests(unittest.TestCase):
         # why: T3 reads _meta to mount the shell and annotations to skip the fetch confirmation.
         # catches: crossing model and app visibility or advertising fetch as a writing tool.
         tools = {tool.name: tool for tool in (await self.client.list_tools()).tools}
-        self.assertEqual(set(tools), {"open_mockup", "mockup_page", "set_mockup_status", "mockup_status"})
+        self.assertEqual(set(tools), {"open_mockup", "mockup_page", "set_mockup_status", "mockup_status", "mockup_state", "save_mockup_state"})
         self.assertEqual(tools["open_mockup"].meta, {"ui": {
             "resourceUri": "ui://mockup-host/shell", "visibility": ["model"],
         }})
@@ -195,3 +196,20 @@ class MockupHostTests(unittest.TestCase):
         self.assertNotIn("<!-- mockup-kit scripts -->", shell.text)
         with self.assertRaisesRegex(McpError, "Unknown mock-up resource"):
             await self.client.read_resource("ui://mockup-host/other")
+
+    @mcp_test
+    async def test_review_state_roundtrips_per_version_and_stays_out_of_model_content(self):
+        # why: named tuning blobs must survive opaque browser remounts without filling context.
+        state = {"path": str(self.page), "version": "v2", "notes": [],
+                 "items": {"fit-state": {"named": True, "value": "x" * 20000}}}
+        result = await self.client.call_tool("save_mockup_state", {
+            "path": str(self.page), "version": "v2", "state": state})
+        self.assertFalse(result.isError)
+        saved = self.page.with_suffix(".state.json")
+        self.assertEqual(json.loads(saved.read_text())["v2"], state)
+        other = await self.client.call_tool("save_mockup_state", {
+            "path": str(self.page), "version": "v3", "state": {"notes": ["new version"]}})
+        self.assertFalse(other.isError)
+        loaded = await self.client.call_tool("mockup_state", {"path": str(self.page), "version": "v2"})
+        self.assertEqual(loaded.structuredContent["state"], state)
+        self.assertLess(len(result.content[0].text.encode()), 300)

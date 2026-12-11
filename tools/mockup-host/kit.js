@@ -28,7 +28,6 @@
   let latestWrite = 0;
   let newestAcknowledged = 0;
   let needsContextRewrite = false;
-  let latestSnapshot;
   let namedItems = [];
   let scrollDirty = false;
   let scrollTimer;
@@ -66,16 +65,29 @@
     return "[mock-up feedback · " + label + "]";
   }
 
+  function statePath(feedback) {
+    return feedback.path.replace(/\.html$/, ".state.json");
+  }
+
   function snapshot(feedback) {
-    return {
-      content: [{ type: "text", text: heading(feedback) + "\n" + JSON.stringify(feedback) }],
-      structuredContent: feedback,
-    };
+    const notes = feedback.notes.filter(entry => !entry.sent);
+    const pointer = heading(feedback) + " " + feedback.path + " · " + feedback.notes.length +
+      " notes · state: " + statePath(feedback);
+    const pending = [];
+    for (const entry of notes) {
+      if (encoder.encode(JSON.stringify([...pending, entry])).byteLength > 6000) break;
+      pending.push(entry);
+    }
+    const remainder = notes.length - pending.length;
+    const details = pending.length ? "\n" + JSON.stringify({
+      feedbackThrough: feedback.feedbackMarks.at(-1) ?? 0, notes: pending,
+    }) : "";
+    return { content: [{ type: "text", text: pointer + details +
+      (remainder ? "\n" + remainder + " more unsent notes in the state file." : "") }] };
   }
 
   function fitsContext(feedback) {
-    const json = JSON.stringify(feedback);
-    return encoder.encode([heading(feedback), json, json].join("\n")).byteLength <= 16 * 1024;
+    return encoder.encode(JSON.stringify(feedback)).byteLength <= 5 * 1024 * 1024;
   }
 
   function showStatus() {
@@ -131,8 +143,8 @@
   }
 
   function persist(bounded = fitItems(state)) {
-    if (!bounded || bounded.notes.length < (latestSnapshot?.structuredContent.notes.length ?? 0)) return;
-    state = bounded;
+    if (!bounded) return;
+    state = { ...bounded, savedAt: itemChangeTime() };
     if (!latestWrite && state.recreated && !state.notes.length && !state.selection &&
         !Object.keys(state.items).length) {
       scrollDirty = false;
@@ -144,17 +156,22 @@
     } catch {
       // T3 can give this document an opaque origin.
     }
-    latestSnapshot = snapshot(state);
     if (state.recreated) {
       const { recreated, ...feedback } = state;
       state = feedback;
     }
-    writeContext();
+    writeContext(state);
   }
 
-  function writeContext() {
+  function writeContext(feedback = state) {
     const sequence = ++latestWrite;
-    const write = request("ui/update-model-context", latestSnapshot, 5_000)
+    const modelSnapshot = snapshot(feedback);
+    const write = request("tools/call", { name: "save_mockup_state", arguments: {
+      path: feedback.path, version: feedback.version, state: feedback,
+    } }, 5_000).then(result => {
+      if (result?.isError) throw new Error("State save failed.");
+      return request("ui/update-model-context", modelSnapshot, 5_000);
+    })
       .then(() => settle(""), () => settle("T3 could not autosave feedback."))
       .finally(() => {
         contextWrites.delete(write);
@@ -182,15 +199,7 @@
   }
 
   function fitItems(feedback) {
-    if (fitsContext(feedback)) return feedback;
-    const items = { ...feedback.items };
-    const oldest = Object.keys(items).sort((left, right) => items[left].changedAt - items[right].changedAt);
-    const bounded = { ...feedback, items };
-    for (const key of oldest) {
-      delete items[key];
-      if (fitsContext(bounded)) return bounded;
-    }
-    return null;
+    return fitsContext(feedback) ? feedback : null;
   }
 
   // "auto" asks only on pages at least four viewports tall; "on" also counts touched items on a short page.
@@ -285,7 +294,7 @@
       selection.viewportWidth > 0;
   }
 
-  function loadState(args) {
+  async function loadState(args) {
     const { path, title = "", version = "", halfway = "auto" } = args;
     halfwayMode = ["on", "off", "auto"].includes(halfway) ? halfway : "auto";
     const page = {
@@ -324,6 +333,22 @@
       }
     } catch {
       state = { ...state, recreated: true };
+    }
+    try {
+      const result = await request("tools/call", { name: "mockup_state", arguments: { path, version: state.version } });
+      const saved = result?.structuredContent?.state;
+      if (saved?.path === path && saved.version === state.version && Array.isArray(saved.notes) &&
+          (saved.savedAt ?? 0) >= (state.savedAt ?? 0)) {
+        state = { ...state, ...saved, title: page.title, page };
+        delete state.recreated;
+        observedMax = state.scroll?.max ?? 0;
+        for (const [key, item] of Object.entries(state.items ?? {})) {
+          newestItemChange = Math.max(newestItemChange, item.changedAt ?? 0);
+          if (item.named) touchedNames.add(key);
+        }
+      }
+    } catch {
+      saveStatus = "Could not restore saved review state.";
     }
   }
 
@@ -431,12 +456,14 @@
     try {
       if (halfway || unsentNotes.length || unsentItems.length) {
         await waitForSaves();
-        const list = unsentNotes.map(entry => entry.number + ". " + entry.snippet + " — " + entry.text);
+        if (saveStatus) {
+          actionStatus = "Not sent. Save feedback before sending.";
+          return;
+        }
         const notes = unsentNotes.map(({ sent, ...entry }) => entry);
-        const items = Object.fromEntries(unsentItems.map(([key, { sent, ...item }]) => [key, item]));
-        const json = JSON.stringify({ path: state.path, version: state.version, feedbackThrough, notes, items });
+        const json = JSON.stringify({ path: state.path, version: state.version, feedbackThrough, notes, stateFile: statePath(state) });
         const headingText = halfway ? heading(state) + " Halfway notice" : heading(state);
-        const text = [headingText, ...list, "", json].join("\n");
+        const text = [headingText, json].join("\n");
         try {
           const reply = await request("ui/message", { role: "user", content: [{ type: "text", text }] }, 0);
           if (reply?.isError) throw new Error("T3 did not send the message.");
@@ -478,6 +505,7 @@
   function finish() {
     if (sending || !state || !addNote(false)) return;
     flushScroll(false);
+    if (saveStatus) persist();
     void sendFeedback(false);
   }
 
@@ -528,7 +556,7 @@
     switch (message.method) {
       case "ui/notifications/tool-input":
         if (!state && typeof message.params?.arguments?.path === "string") {
-          loadState(message.params.arguments);
+          await loadState(message.params.arguments);
           render();
         }
         break;
