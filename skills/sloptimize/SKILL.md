@@ -1,12 +1,12 @@
 ---
-name: sloppily-optimize
+name: sloptimize
 description: >-
   Use when the owner requests lossy two-pass performance optimization, with
   Neon exploring aggressive changes and Sol distilling a small measured subset
   while preserving visual fidelity.
 ---
 
-# Sloppily optimize
+# Sloptimize
 
 The orchestrator freezes the baseline commit, scenes, device, build mode,
 measurement script and fidelity criteria before exploration. Record the owner's
