@@ -1,5 +1,17 @@
 # Challenge wording for suspect bundles
 
+## Active scope
+
+From 2026-12-12, use hedged challenge confidence for T3 Code reviewers running
+Codex `gpt-6.1-sol`, requested at medium or high effort, whose intervention set
+includes `sol-oracle`. This is the owner-selected initial suspect scope, not a
+demonstrated model defect. Record reported model and effort separately; do not
+extend this selection to another model, provider, harness or requested effort.
+The technical objection, evidence and severity stay unchanged. No alternation
+or measured quality benefit is implied.
+
+## Selecting additional bundles
+
 The owner's 2026-12-12 decision replaces the unexecuted alternating direct/hedged
 trial with a hard cutover for bundles suspected of unsupported concessions under
 challenge. A bundle is the model plus intervention set (`slots.md`). Inspect the
