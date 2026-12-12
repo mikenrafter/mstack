@@ -102,8 +102,9 @@ configured build host are separate from having an agent skill installed.
 | [sloptimize](../skills/sloptimize/SKILL.md) | Two-pass measured optimization with independent fidelity reviews; install the whole mstack skill | Read the skill and frozen run contract; this is a workflow, not an executable. Requires the project's benchmark and capture tools. |
 | [RewindVM](https://github.com/fzakaria/rewindvm) | Record/replay timing-sensitive Linux failures; phoe-nix packaging being prepared, upstream Nix flake/releases available | `rewind doctor`, `rewind pmu status`; x86_64 Linux, accessible KVM, one vCPU. No installation asserted here. VM time can hide host-load sensitivity; see [flaky-test diagnosis](../skills/technical-excellence/references/flaky-tests.md). |
 
-For sloptimize, freeze scene/action windows, device, build mode, run count and
-thresholds before measurement. adbtop reports can complement the frame harness;
+For sloptimize, freeze workloads, scene/action windows where relevant, primary
+metric/unit/direction and bounds, device/host, build mode and run count before
+measurement. adbtop reports can complement the frame harness;
 they do not replace scene-specific fidelity or correctness checks. Device/network
 capture setup is a separate action; follow the upstream instructions before
 installing any capture agent.
