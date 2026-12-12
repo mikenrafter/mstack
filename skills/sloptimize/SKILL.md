@@ -36,9 +36,16 @@ For baseline B, Neon N and Sol S, retention is `(B-S)/(B-N)`.
 If B is no greater than N, there is no positive speedup to retain. Report that
 scene as failed. Do not inflate Neon's diff to increase Sol's allowance.
 
-If the exact explored commit meets every frozen check, accept that commit
-without forcing a rewrite; it must still meet the changed-line cap. Any changed
-commit requires its own measurements and fidelity approvals.
+Freeze affected module/directory paths and their baseline text-line denominator
+before exploration. If final net growth is strictly below the frozen growth
+threshold (default 5%), waive the changed-line cap and explicitly judge
+legibility and needed flexibility. At exactly 5% with defaults, the cap remains.
+All performance, retention, fidelity and correctness checks still apply. Read
+the run contract for the calculation and missing-baseline handling.
+
+If the exact explored commit meets these checks, accept that commit verbatim
+without forcing a rewrite. The waiver can permit 100% of exploration's changed
+lines. Any changed commit needs its own measurements and fidelity approvals.
 
 For Android action windows, consider adbtop alongside the measurement harness.
 Read the [performance inventory](../../docs/tools.md#performance) for adbtop,
@@ -63,6 +70,7 @@ Report evidence paths and exact commits, then one row per scene:
 | Scene | Baseline median p95 | Neon median p95 | Sol median p95 | Retained speedup | Fidelity verdict |
 |---|---|---|---|---|---|
 
-Also report Neon and Sol changed-line totals, their ratio, target/victory/final
+Also report baseline/final scoped line totals, net growth, cap or waiver decision,
+legibility/flexibility judgment, Neon and Sol changed-line totals and ratio, target/victory/final
 limit results, correctness checks, rejected ideas and unresolved failures.
 Keep the baseline when no candidate meets the full contract.
