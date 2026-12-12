@@ -330,5 +330,70 @@ class Transcribe(unittest.TestCase):
         self.assertEqual(list(self.model_path.parent.iterdir()), [])
 
 
+class SelectModel(unittest.TestCase):
+    def run_select(self, payload):
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = Path(tmp) / "usage.json"
+            fixture.write_text(json.dumps(payload), encoding="utf-8")
+            stdout = io.StringIO()
+            with patch.object(watch.sys, "argv",
+                              ["practice-watch", "select-model", "--usage-json", str(fixture), "--json"]), \
+                    patch.object(watch.sys, "stdout", stdout):
+                watch.main()
+        return json.loads(stdout.getvalue())
+
+    def test_confirmed_routing_boundaries_and_unknown_fallthrough(self):
+        # WHY: owner-confirmed 2026-12-11 rule routes Neon (>=50% weekly & >15% 5h),
+        # else Opus (>=10% weekly & >15% 5h), else Sol 6.1 (never 6.2), with unknown falling through.
+        # catches: off-by-one thresholds, picking Sol 6.2, or trusting missing/stale readings.
+        neon = self.run_select({"gemini_weekly": 50, "gemini_5h": 80, "claude_weekly": 80, "claude_5h": 80})
+        self.assertEqual(neon["selected"], {"role": "neon", "provider": "antigravity", "model": "gemini-4-neon"})
+
+        opus = self.run_select({"gemini_weekly": 49, "gemini_5h": 80, "claude_weekly": 10, "claude_5h": 80})
+        self.assertEqual(opus["selected"], {"role": "opus", "provider": "claudeAgent", "model": "claude-opus-5-5"})
+
+        sol = self.run_select({"gemini_weekly": 49, "gemini_5h": 80, "claude_weekly": 9, "claude_5h": 80})
+        self.assertEqual(sol["selected"], {"role": "sol", "provider": "codex", "model": "gpt-6.1-sol"})
+
+        gem_unknown = self.run_select({
+            "gemini": {"weekly_remaining_pct": None, "five_hour_remaining_pct": None, "error": "agy timed out"},
+            "claude": {"weekly_remaining_pct": 40, "five_hour_remaining_pct": 80, "error": None},
+        })
+        self.assertEqual(gem_unknown["selected"]["role"], "opus")
+        self.assertEqual(gem_unknown["probe_errors"]["gemini"], "agy timed out")
+
+        both_unknown = self.run_select({
+            "gemini": {"weekly_remaining_pct": None, "five_hour_remaining_pct": None, "error": "agy auth required"},
+            "claude": {"weekly_remaining_pct": None, "five_hour_remaining_pct": None, "error": "stale >480s"},
+        })
+        self.assertEqual(both_unknown["selected"]["role"], "sol")
+        self.assertEqual(set(both_unknown["probe_errors"]), {"gemini", "claude"})
+
+    def test_five_hour_window_guard_and_stale_vigil_payload(self):
+        # WHY: a healthy weekly window must not launch Neon or Opus when the 5-hour window is <= 15%
+        # or unknown, and a stale vigil usage entry must be treated as unknown.
+        # catches: checking only weekly remaining, <= vs < on 15%, or using stale vigil readings.
+        low_gem_5h = self.run_select({"gemini_weekly": 80, "gemini_5h": 15, "claude_weekly": 50, "claude_5h": 16})
+        self.assertEqual(low_gem_5h["selected"]["role"], "opus")
+
+        low_both_5h = self.run_select({"gemini_weekly": 80, "gemini_5h": 15, "claude_weekly": 50, "claude_5h": 15})
+        self.assertEqual(low_both_5h["selected"]["role"], "sol")
+
+        unknown_gem_5h = self.run_select({"gemini_weekly": 90, "gemini_5h": None, "claude_weekly": 50, "claude_5h": 80})
+        self.assertEqual(unknown_gem_5h["selected"]["role"], "opus")
+
+        stale_vigil = self.run_select({"windows": [
+            {"provider": "claude", "window": {"rolling": 10080}, "remaining_pct": 80.0,
+             "error": "sample is past the 480 s cache lifetime"},
+            {"provider": "claude", "window": {"rolling": 300}, "remaining_pct": 90.0,
+             "error": "sample is past the 480 s cache lifetime"},
+            {"provider": "gemini", "window": None, "remaining_pct": None,
+             "error": "agy timed out after 10000 ms"},
+        ]})
+        self.assertEqual(stale_vigil["selected"]["role"], "sol")
+        self.assertIn("480 s", stale_vigil["probe_errors"]["claude"])
+        self.assertIn("timed out", stale_vigil["probe_errors"]["gemini"])
+
+
 if __name__ == "__main__":
     unittest.main()

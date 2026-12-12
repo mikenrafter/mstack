@@ -41,6 +41,15 @@ MODEL_URL = (
     f"fb5ed9369c26eaf08392504d8446da431e0fffb9/{MODEL_NAME}"
 )
 MODEL_SHA256 = "4baf70dd0d7c4247ba2b81fafd9c01005ac77c2f9ef064e00dcf195d0e2fdd2f"
+CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
+NEON_WEEKLY_MIN_PCT = 50.0
+OPUS_WEEKLY_MIN_PCT = 10.0
+FIVE_HOUR_MIN_EXCLUSIVE_PCT = 15.0
+MODEL_TARGETS = {
+    "neon": {"role": "neon", "provider": "antigravity", "model": "gemini-4-neon"},
+    "opus": {"role": "opus", "provider": "claudeAgent", "model": "claude-opus-5-5"},
+    "sol": {"role": "sol", "provider": "codex", "model": "gpt-6.1-sol"},
+}
 
 
 def http_get(url, timeout=30):
@@ -508,6 +517,216 @@ def collect(args):
         print(f"{entry['person']} {display_url}: {evidence} [{entry['outcome']}, {entry['status']}]")
 
 
+def _as_pct(value):
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if 0.0 <= number <= 100.0 else None
+
+
+def parse_usage_payload(payload):
+    """Normalize vigil usage JSON or a flat/nested fixture into per-provider budgets."""
+    budgets = {
+        "gemini": {"weekly_remaining_pct": None, "five_hour_remaining_pct": None, "error": None},
+        "claude": {"weekly_remaining_pct": None, "five_hour_remaining_pct": None, "error": None},
+    }
+    if not isinstance(payload, dict):
+        return budgets
+    if "windows" in payload and isinstance(payload["windows"], list):
+        for entry in payload["windows"]:
+            if not isinstance(entry, dict):
+                continue
+            provider = entry.get("provider")
+            if provider not in budgets:
+                continue
+            error = entry.get("error")
+            pct = None if error else _as_pct(entry.get("remaining_pct"))
+            window = entry.get("window")
+            rolling = window.get("rolling") if isinstance(window, dict) else None
+            if rolling == 10080:
+                budgets[provider]["weekly_remaining_pct"] = pct
+            elif rolling == 300:
+                budgets[provider]["five_hour_remaining_pct"] = pct
+            if error:
+                prior = budgets[provider]["error"]
+                budgets[provider]["error"] = prior if prior and error in prior else (
+                    f"{prior}; {error}" if prior else str(error)
+                )
+        return budgets
+    for provider in ("gemini", "claude"):
+        row = payload.get(provider)
+        if isinstance(row, dict):
+            error = row.get("error")
+            budgets[provider]["error"] = str(error) if error else None
+            if not error:
+                budgets[provider]["weekly_remaining_pct"] = _as_pct(row.get("weekly_remaining_pct"))
+                budgets[provider]["five_hour_remaining_pct"] = _as_pct(row.get("five_hour_remaining_pct"))
+        else:
+            weekly_key = f"{provider}_weekly"
+            five_key = f"{provider}_5h"
+            err_key = f"{provider}_error"
+            error = payload.get(err_key)
+            budgets[provider]["error"] = str(error) if error else None
+            if not error:
+                budgets[provider]["weekly_remaining_pct"] = _as_pct(payload.get(weekly_key))
+                budgets[provider]["five_hour_remaining_pct"] = _as_pct(payload.get(five_key))
+    return budgets
+
+
+def probe_claude_usage(home=None, url=CLAUDE_USAGE_URL, timeout=10):
+    """Fetch fresh Claude 5h and weekly remaining percentages from the OAuth usage API."""
+    creds_path = Path(home or Path.home()) / ".claude" / ".credentials.json"
+    if not creds_path.is_file():
+        return {"weekly_remaining_pct": None, "five_hour_remaining_pct": None,
+                "error": "no Claude credentials"}
+    try:
+        token = json.loads(creds_path.read_text(encoding="utf-8")).get("claudeAiOauth", {}).get("accessToken")
+    except (OSError, ValueError):
+        return {"weekly_remaining_pct": None, "five_hour_remaining_pct": None,
+                "error": "Claude credentials unreadable"}
+    if not token or not isinstance(token, str):
+        return {"weekly_remaining_pct": None, "five_hour_remaining_pct": None,
+                "error": "Claude credentials have no OAuth access token"}
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json",
+            "anthropic-beta": "oauth-2025-04-20",
+            "User-Agent": "claude-code/2.0.0",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            body = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        return {"weekly_remaining_pct": None, "five_hour_remaining_pct": None,
+                "error": f"Claude usage HTTP {error.code}"}
+    except (OSError, ValueError) as error:
+        return {"weekly_remaining_pct": None, "five_hour_remaining_pct": None,
+                "error": f"Claude usage probe failed: {error}"}
+    five_used = _as_pct((body.get("five_hour") or {}).get("utilization"))
+    week_used = _as_pct((body.get("seven_day") or {}).get("utilization"))
+    return {
+        "weekly_remaining_pct": round(100.0 - week_used, 2) if week_used is not None else None,
+        "five_hour_remaining_pct": round(100.0 - five_used, 2) if five_used is not None else None,
+        "error": None if (five_used is not None and week_used is not None) else "missing Claude window in response",
+    }
+
+
+def probe_gemini_usage(timeout=10):
+    """Fetch fresh Gemini 5h and weekly remaining percentages via `agy --print /usage`."""
+    agy = shutil.which("agy")
+    if not agy:
+        return {"weekly_remaining_pct": None, "five_hour_remaining_pct": None,
+                "error": "agy is not on PATH"}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ANTIGRAVITY_")}
+    env.setdefault("SSH_CONNECTION", "127.0.0.1 0 127.0.0.1 0")
+    env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"
+    try:
+        result = subprocess.run(
+            [agy, "--print", "/usage", "--print-timeout", f"{max(1, timeout - 2)}s"],
+            cwd=tempfile.gettempdir(),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return {"weekly_remaining_pct": None, "five_hour_remaining_pct": None,
+                "error": f"agy timed out after {timeout}s"}
+    except OSError as error:
+        return {"weekly_remaining_pct": None, "five_hour_remaining_pct": None,
+                "error": f"agy launch failed: {error}"}
+    combined = f"{result.stdout}\n{result.stderr}"
+    lower = combined.lower()
+    if "authentication required" in lower or "authentication failed" in lower or "not logged into antigravity" in lower:
+        return {"weekly_remaining_pct": None, "five_hour_remaining_pct": None,
+                "error": "Antigravity CLI authentication required"}
+    weekly = five_hour = None
+    for line in result.stdout.splitlines():
+        parts = [part.strip() for part in line.split("\t")]
+        if len(parts) < 3 or parts[0] != "Gemini Models":
+            continue
+        pct = _as_pct(parts[2].rstrip("%").strip())
+        if parts[1] == "Weekly Limit Remaining":
+            weekly = pct
+        elif parts[1] == "Five Hour Limit Remaining":
+            five_hour = pct
+    if weekly is None and five_hour is None:
+        return {"weekly_remaining_pct": None, "five_hour_remaining_pct": None,
+                "error": f"no Gemini usage rows in agy output (exit {result.returncode})"}
+    return {
+        "weekly_remaining_pct": weekly,
+        "five_hour_remaining_pct": five_hour,
+        "error": None if (weekly is not None and five_hour is not None) else "incomplete Gemini usage rows",
+    }
+
+
+def collect_live_budgets():
+    """Read fresh vigil usage where available and poll directly for stale/unknown providers."""
+    budgets = {
+        "gemini": {"weekly_remaining_pct": None, "five_hour_remaining_pct": None, "error": None},
+        "claude": {"weekly_remaining_pct": None, "five_hour_remaining_pct": None, "error": None},
+    }
+    if shutil.which("vigil"):
+        try:
+            result = subprocess.run(["vigil", "usage", "--json"], capture_output=True, text=True, timeout=10)
+            if result.returncode == 0 and result.stdout.strip():
+                budgets = parse_usage_payload(json.loads(result.stdout))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+    if budgets["claude"]["weekly_remaining_pct"] is None or budgets["claude"]["five_hour_remaining_pct"] is None:
+        budgets["claude"] = probe_claude_usage()
+    if budgets["gemini"]["weekly_remaining_pct"] is None or budgets["gemini"]["five_hour_remaining_pct"] is None:
+        budgets["gemini"] = probe_gemini_usage()
+    return budgets
+
+
+def select_model(budgets, observed_at=None):
+    """Select Neon (>=50% weekly & >15% 5h), else Opus (>=10% weekly & >15% 5h), else Sol 6.1."""
+    stamp = observed_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    gem = budgets["gemini"]
+    cla = budgets["claude"]
+    gem_w, gem_5 = gem.get("weekly_remaining_pct"), gem.get("five_hour_remaining_pct")
+    cla_w, cla_5 = cla.get("weekly_remaining_pct"), cla.get("five_hour_remaining_pct")
+    probe_errors = {p: row["error"] for p, row in (("gemini", gem), ("claude", cla)) if row.get("error")}
+
+    def fmt(val, err):
+        return f"{val:g}%" if val is not None else f"unknown ({err})" if err else "unknown"
+
+    if (not gem.get("error") and gem_w is not None and gem_w >= NEON_WEEKLY_MIN_PCT
+            and gem_5 is not None and gem_5 > FIVE_HOUR_MIN_EXCLUSIVE_PCT):
+        chosen = "neon"
+        reason = f"gemini weekly {gem_w:g}% >= 50% and 5h {gem_5:g}% > 15%"
+    elif (not cla.get("error") and cla_w is not None and cla_w >= OPUS_WEEKLY_MIN_PCT
+          and cla_5 is not None and cla_5 > FIVE_HOUR_MIN_EXCLUSIVE_PCT):
+        chosen = "opus"
+        reason = (f"gemini not eligible (weekly {fmt(gem_w, gem.get('error'))}, "
+                  f"5h {fmt(gem_5, gem.get('error'))}); claude weekly {cla_w:g}% >= 10% and 5h {cla_5:g}% > 15%")
+    else:
+        chosen = "sol"
+        reason = (f"gemini not eligible (weekly {fmt(gem_w, gem.get('error'))}, "
+                  f"5h {fmt(gem_5, gem.get('error'))}); claude not eligible "
+                  f"(weekly {fmt(cla_w, cla.get('error'))}, 5h {fmt(cla_5, cla.get('error'))})")
+    return {
+        "selected": dict(MODEL_TARGETS[chosen]),
+        "observed_at": stamp,
+        "thresholds": {
+            "neon_weekly_min_pct": NEON_WEEKLY_MIN_PCT,
+            "opus_weekly_min_pct": OPUS_WEEKLY_MIN_PCT,
+            "five_hour_gt_pct": FIVE_HOUR_MIN_EXCLUSIVE_PCT,
+        },
+        "budgets": {"gemini": dict(gem), "claude": dict(cla)},
+        "probe_errors": probe_errors,
+        "reason": reason,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -530,11 +749,29 @@ def main():
     speech.add_argument("url", help="media URL supported by yt-dlp")
     speech.add_argument("--out", type=Path, required=True)
     speech.add_argument("--max-minutes", type=int, help="transcribe only the first N minutes")
+    choose = sub.add_parser("select-model", help="choose the Practice Watch lead curator model from fresh budgets")
+    choose.add_argument("--usage-json", type=Path, help="read usage JSON from FILE instead of live probes")
+    choose.add_argument("--json", action="store_true", help="print the full JSON decision record")
     args = parser.parse_args()
     if args.command == "transcribe" and args.max_minutes is not None and args.max_minutes < 1:
         speech.error("--max-minutes must be positive")
     if args.command == "fetch":
         fetch(args)
+        return
+    if args.command == "select-model":
+        if args.usage_json is not None:
+            try:
+                budgets = parse_usage_payload(json.loads(args.usage_json.read_text(encoding="utf-8")))
+            except (OSError, ValueError) as error:
+                sys.exit(f"practice-watch: cannot read {args.usage_json}: {error}")
+        else:
+            budgets = collect_live_budgets()
+        decision = select_model(budgets)
+        if args.json:
+            print(json.dumps(decision, indent=2))
+        else:
+            sel = decision["selected"]
+            print(f"{sel['role']} ({sel['provider']}/{sel['model']}): {decision['reason']}")
         return
     if args.command == "video-fallback":
         report = video_fallback(args.url, args.out)

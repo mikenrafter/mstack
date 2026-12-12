@@ -12,6 +12,10 @@ The owner keeps a short list of engineers whose practice they borrow from.
 `bin/practice-watch fetch` collects what is new. This skill reads it and says
 what, if anything, the owner should change.
 
+## Model selection
+
+Run `bin/practice-watch select-model --json` first; read [Model selection](references/model-selection.md) in full before routing the digest lead and workers.
+
 ## Run
 
 Never pause a person (`enabled = false`) or drop a source without asking the owner first. Being in Reader already is not a reason to stop watching someone (owner, 2026-12-02).
