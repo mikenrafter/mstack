@@ -48,6 +48,7 @@ The main deployment is Linux/NixOS. Other platforms need dependency checks.
 | [cap-guard](../bin/cap-guard) | Warn about Claude concurrency caps, block only with owner opt-in | PreToolUse hook; check harness registration and configured mode, not an interactive health command. |
 | [tailcook](../bin/tailcook) | Receive large files over Tailscale | `tailcook --help`; Tailscale connectivity. See [tailcook skill](../skills/tailcook/SKILL.md). |
 | [practice-watch](../bin/practice-watch) | Maintain practice-watch evidence/workflow | `practice-watch --help`; see [practice-watch skill](../skills/practice-watch/SKILL.md) for connected-source needs. |
+| [review renderer](../skills/practice-watch/scripts/render-review.py), [guide](../skills/practice-watch/references/review.md) | Render canonical review cards and reconcile saved decisions across versions | `python3 skills/practice-watch/scripts/render-review.py --help`; installed with the whole skill. Open generated HTML through mock-up kit. |
 | [neon-usage](../bin/neon-usage), [antigravity-budget-probe](../bin/antigravity-budget-probe) | Inspect token usage and provider capacity | Inspect source prerequisites first; host/provider-specific observations, unknown is valid. |
 | [refactoring clients](../skills/refactoring/scripts/README.md) | LSP/MCP adapters for semantic edits | Read the linked setup; these are library clients, not independent installed commands. |
 | [mockup-host](../tools/mockup-host/) | Show versioned HTML and collect feedback | Connected MCP `open_mockup`; Python host packaged by agent-integration. Availability depends on the harness. |
@@ -83,8 +84,8 @@ No module name below is a claim of current activation.
 | [RTK packaging](https://github.com/numtide/llm-agents.nix) | Compact command output through agent hooks; agent-integration hook dependency | `rtk --help` where exposed; verify hook registration separately. |
 | [web-ext](https://extensionworkshop.com/documentation/develop/getting-started-with-web-ext/) | Browser-extension development; agent-integration wrapper around the host package | `web-ext --help`; browser/profile requirements depend on the extension. |
 | `agy-bridge` and `sudo-secret` (private `phoe-nix`, `scout-modules/agent-integration/bin`) | Harness bridge and credential delivery helpers; agent-integration | Inspect wrapper configuration and available secret tools; avoid invoking credential helpers as health probes. |
-| [Weavon](https://github.com/weavon/weavon) | Document conversion; phoe-nix packaging/replacement of `pandoc` being prepared | After delivery, inspect `command -v weavon pandoc` and representative conversions; no installation asserted here. |
-| [Weave](https://github.com/Ataraxy-Labs/weave) | Structural merge tooling; phoe-nix packaging being prepared | After delivery, `weave --help` and a disposable conflict fixture; grammar and merge configuration constrain coverage. No installation asserted here. |
+| [Weavon](https://github.com/weavon/weavon) | Document conversion; private `phoe-nix` practice-tools module supplies `pandoc` compatibility and `pandoc-original` rollback | Inspect `command -v weavon pandoc pandoc-original` and representative conversions; filters and PDF paths need their own compatibility checks. |
+| [Weave](https://github.com/Ataraxy-Labs/weave) | Structural merge tooling; private `phoe-nix` practice-tools module supplies the CLI and explicit driver | `weave --help` and a disposable conflict fixture; grammar and merge configuration constrain coverage. Global merge-driver configuration is separate. |
 
 Git, ripgrep, Python, Bash, jq, gh, Nix, ffmpeg, adb and Tailscale are supporting
 dependencies. Install them through the host package configuration or their
@@ -97,10 +98,10 @@ configured build host are separate from having an agent skill installed.
 
 | Tool/source | Purpose and installation route | First check and limits |
 |---|---|---|
-| [adbtop](https://github.com/aabolfazl/adbtop) | Android CPU, memory and frame measurements around action markers; upstream release or `cargo install adbtop`, macOS `brew install aabolfazl/tap/adbtop` | `adbtop --help`, `adbtop devices`; Linux/macOS host with adb and authorized Android device. Metrics vary by Android version/device; retain unsupported reasons. Adoption requested; installed state unverified. |
+| [adbtop](https://github.com/aabolfazl/adbtop) | Android CPU, memory and frame measurements around action markers; private `phoe-nix` practice-tools module, upstream release or `cargo install adbtop`, macOS `brew install aabolfazl/tap/adbtop` | `adbtop --help`, `adbtop devices`; Linux/macOS host with adb and authorized Android device. Metrics vary by Android version/device; retain unsupported reasons. Actual device capture requires its own verification. |
 | [vidin](https://github.com/teunlao/vidin), [guide](tools/vidin.md) | Map recordings to timestamped frames; agent-integration with ffmpeg | `vidin --help`, `vidin probe CLIP`; installed wrapper accepts local files. First-use trial remains in [the skill](../skills/vidin/SKILL.md); sampled frames are not lossless goldens. |
 | [sloptimize](../skills/sloptimize/SKILL.md) | Two-pass measured optimization with independent fidelity reviews; install the whole mstack skill | Read the skill and frozen run contract; this is a workflow, not an executable. Requires the project's benchmark and capture tools. |
-| [RewindVM](https://github.com/fzakaria/rewindvm) | Record/replay timing-sensitive Linux failures; phoe-nix packaging being prepared, upstream Nix flake/releases available | `rewind doctor`, `rewind pmu status`; x86_64 Linux, accessible KVM, one vCPU. No installation asserted here. VM time can hide host-load sensitivity; see [flaky-test diagnosis](../skills/technical-excellence/references/flaky-tests.md). |
+| [RewindVM](https://github.com/fzakaria/rewindvm) | Record/replay timing-sensitive Linux failures; private `phoe-nix` practice-tools module on x86_64, upstream Nix flake/releases available | `rewind doctor`, `rewind pmu status`; x86_64 Linux, accessible KVM, one vCPU. VM time can hide host-load sensitivity; see [flaky-test diagnosis](../skills/technical-excellence/references/flaky-tests.md). |
 
 For sloptimize, freeze workloads, scene/action windows where relevant, primary
 metric/unit/direction and bounds, device/host, build mode and run count before

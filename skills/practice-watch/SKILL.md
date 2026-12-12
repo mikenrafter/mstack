@@ -133,10 +133,10 @@ anyone edits a skill.
 
 ## Weekly review in mock-up kit
 
-Render each weekly digest as one self-contained HTML file per version under
-`mstack.research/practice-watch/`. Keep the Markdown digest as the archive.
-Use the mock-up kit's `open_mockup` with the file path, title and version, and
-link the HTML file in the reply.
+Read [Review rendering](references/review.md) in full for canonical JSON, static HTML, saved decisions and explicit completion.
+Use its template. Keep versioned JSON and HTML under
+`mstack.research/practice-watch/`, with Markdown as the archive. Open each HTML
+version through mock-up kit and link its absolute path in the reply.
 
 - Give each failed or partly read source its own original link, failed stage,
   portion read and recovery outcome. A recovered source still appears here.
