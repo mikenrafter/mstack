@@ -8,7 +8,7 @@ and [related projects](../related.md) supply deeper guidance.
 ## Install and check
 
 mstack is the source for the helpers below. The owner's deployment uses
-[phoe-nix agent-integration](https://github.com/mikenrafter/phoe-nix/tree/main/scout-modules/agent-integration)
+the private `phoe-nix` repository (`scout-modules/agent-integration`)
 and other scout modules. Exact packages and pins live in those modules and
 locks. Inspect `nix-scout status` first. A switch replaces the whole profile:
 name **every active module**, not just the one being changed. Follow
@@ -32,10 +32,10 @@ The main deployment is Linux/NixOS. Other platforms need dependency checks.
 | Tool and source | Purpose | First check and constraints |
 |---|---|---|
 | [workq](../bin/workq) | Ordered session work and owner inbox | `workq --help`; per-session state, Python. |
-| [review-ledger](../skills/build-loop/scripts/review-ledger) | Review phases, bars, findings and briefs | `python3 skills/build-loop/scripts/review-ledger --help`; Git. |
+| [review-ledger](../skills/build-loop/scripts/review-ledger), [guide](tools/review-ledger.md) | Review phases, bars, findings and briefs | `python3 skills/build-loop/scripts/review-ledger --help`; Git. |
 | [bot-triage](../skills/build-loop/scripts/bot-triage) | Classify review-bot findings | `python3 skills/build-loop/scripts/bot-triage --help`; live use needs authenticated `gh`. |
-| [holdout](../skills/build-loop/scripts/holdout) | Seal and release hidden tests | `python3 skills/build-loop/scripts/holdout --help`; preserve the sealed store outside builder access. |
-| [ui-brief-check](../skills/build-loop/scripts/ui-brief-check) | Check UI inheritance and capture instructions | `python3 skills/build-loop/scripts/ui-brief-check --help`; text structure only. See [look check](tools/look-check.md). |
+| [holdout](../skills/build-loop/scripts/holdout), [guide](tools/holdout.md) | Seal and release hidden tests | `python3 skills/build-loop/scripts/holdout --help`; preserve the sealed store outside builder access. |
+| [ui-brief-check](../skills/build-loop/scripts/ui-brief-check) | Check UI inheritance and capture instructions | `python3 skills/build-loop/scripts/ui-brief-check` (prints usage, exits 2); text structure only. See [look check](tools/look-check.md). |
 | [slice-size](../skills/build-loop/scripts/slice-size), [pr-size](../skills/pr-stacks/scripts/pr-size) | Measure change/review size | Run each source with `python3 … --help`; Git history required. |
 | [pr-body-check](../skills/pr-stacks/scripts/pr-body-check) | Validate PR description structure | `python3 skills/pr-stacks/scripts/pr-body-check --help`; does not publish. |
 | [review-profile](../skills/build-loop/scripts/review-profile), [slot-brief](../skills/build-loop/scripts/slot-brief) | Select evidence-backed review adjustments and role briefs | Run each source with `python3 … --help`; profiles can remain unknown. |
@@ -70,19 +70,19 @@ No module name below is a claim of current activation.
 | [vigil](https://github.com/mikenrafter/vigil), [guide](tools/vigil.md) | Event waits, reminders and capacity; vigil scout module | `vigil --help`; daemon/MCP access needed for live events. |
 | [agentpace](https://github.com/mikenrafter/agentpace), [guide](tools/agentpace.md) | Measured estimates and deliverable plans; agentpace scout module | `agentpace --help`; local timing history affects estimates. |
 | [Test Quest](https://github.com/mikenrafter/testquest), [guide](tools/testquest.md) | Test lint, evidence and fault replay; testquest scout module | `tq --help`; language support varies by rule. |
-| [qex](https://github.com/stephenc/qex) | Resource-aware command queue; agent-integration or upstream release/Cargo | `qex info`, `qex help agents`; Unix sockets, shared-host claims are not hard limits. |
+| [qex](https://github.com/mikenrafter/qex) (fork of [stephenc/qex](https://github.com/stephenc/qex)) | Resource-aware command queue; agent-integration or upstream release/Cargo | `qex info`, `qex help agents`; Unix sockets, shared-host claims are not hard limits. |
 | [Boat](https://boat.dev), [guide](tools/boat.md) | Remote Linux build/test hosts; official CLI, existing owner account | `boat status`, `boat limits`; remote architecture/KVM availability and paid hours constrain work. |
 | [sh-tea](https://github.com/mikenrafter/sh-tea) | Recover pipeline input; agent-integration | `tea --help`; requires captured pipeline evidence. |
 | [BabelTele](https://github.com/mikenrafter/babeltele) | Context compression and compaction support; agent-integration | `babeltele --help`; skill is maintained with that repository. |
 | [Serena](https://github.com/oraios/serena) | Semantic code navigation/editing; agent-integration MCP | MCP `initial_instructions`; project/language-server support matters. |
-| [context-mode](https://www.npmjs.com/package/context-mode) | Keep large outputs out of context; agent-integration MCP/hooks | MCP `ctx_resume`; verify tool availability and harness hook registration separately. |
+| [context-mode](https://www.npmjs.com/package/context-mode) | Keep large outputs out of context; agent-integration MCP/hooks | MCP `ctx_stats` (or another read-only `ctx_*` tool exposed by the harness); verify tool availability and harness hook registration separately. |
 | [T3 Code](https://github.com/pingdotgg/t3code) | Agent orchestration and linked environments; t3 scout module | Check installed app and available tools; provider and linked-host support vary. |
 | [nix-scout](https://github.com/mikenrafter/nix-scout) | Install and activate scout modules; phoe-nix bootstrap | `nix-scout status`; Nix and the owner's module configuration. |
 | [residual](https://github.com/mikenrafter/residual), [paneweft](https://github.com/mikenrafter/paneweft) | Design stressors and code understanding; consult each repository's build/install guide | `command -v residual-cli`, `command -v paneweft`; command names and deployment depend on the selected revision. |
 | [kasetto](https://github.com/pivoshenko/kasetto) | Synchronize agent skills/MCP configuration; agent-integration | `kst --help`; inspect configured sources before a sync. |
 | [RTK packaging](https://github.com/numtide/llm-agents.nix) | Compact command output through agent hooks; agent-integration hook dependency | `rtk --help` where exposed; verify hook registration separately. |
 | [web-ext](https://extensionworkshop.com/documentation/develop/getting-started-with-web-ext/) | Browser-extension development; agent-integration wrapper around the host package | `web-ext --help`; browser/profile requirements depend on the extension. |
-| [agy-bridge and sudo-secret source](https://github.com/mikenrafter/phoe-nix/tree/main/scout-modules/agent-integration/bin) | Harness bridge and credential delivery helpers; agent-integration | Inspect wrapper configuration and available secret tools; avoid invoking credential helpers as health probes. |
+| `agy-bridge` and `sudo-secret` (private `phoe-nix`, `scout-modules/agent-integration/bin`) | Harness bridge and credential delivery helpers; agent-integration | Inspect wrapper configuration and available secret tools; avoid invoking credential helpers as health probes. |
 | [Weavon](https://github.com/weavon/weavon) | Document conversion; phoe-nix packaging/replacement of `pandoc` being prepared | After delivery, inspect `command -v weavon pandoc` and representative conversions; no installation asserted here. |
 | [Weave](https://github.com/Ataraxy-Labs/weave) | Structural merge tooling; phoe-nix packaging being prepared | After delivery, `weave --help` and a disposable conflict fixture; grammar and merge configuration constrain coverage. No installation asserted here. |
 

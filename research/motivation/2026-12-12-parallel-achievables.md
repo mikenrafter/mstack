@@ -4,7 +4,7 @@
 
 - C. [Claude Quest's README](https://github.com/finalpantasy/claude-quest), checked 2026-12-12, describes a coding companion with several concurrent progression systems.
 - C. Coding actions feed combat; camp activities offer other progression paths. These are documented mechanics, not evidence of changed behavior.
-- C. The README connects selected coding events with rewards and exposes achievements through its Codex tab.
+- C. The README connects selected coding events with rewards and exposes achievements through its in-app "Codex" tab.
 - D. Offering several independently achievable goals could let a person choose a useful next action without waiting for one blocked goal.
 - D. Whether that improves sustained practice or work quality is unverified. No efficacy estimate follows from this source.
 
