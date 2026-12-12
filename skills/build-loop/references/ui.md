@@ -1,19 +1,18 @@
 # build-loop reference: UI work (briefs, inheritance, fidelity)
 
-Source: edge alarms/timelines pilot (owner, 2026-11-19, m233). The implementer had the signed-off
-mock-ups but rebuilt toggles, list rows, chart annotations and the hypnogram from scratch. The app
-and two earlier pilots already did all of these correctly. The owner caught it from screenshots.
+Source: edge alarms/timelines pilot (owner, 2026-11-19, m233). Despite signed-off mock-ups, the implementer
+rebuilt toggles, list rows, chart annotations and the hypnogram already correct in the app and two
+earlier pilots. Owner spotted it in screenshots.
 
 ## The rule
 
-UI work inherits before it builds. A UI brief names every source the screen inherits from, and
-the implementer reuses that code. New code covers only what the mock-up adds.
+UI work inherits before it builds. The brief names every inherited source; the implementer reuses
+its code. New code only covers mock-up additions.
 
 ## Who makes the mock-up
 
-The orchestrator, always (owner, 2026-11-21). It writes and revises every mock-up version itself,
-shows it through the mock-up kit (below) and gets sign-off. Implementation starts after
-the owner explicitly signs off on the mock-up.
+The orchestrator, always (owner, 2026-11-21). It writes and revises every version itself, shows it
+through the mock-up kit (below) and gets explicit owner sign-off before implementation.
 
 **Showing a mock-up (owner, 2026-12-02).** Every mock-up, real build or other HTML page the owner
 asks for goes through the mock-up kit (mstack `tools/mockup-host`, installed by agent-integration as
@@ -22,16 +21,14 @@ directory, opened with `open_mockup {path, title, version, halfway}`. Leave `hal
 screen and **Feedback** to leave numbered notes, which arrive as model context. Link the HTML
 file by absolute path in the reply. Test: the reply carries an Open launcher from `open_mockup`.
 
-**Inline demo is the default (owner, 2026-12-08).** A mock-up is the app screen itself, filling
-the viewport: no heading or prose above or below it, and no phone frame. Controls that exist only
-for the mock-up (layout variants, state switches, alternative defaults) go inside the screen's own
-scroll as app-style cards, in the page flow, usually at the end of the scroll. All commentary goes
-in the reply, never on the page. When the owner wants variants side by side, keep one inline demo and
-add a control inside it that switches between the variants. Demo controls are not pinned: a fixed bar
-makes it hard to feel the app, and having to scroll to the controls is preferred. Fix a control on
-screen only when some configuration would leave it unreachable, such as a full-screen state with no
-way out (owner, 2026-12-09). Test: the first screen of the mock-up shows only the app screen, with no
-text outside it, and every demo state can be left without a fixed control.
+**Inline demo is the default (owner, 2026-12-08).** A mock-up fills the viewport with the app
+screen: no surrounding heading, prose or phone frame. Mock-up-only controls (layout variants, state
+switches, alternative defaults) are app-style cards in its scroll flow, usually at the end. Commentary
+goes only in the reply. For requested side-by-side variants, keep one inline demo with an internal
+variant switch. Prefer scrolling to controls; pinning them impairs the app experience. Fix a control
+only if a configuration otherwise leaves it unreachable, such as a full-screen state without an
+exit (owner, 2026-12-09). Test: the first screen shows only the app, without outside text; every demo
+state can be left without a fixed control.
 
 Show the version without asking for sign-off. Ask for sign-off only if the owner
 has neither left a mock-up comment nor sent a message about that version, and at
@@ -40,30 +37,27 @@ independent work moving. Silence and feedback without explicit sign-off leave
 the implementation gate in place.
 
 Every page for T3 leaves about 6rem below its last card for the mobile navigation. Never put a mock-up step in an implementer or
-reviewer brief; an implementer that needs a design change asks the orchestrator.
+reviewer brief; implementers needing design changes ask the orchestrator.
 
 **Neon reads each mock-up round, alongside the owner (owner, 2026-11-21; parallel since 2026-11-26).**
-Neon (Gemini Neon, `delegate_task`) lays out output very legibly, and reading even a little of it
-makes the orchestrator write to the owner more clearly. Neon and the owner catch different things,
-so neither waits for the other: show the owner each mock-up version as soon as it renders, and in
-the same turn send Neon the HTML path and the note you sent. Neon writes and edits nothing.
+Neon (Gemini Neon, `delegate_task`) writes legibly; reading it improves the orchestrator's owner notes.
+Neon and the owner catch different things; neither waits: show each version as soon as it renders;
+in the same turn send Neon its HTML path and your note. Neon writes and edits nothing.
 It returns:
 
 1. what a first-time reader sees first, second and third, and what they will miss;
 2. labels, copy or groupings it found unclear, each with a rewrite;
 3. its own version of the note to the owner.
 
-When Neon answers, read all of it, set it beside the owner's feedback and fold both into the next
-version yourself; Neon's note is input, not the message. Tell the owner which of Neon's points you
-took and which you left, briefly, with the next version. The pass is advisory and runs alongside
-the Claude agent cap. Skip it, and say so in the note, when vigil advice shows the Antigravity
+Read Neon's full answer alongside owner feedback; incorporate both into the next version yourself.
+Neon's note is input, not the message. With the next version, briefly tell the owner which Neon
+points you took or left. The pass is advisory and runs alongside the Claude agent cap. Skip it, and say so in the note, when vigil advice shows the Antigravity
 budget past 90%. If Neon has not answered within about 10 minutes, carry on without it. Neon does
 not write mock-ups (rule above), and its brief carries the Neon brief lines in `quirks-neon.md`.
 
 **Notes that arrive mid-review go on a next-version list (owner, 2026-12-02 retro).** Number every
-owner note and Neon point that arrives while a version is out, and show that numbered list with the
-next version: done, changed, or not taken and why. One version absorbs a batch of notes; a note never
-waits for a later version without being listed.
+owner note and Neon point arriving while a version is out. Show the list with the next version:
+done, changed, or not taken and why. Batch notes per version; list even those deferred further.
 
 **After the mock-up stage: the must-have test (owner, 2026-12-02; after Ryan Singer, Shape Up).** Once a
 mock-up is signed off, a new ask during a build goes on that list unless the current version cannot
@@ -108,12 +102,11 @@ owner reserves installation on their own device.
 
 ## Implementer duties
 
-1. Before writing UI code, list in the report which widget or painter from each source it will
-   reuse. If it won't reuse one, it says why.
+1. Before UI code, report each source's widget or painter to reuse, or explain non-reuse.
 2. Never theme around the app: no local `ThemeData`/colour-scheme overrides that change how shared
    controls draw.
-3. Before handing back, it takes screenshots of the mock-up and the build at the same viewport,
-   puts each pair side by side, and lists every visible difference. That covers layout, order,
+3. Before handoff, take mock-up/build screenshots at the same viewport, pair them side by side
+   and list every visible difference. That covers layout, order,
    controls, copy, colours, chart marks, and the default state on open. Fix the differences or
    list them as deferred.
 4. If the mock-up can't be rendered (no browser), say so, and compare against its CSS and markup

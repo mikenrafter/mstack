@@ -1,6 +1,6 @@
 # build-loop reference: roles, defaults, budget switching (§1a, §2)
 
-The agent cap and the role table stay in SKILL.md §2. This file holds the rest.
+Agent cap and role table: SKILL.md §2.
 
 ## 1a. Owner contact and decisions
 
@@ -18,10 +18,10 @@ Read all of [model eligibility](model-policy.md) before assignments: minimums, b
 ## 2. Role rules
 
 - **B1 Alternate, leaning on Sol for red.** Outside low budget, Sonnet and Sol
-  alternate, and the model that writes green is never the one that wrote its red.
-  Lean on Sol for red (owner, 2026-11-27): it is the sharper adversary for tests, so
-  most features get Sol on red and Sonnet on green; give Sonnet red now and then (a
-  small or familiar feature, Sol near its limit). Fix rounds alternate: whoever did
+  alternate; green's author never wrote its red.
+  Lean on Sol for red (owner, 2026-11-27): its tests are more adversarial.
+  Usually Sol writes red, Sonnet green; occasionally give Sonnet red (small or familiar
+  features, Sol near its limit). Fix rounds alternate: whoever did
   not write the first build writes the round-1 fixes. Pass `--author` to the ledger.
 - **B2 Poor scope.** Ask for detail first. Occasionally an Opus agent on high
   effort implements instead of Sonnet; say why.
@@ -29,8 +29,8 @@ Read all of [model eligibility](model-policy.md) before assignments: minimums, b
   the Agent tool's `fable` alias returns 404 here), effort high. Never swap
   versions silently; tell the owner.
 - **R2 Authors.** A reviewer never reviews code it wrote.
-- **B6 Effort (owner, 2026-11-22).** Every run asks for one effort, set per
-  delegation (T3 `target.options`; Sol CLI `model_reasoning_effort`).
+- **B6 Effort (owner, 2026-11-22).** Set one effort per run
+  at delegation (T3 `target.options`; Sol CLI `model_reasoning_effort`).
   The owner's word wins: "Neon at medium" means medium. Otherwise high for a
   complex task, low for a simple one. B3 keeps Fable at high. `xhigh` is for
   the reviewer role only, when a well defined security boundary gets a big
@@ -43,14 +43,14 @@ Read all of [model eligibility](model-policy.md) before assignments: minimums, b
 
 ## 2b. Capability and coherency (owner, 2026-11-20)
 
-Judge every model on six sub-axes in two groups. Benchmarks mostly measure the last one.
+Judge models on six sub-axes in two groups. Benchmarks mostly measure the last.
 
 **Coherency.** Can you follow it and work with it?
 - **Copy:** text a person reads easily. Plans, PR bodies and replies have no slop and no stumbles.
-- **Task juggling:** it stays on task over hours, keeps parallel threads straight, finishes the work
-  and does not stop halfway. Failure looks like "slop for days" or dropped threads.
-- **HITL comms:** it understands what the owner meant, asks the right question at the right time,
-  reports what it did and what it needs, and answers the ask instead of a side question.
+- **Task juggling:** it stays on task for hours, tracks parallel threads and finishes.
+  Failure: "slop for days" or dropped threads.
+- **HITL comms:** it understands owner intent, asks timely, relevant questions, reports results
+  and needs, and answers the ask.
 
 **Capability.** What can it do, and what does it cost when it goes wrong?
 - **Safeguard aggression:** how readily safety filters stop legitimate work. Current ranking, most
@@ -58,7 +58,7 @@ Judge every model on six sub-axes in two groups. Benchmarks mostly measure the l
   2026-12-04).
   Check this ranking before security, firmware or reverse-engineering work;
   `handling-ambiguous-work` covers recovery.
-- **Mistake gravity:** how bad its errors are when they happen. A wrong comment is cheap. A silent
+- **Mistake gravity:** how bad its errors are. A wrong comment is cheap. A silent
   data change, a destructive command or a confident false claim is expensive.
 - **Capability ceiling:** the hardest problem it can solve.
 
@@ -67,8 +67,8 @@ Judge every model on six sub-axes in two groups. Benchmarks mostly measure the l
 2. The collective temperature: practitioners' write-ups and videos (`practice-watch`, Theo's
    council, people the owner follows), with the source and date.
 
-AI companies' own announcements, press releases and launch benchmarks count for almost nothing.
-They are notoriously unreliable. Never let one raise a score on its own.
+AI companies' announcements, press releases and launch benchmarks are unreliable and count for
+almost nothing. Never let one alone raise a score.
 
 Where the axes decide the role:
 - **Release hardening and final reviews:** task juggling and HITL comms first, then low mistake
@@ -83,7 +83,7 @@ Where the axes decide the role:
 
 ## 2b'. Which provider launches a model (owner, 2026-11-27)
 
-Only a model's primary provider launches it, for now:
+For now, only primary providers launch models:
 
 | Model family | Launch through |
 |---|---|
@@ -91,14 +91,14 @@ Only a model's primary provider launches it, for now:
 | OpenAI (Sol) | `codex` |
 | Anthropic (Opus, Sonnet, Fable, Haiku) | `claudeAgent` (or the native Agent tool) |
 
-Never run a model through another provider that happens to list it (for example Claude Sonnet under
+Never use another provider listing the model (for example Claude Sonnet under
 `antigravity`), even to spare a budget window. If a run was started that way, stop it and hand its
-committed work and logs to a run on the primary provider. A model that is unavailable on its primary
-provider is a blocker to report, not a reason to route around it.
+committed work and logs to a run on the primary provider. Unavailability on its primary
+provider is a blocker to report, never route around it.
 
 ## 2c. A new model arrives
 
-A new model gets no pinned role (round-3 reviewer, hardening, press release) until it is scored.
+No pinned role (round-3 reviewer, hardening, press release) until a new model is scored.
 
 1. **Access and cost first.** How do we run it here (T3 provider, CLI)? What does it cost or what
    subscription subsidises it (`budget.md` §8a)? Tell the owner if it needs a login or a paid plan.
