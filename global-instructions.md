@@ -44,6 +44,14 @@ that file; a local edit here is overwritten on the next apply.
   (`update-scout-module-locks`) without a separate go-ahead. Only when the owner
   asked for an edit without asking to install does the push wait for a go-ahead;
   then say the lock is stale. Do not stop at editing the source tree.
+- Any install through phoe-nix gets the same full treatment (owner, 2026-12-12): installing
+  anything phoe-nix deploys (scout module, flakelet service, host module) means finishing the
+  whole chain without a separate go-ahead, unless told to skip a step: commit the source →
+  `publish-scan` and scrub → push → update the phoe-nix locks (`update-scout-module-locks`) →
+  commit and push phoe-nix → activate (`nix-scout switch` naming every active module,
+  `flakelet update`, or `nixos-rebuild`) → verify the running thing is that commit → report.
+  Test: a reply that says "installed" names the running store path or process and shows it
+  contains the pushed commit.
 - Skills live in mstack (`mstack/skills/`). Create and edit them there, never
   in an installed skill directory. Only a skill that must change in step with
   a tool lives in that tool's repository (mstack README, "Writing a skill").
