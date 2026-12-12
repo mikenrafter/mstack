@@ -5,6 +5,8 @@ between that and the review loop (§6).
 
 ## 3. Scope and base
 
+For bugfixes, read [delivery and fix history](fix-history.md) in full for contributor history and supported outcomes.
+
 1. `git status --short`. Never stash, discard or include unrelated changes.
    If the change paths do not separate cleanly from other edits, stop and ask.
 2. `git fetch origin`, then find the base:

@@ -38,12 +38,25 @@ fresh context; never pull them into the main session whole.
 
 ## 3. Find causes
 
+Read [delivery and fix history](../build-loop/references/fix-history.md) in full for contributor history, overlapping categories and unknown links.
+
 Group findings by family, not by file. For each family, find the cause: a
 missing check, a rule nobody reads at the right moment, a doc or existing
 code that teaches the rejected pattern, a skill step that is missing or
 wrong, or context loss at compaction. Count instances in the codebase as well
 as in the sessions; a pattern with thousands of existing instances needs a
 baseline, not a rule.
+
+### Acceptance and checker weakening scan
+
+Inspect sampled relevant commits for weakened acceptance conditions or checkers:
+assertions removed or loosened, checks bypassed, expected outputs changed to
+match a defect, or coverage narrowed. Report the before/after diff, its commit
+and requirement, and the consequence for what can pass. Distinguish a supported
+contract change from unexplained weakening; keep intent and consequence unknown
+where evidence is missing. State sample coverage and whether nothing was found.
+This is a scan and report only. It adds no restrictions, enforcement or checker
+changes; propose any further action for the owner to decide.
 
 ### Practice questions
 

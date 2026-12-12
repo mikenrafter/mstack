@@ -1,8 +1,7 @@
 # build-loop reference: UI work (briefs, inheritance, fidelity)
 
-Source: edge alarms/timelines pilot (owner, 2026-11-19, m233). Despite signed-off mock-ups, the implementer
-rebuilt toggles, list rows, chart annotations and the hypnogram already correct in the app and two
-earlier pilots. Owner spotted it in screenshots.
+Source: edge alarms/timelines pilot (owner, 2026-11-19, m233). The implementer rebuilt controls;
+the owner spotted it in screenshots.
 
 ## The rule
 
@@ -10,6 +9,8 @@ UI work inherits before it builds. The brief names every inherited source; the i
 its code. New code only covers mock-up additions.
 
 ## Who makes the mock-up
+
+Before drafting existing-UI mock-ups, read [current-screen goldens](current-screen.md) in full for viewing and recording the currently used build.
 
 The orchestrator, always (owner, 2026-11-21). It writes and revises every version itself, shows it
 through the mock-up kit (below) and gets explicit owner sign-off before implementation.

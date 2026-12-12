@@ -7,6 +7,8 @@ description: >-
 
 # Test quality
 
+During bugfixes, read [delivery and fix history](../build-loop/references/fix-history.md) in full for contributor history and supported outcomes.
+
 A green run says nothing about whether a test can fail. For every test you
 write or review, answer one question: **if the bug came back, would this go
 red?** If you can't name the bug it catches, it's hollow.

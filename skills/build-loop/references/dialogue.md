@@ -22,6 +22,8 @@ so a reply like "you're right, changed" with no reasoning is not a result. Recor
 If a model concedes without evidence, ask it once for the evidence or for its strongest
 counter-case. If it still gives none, log the point as unverified rather than agreed.
 
+Read [challenge wording](challenge-wording.md) in full when selecting suspect bundles or measuring the hard cutover's effects.
+
 ## Set the round focus
 
 Store a JSON object containing arrays of strings:
