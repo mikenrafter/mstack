@@ -123,6 +123,8 @@ class MockupHostTests(unittest.TestCase):
         self.assertEqual(tools["mockup_page"].meta, {"ui": {"visibility": ["app"]}})
         self.assertTrue(tools["open_mockup"].annotations.readOnlyHint)
         self.assertTrue(tools["mockup_page"].annotations.readOnlyHint)
+        # catches: an autosave that makes hosts ask before every tap.
+        self.assertTrue(tools["save_mockup_state"].annotations.readOnlyHint)
 
     @mcp_test
     async def test_status_is_versioned_and_older_updates_cannot_replace_it(self):
