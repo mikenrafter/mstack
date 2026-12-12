@@ -95,6 +95,13 @@ The work stages are pilot → structural → hardening:
 - **Hardening**: before an upstream PR opens or goes ready, or a project release, review the
   hardening stash at normal bars. Add symptom tests, catalogue sweeps, pixel/frame tests, edge cases.
 
+**Shed pilot debt** (owner, 2026-12-11): a structural or hardening round that changes code in
+place (not a clean rewrite) carries a "Debt shed" step for the area it touches: superseded paths,
+always-on flags, dead helpers, tests that pin removed behaviour, history-narrating comments. A clean
+rewrite does it too, for what it replaces. The round's report has a "Debt shed" section (file, what,
+why it was dead) and the area's net line count before and after. Test: a report with no such
+section, or whose area grew with no stated reason, fails the round.
+
 Before a structural round lands on an integration branch the owner runs: the structural review
 at normal bars, Fable at round 3, no extra triage. Before an upstream PR or a project release: hardening.
 
