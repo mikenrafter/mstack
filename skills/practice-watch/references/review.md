@@ -21,10 +21,19 @@ Before curating another version, export decisions from **all** its saved state
 files. A later comment can be in an older page. The helper selects each named
 field by `changedAt`, preserves cleared values and provenance, and records
 equal-timestamp conflicts for inspection.
+For equal timestamps the helper picks the highest numeric version, then the
+lexicographically greatest state-file path. It records both conflicting values. This deterministic fallback
+does not establish owner intent; inspect the conflict before curating that field.
+Unrelated fields can proceed.
 
 For a first watch without saved states, omit `--states`; no artificial state
-file is required. Reconciliation applies when saved versions exist. A note-only
-Reader correction does not require rendering or rebuilding a watch.
+file is required. Rendering requires input JSON, a new output path and
+`--version`; `--date` is optional and defaults to blank. `--ledger` is optional,
+including on a first render.
+Reconciliation applies when saved versions exist. A Reader-only correction does
+not require curating or rendering a watch. Retain an applicable dated Follow-ups
+record in the Markdown archive. Article-body editing requires an actual supported
+capability; highlight-note APIs do not establish one.
 
 ```sh
 python3 skills/practice-watch/scripts/render-review.py --reconcile-only \
@@ -53,7 +62,8 @@ with `clarification: true`; they stay together ahead of other items. Optional
 `expanded: true` opens a card without changing its review progress.
 
 Only the explicit completion button moves a card between TODO and Done;
-Discuss and typing keep it in place. Undo restores the previous mark. Open
+Discuss and typing keep it in place. Undo restores only the previous review
+mark; decisions and notes remain. Open
 through mock-up kit and check the phone layout, counts, filters and saved notes.
 The format regression renders a fresh watch, saves a later answer in an older
 version, and renders the next version. It must retain that answer and explicit
