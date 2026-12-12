@@ -140,3 +140,9 @@ A finding is not a nit because it is small. Check it against: the claim it
 contradicts (section 2), the invariant it breaks (section 1), the type that
 could prevent it (section 5), and the threat model (section 6). Then apply
 the smallest fix, with a test that fails without it (`test-quality`).
+
+## 8. Flaky failures need evidence
+
+When a test fails intermittently, classify the cause from evidence before
+changing retries or timeouts. Read [Flaky-test diagnosis](references/flaky-tests.md)
+in full for supported replay tools, causal categories and unknowns.

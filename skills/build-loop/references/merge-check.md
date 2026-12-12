@@ -20,3 +20,24 @@ that the promised data, including writes made during the rehearsal, and access
 survive. Record versions, fixture, actions and results under Tests in the PR,
 including failures and paths left unexercised. If data or access is lost, change
 the door claim and describe recovery.
+
+## Compare pin outcomes
+
+When hardening a dependency or lock update, record the exact old/new pins and
+lock revisions, identical affected attributes and relevant tests, build host
+and system, commands/configuration, and both evaluation/build/test outcomes
+with logs. Keep the host and attribute set fixed across sides. If either
+changes, mark the comparison incomplete and rerun the missing side.
+
+Old pass/new fail supports an introduced regression; old fail/new fail alone
+does not. Inspect whether the new failure differs or worsens. An unevaluable,
+unavailable or unrun baseline is unknown, never an introduced regression.
+Preserve the baseline error and next diagnostic rather than substituting a
+moving branch. This report shape adapts [npb](https://github.com/samestep/npb),
+checked 2026-12-12; adopting it does not require installing npb.
+
+## Inspect consumers
+
+At hardening, use the periodic consumer scan in
+[Consumer tests](../../adaptive-hardening/references/consumer-tests.md).
+Read it in full to select relevant supported usage gaps and preserve provenance.

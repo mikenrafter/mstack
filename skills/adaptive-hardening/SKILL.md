@@ -149,3 +149,9 @@ Snooze with `vigil remind snooze REMINDER_ID 2h` if busy. Do not mark an audit
 complete because a reminder was delivered. State defaults to
 `$XDG_STATE_HOME/vigil/review-maintenance`; use `--state-dir` before the command
 for isolated tests. A probe exits 0 due, 1 successfully not due, 2 unavailable.
+
+## Consumer usage
+
+During existing periodic hardening or maintenance, consider a bounded consumer
+scan alongside the selected lens. Read [Consumer tests](references/consumer-tests.md)
+in full for supported usage, fixture provenance and valid no-fixture outcomes.

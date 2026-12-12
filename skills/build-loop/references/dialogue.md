@@ -50,6 +50,28 @@ The brief includes focus and the compact behavior mask. Optional `--family sol`
 explicitly permits a family aggregate if the exact model has no profile. An
 unknown model never silently inherits observations about earlier weights.
 
+## Versioned acceptance at handoff
+
+Reuse the existing verbatim owner notes. Each implementer/verifier handoff
+identifies the governing brief path and immutable revision, such as a commit
+SHA plus path or a content hash, and links the original owner requirements.
+Preserve earlier revisions and the decision that superseded them. Before a
+verdict, check whether the named revision still governs the work. For each
+requirement, cite its original wording and source locator alongside the tested
+revision, evidence and pass/fail/unknown verdict. A paraphrase is navigation;
+the cited original governs the judgment.
+
+A returning verifier with an older brief reports the revision disagreement and
+which requirements changed. Reverify against the governing revision; do not
+merge contradictory verdicts or silently choose a convenient brief. If no
+recorded owner decision resolves precedence, report unknown and return that
+decision to the orchestrator. Current focus does not erase original acceptance
+conditions or authorize new ones.
+
+Adapted from [Gentle Shell PR #1718](https://github.com/Gentleman-Programming/gentle-shell/pull/1718),
+checked 2026-12-12. This extends the existing verbatim-note rule with a
+recoverable revision and per-requirement verification.
+
 ## Implementer check-in after work starts
 
 Start implementation without waiting for proposal approval. Note the start time.
