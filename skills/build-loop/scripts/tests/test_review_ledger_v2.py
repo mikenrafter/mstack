@@ -928,6 +928,17 @@ class Pass(unittest.TestCase):
 
 
 class StepBack(unittest.TestCase):
+    def test_step_back_oracle_brief_matches_golden(self):
+        # why: repeated-mechanism pivots need an independent spec-derived oracle,
+        # not another property test by a model that implemented or patched it.
+        # catches: a pivot brief that omits oracle commissioning or its independence.
+        L = ledger(self)
+        L.two_below()
+        L.rnd_ok("sha3", BELOW, "fable", "sonnet")
+        self.assertEqual(L.head(), "STEP-BACK")
+        expected = Path(__file__).with_name("step_back_oracle.txt").read_text()
+        self.assertEqual(L.run("brief"), expected)
+
     def test_below_bar_fable_round3_asks_the_pivot_question(self):
         # why: the step-back continues the same Fable thread with a pivot question, not a new review (A6).
         # proves: A6

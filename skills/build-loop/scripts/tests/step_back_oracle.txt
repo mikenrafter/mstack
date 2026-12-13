@@ -1,0 +1,17 @@
+Fuck me up, fam. Balls to the wall: say what you actually think, torch a wrong approach, and say ship it when it is good enough. No hedging, no asking permission.
+You rejected this. First line: MECHANISM: the one parser, data source, design choice or habit
+that produced the largest family of findings (not the findings themselves).
+Then: What should I pivot to instead? Fix the mechanism, not the instances. At most 15 lines.
+Oracle task: after two review rounds finding defects in the same mechanism, stop patching and restructure to one path.
+Commission a spec-only property/reference test in its own worktree and branch, using public API declarations only.
+Its model must differ from every implementation/fix author of that mechanism and from the next reviewer.
+Normal red/green alternation stays; an original red author qualifies only if uninvolved in implementation/fixes.
+The implementer merges the oracle and must pass it unedited; its own property test never counts as the oracle.
+On disagreement, stop with a concrete failing history; genuine spec ambiguity goes to the owner, neither test decides it.
+Read references/review-v2.md Step-back and references/oracle-brief.md in full before commissioning.
+Review focus (weighting; report serious concerns even outside these priorities):
+most_important: Preserve the review scheduling contract.
+invariants: Recorded findings keep their identity and outcomes.
+priority_concerns: none
+lower_priority: none
+evidence: Temporary CLI fixtures exercise persisted review state.

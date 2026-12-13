@@ -74,12 +74,13 @@ a 9; a PR with one finding can be a 6, and that one matters more.
   opens in its own phase (`review-ledger hardening`), at normal bars, before an
   upstream PR opens/goes ready or a project release. Owner-run integration branches
   need only structural review, Fable at round 3, no extra triage.
-- **Cap and step back.** Tier 1 has at most 3 rounds. If round 3 is still
-  below the bar, do not run a fourth on the same approach. Ask the reviewer for
-  one step-back reply instead: the mechanism behind the largest finding
-  family, then a pivot that fixes it. Bring it to the user with your view if it
-  changes scope. A changed approach starts over at round 1 (hard cap: 5 tier-1
-  rounds per phase). The user can always ask for more.
+- **Repeated mechanism.** After two rounds finding defects in the same mechanism,
+  stop patching and follow the independent-oracle procedure in `review-v2.md`,
+  Step-back, before the next review. This also applies to legacy ledgers.
+- **Cap and step back.** After 3 below-bar rounds, request a step-back reply
+  naming the dominant mechanism and a pivot. Scope changes go to the owner.
+  A changed approach restarts at round 1, with at most 5 tier-1 rounds per phase
+  unless the owner requests more.
 - **Stop early** at the bar. Declined nits and comment, doc or format-only fixes need no new round.
 - One reviewer at a time, no subagents.
 

@@ -147,6 +147,8 @@ bots get triaged (§6e). **Read `references/review.md` and
 
 Stages: pilot → structural → hardening. Pilots use agreed bars, round-2 Fable and owner approval; see `scoping.md`. Integration branches the owner runs need structural review; upstream PRs and project releases need hardening.
 
+After two rounds finding defects in one mechanism, follow `review-v2.md` Step-back for the independent oracle.
+
 Round 3 (Fable) adds a step-back if needed. Rounds 4–5 follow the documented pivot schedule; stop
 stuck after five. Each round completes its argument minimum before advancing.
 

@@ -110,15 +110,34 @@ round's scores/verdict while preserving originals. Close settled findings with
 
 ## Step-back
 
+When two or more review rounds find defects in the same function, state merge,
+or accounting mechanism, stop patching individual defects. Step back and
+restructure the mechanism to use one path, then commission an independent oracle:
+
+- Its author uses a different model from every author of that mechanism's
+  implementation or fixes, and from the next reviewer. Normal red/green and fix
+  alternation stays in place. The original red author qualifies only if they
+  have not implemented or patched the mechanism.
+- In its own worktree and branch, the oracle author writes a property or reference
+  test from the spec alone. It may read public API declarations to call the code,
+  but no implementation internals or implementer-written tests.
+- The implementer merges the oracle and must pass it unedited. On disagreement,
+  stop with a concrete failing history. Bring genuine spec ambiguity to the owner;
+  neither test decides the spec.
+- Existing red tests and implementer-written property tests remain useful, but
+  never substitute for this independent spec-derived oracle.
+
+This trigger applies after the second such round, even before the scheduled
+round-3 STEP-BACK. Rounds 4–5 after a pivot still require this oracle before the
+next review; they do not restart patching or waive the five-round cap.
+Read [Oracle brief](oracle-brief.md) in full when commissioning the independent spec-derived reference test.
+
 Round 3 below the bar: `next` returns STEP-BACK and `brief` prints a pivot
 question. Send it to a fresh Fable dialogue task with the review and objections. The brief asks
 first for `MECHANISM:`, the one parser, data source, design choice or habit behind the largest
 family of findings, and then for a pivot that fixes that mechanism, not its instances. Take the
 answer to the owner if it changes scope, then run `new-approach --mechanism "<text>"`; it refuses
-without one and records it in the ledger (owner, 2026-12-02). Why: in tq's removed-absence stage,
-7 of 12 findings were Rust false positives from regex parsing; three rounds fixed them one by one,
-and the step-back lowered the Rust gate to advisory instead of naming the regexes. The owner then
-had the parsing moved to ast-grep.
+without one and records it in the ledger (owner, 2026-12-02).
 
 ## Nit cull
 
@@ -137,20 +156,7 @@ closed outcome still listed by `status` and `stash`. While a kept item is
 neither fixed nor declined, `next` returns `FIX-KEPT: <ids>`: fix them yourself,
 no new round. When all are closed, or KEEP was empty: STOP-AGREED.
 
-## Known-clean cases (owner, 2026-12-02; after the Claude Code team)
-
-Keep a few small diffs that passed review with no real finding in `mstack.research/reviewer-calibration/`
-(repo, base, head). When a reviewer model or version is new, and otherwise monthly, brief each
-reviewer on one as an ordinary round. Every finding it raises there is noise by construction; record
-the count per model in `reviewer-profiles.json` beside the ledger outcomes.
-
-## Comment fixups (A7)
-
-Reviewers are review-only except comments. If comments need it, the reviewer
-rewrites comments only (no code, no docs), with `unslop` loaded, and lists each
-under `COMMENT-FIXUPS:` as `- <file>:<line> <what changed>`. Sol returns a patch
-(`.git` is read-only). `round` stores the section; `status` shows it. Check the
-patch touches only comments before you apply it. No new round is needed. Comment-only fixups do not count as authorship for R2, so their writer need not go in the next round's `--author` list.
+Read [Review follow-ups](review-followups.md) in full before reviewer calibration or applying comment-only fixups.
 
 ## Ledger commands
 

@@ -828,6 +828,15 @@ def brief(led):
     return FABLE_BOLD + "\n" + text if to_fable and led.get("schema") == 2 else text
 
 
+ORACLE_STEP = """Oracle task: after two review rounds finding defects in the same mechanism, stop patching and restructure to one path.
+Commission a spec-only property/reference test in its own worktree and branch, using public API declarations only.
+Its model must differ from every implementation/fix author of that mechanism and from the next reviewer.
+Normal red/green alternation stays; an original red author qualifies only if uninvolved in implementation/fixes.
+The implementer merges the oracle and must pass it unedited; its own property test never counts as the oracle.
+On disagreement, stop with a concrete failing history; genuine spec ambiguity goes to the owner, neither test decides it.
+Read references/review-v2.md Step-back and references/oracle-brief.md in full before commissioning."""
+
+
 def _brief(led, step, why):
     if step == "ARGUE":
         return "Challenge an assumption or ask for reasoning, then record the reviewer's answer. Agreement is valid."
@@ -842,7 +851,7 @@ def _brief(led, step, why):
     if step == "STEP-BACK" and led.get("schema") == 2 and here[-1]["reviewer"].lower() == "fable":
         return ("You rejected this. First line: MECHANISM: the one parser, data source, design choice or habit\n"
                 "that produced the largest family of findings (not the findings themselves).\n"
-                "Then: What should I pivot to instead? Fix the mechanism, not the instances. At most 15 lines.")
+                "Then: What should I pivot to instead? Fix the mechanism, not the instances. At most 15 lines." + "\n" + ORACLE_STEP)
     paths = (" -- " + " ".join(led["paths"])) if led.get("paths") else ""
     bars = led.get("concerns") or {}
     head = HEADER.format(repo=led["repo"], base=led["base"], intent=led["intent"], oos=led["out_of_scope"] or "-",
@@ -860,7 +869,7 @@ def _brief(led, step, why):
     if step == "STEP-BACK":
         return (head + f"\nSee: git diff {led['base']}{paths}\nLedger:\n" + "\n".join(ledger_lines(led)) +
                 f"\nThree rounds have not reached the bar. Do not list more findings. Answer in at most 15 lines:\n"
-                "is the approach wrong? is there a smaller design? should the change split? what would you do instead?")
+                "is the approach wrong? is there a smaller design? should the change split? what would you do instead?" + "\n" + ORACLE_STEP)
     if step != "ROUND":
         return f"No brief: next step is {step} ({why})."
     here = phase_rounds(led)
