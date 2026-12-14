@@ -52,6 +52,35 @@ class PrSize(unittest.TestCase):
         self.commit("edge.rs", 4000)
         self.assertEqual(self.check().returncode, 0)
 
+    def test_translation_catalogs_do_not_count_but_runtime_code_does(self):
+        # WHY: the owner excludes catalog churn from the split cap, not UI code.
+        # catches: counting ARB rows, excluding all l10n files, or ignoring JSON everywhere.
+        cases = [
+            ("lib/l10n/app_en.arb", 3900, 700, 3900, 0),
+            ("lib/l10n/app_en.arb", 4100, 500, 4100, 1),
+            ("locales/fr.json", 3900, 700, 3900, 0),
+            ("res/values-fr/strings.xml", 3900, 700, 3900, 0),
+            ("lib/l10n/runtime.dart", 3900, 700, 4600, 1),
+            ("data/observations.json", 3900, 700, 4600, 1),
+        ]
+        for path, code, catalog, counted, exit_code in cases:
+            with self.subTest(path=path, code=code):
+                base = subprocess.check_output(
+                    ["git", "rev-parse", "HEAD"], cwd=self.repo, env=self.env, text=True
+                ).strip()
+                (self.repo / "feature.dart").write_text("code\n" * code)
+                target = self.repo / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("translation\n" * catalog)
+                self.git("add", ".")
+                self.git("commit", "-qm", "catalog boundary")
+                try:
+                    result = self.check()
+                    self.assertEqual(result.returncode, exit_code, result.stdout + result.stderr)
+                    self.assertIn(f"{counted} changed lines, limit 4000:", result.stdout)
+                finally:
+                    self.git("reset", "--hard", "-q", base)
+
 
 if __name__ == "__main__":
     unittest.main()

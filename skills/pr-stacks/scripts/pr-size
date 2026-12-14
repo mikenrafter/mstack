@@ -18,7 +18,15 @@ import sys
 SKILL = Path(__file__).resolve().parent.parent
 LOG = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state")) / "pr-stacks" / "overrides.jsonl"
 EXCLUDED = ["*.lock", "*-lock.json", "*-lock.yaml", "flake.lock", "Cargo.lock", "go.sum",
-            "*.snap", "*.min.js", "*.generated.*", "*/generated/*", "*.pb.go", "*_pb2.py"]
+            "*.snap", "*.min.js", "*.generated.*", "*/generated/*", "*.pb.go", "*_pb2.py",
+            "*.arb", "*.po", "*.pot", "*.xcstrings", "*.strings", "*.stringsdict",
+            "res/values*/strings.xml", "*/res/values*/strings.xml"]
+# JSON/YAML are catalogs only in named localization directories. Executable
+# adapters in those directories and unrelated data files still count.
+EXCLUDED += [pattern
+             for directory in ("locale", "locales", "l10n", "i18n", "translations")
+             for extension in ("json", "yaml", "yml")
+             for pattern in (f"{directory}/*.{extension}", f"*/{directory}/*.{extension}")]
 
 
 def limit():
