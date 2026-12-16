@@ -76,8 +76,9 @@ comes before `/run/current-system/sw/bin` on PATH. A later full switch installs
 the same software at a different path and removes the old one.
 
 So when `which <tool>` resolves to `/run/current-system`, it is not a
-blocker. It needs no system rebuild or sudo. It means the tool's scout module
-is not active. Look for it under `phoe-nix/scout-modules/<tool>` and add it to
+blocker and needs no system rebuild. It means the tool's scout module is not
+active. Sudo is sometimes still needed: a module that declares a flakelet
+service may need it to activate that service (owner, 2026-12-16). Look for it under `phoe-nix/scout-modules/<tool>` and add it to
 the `nix-scout switch` module list, along with every module `nix-scout status`
 lists. A package inside another module's closure, such as the vigil binary
 the agent-integration hooks call by store path, is not on PATH by itself.
