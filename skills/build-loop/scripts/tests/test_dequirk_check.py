@@ -50,7 +50,12 @@ TOOL = (
 )
 REVIEW_FIELDS = "require contract, observed, consequence, required_for_bar fields for material findings."
 
-GREEN = "\n\n".join((BUILD, MOCKUP, WITH_REFERENCES, REUSE, UI, RECEIPT, TERMINAL, BASELINE, TOOL))
+STAGE_LINES = (
+    'When asked to do something named by a process term (hardening, retro, pilot, holdout, step back, or any term you cannot define from this brief), first read its full definition in the skill or lexicon it comes from. Name the file and section you read, and check it is the skill the request refers to. If you find no definition, ask before acting.',
+    'Hardening makes the existing code sturdier and easier to maintain: fold robustness into the files and tests that already own the behaviour. A new file or symbol named after a stage is the opposite of hardening.',
+    'Name files, tests, comments and commit messages for the behaviour they cover. Never use build-process words (hardening, red, green, round, pilot, holdout, slice, phase) or spec ids (S1, P2.5, r3, Q-12).',
+)
+GREEN = "\n\n".join((BUILD, MOCKUP, WITH_REFERENCES, REUSE, UI, RECEIPT, TERMINAL, BASELINE, TOOL, *STAGE_LINES))
 REVIEW = "\n\n".join((BUILD, WITH_REFERENCES, VERDICT, TERMINAL, REVIEW_FIELDS))
 NEON = "\n\n".join((
     "Never end your turn while work is in flight.",
@@ -247,7 +252,7 @@ class DequirkCheck(unittest.TestCase):
     def test_conditions_select_independently_and_explain_skips(self):
         # why: UI and format cues apply only when the corresponding work is in scope.
         # catches: requiring both flags to activate either condition.
-        brief = "\n".join((BUILD, REUSE, RECEIPT, TERMINAL, BASELINE, TOOL))
+        brief = "\n".join((BUILD, REUSE, *STAGE_LINES, RECEIPT, TERMINAL, BASELINE, TOOL))
         source = REFERENCES / "quirks-sol.md"
         mockup_id = "drops-mock-up-details-on-the-way-to-the-build"
         format_id = "ignores-written-format-and-look-references"
@@ -273,9 +278,9 @@ class DequirkCheck(unittest.TestCase):
         # why: the output is pasted into a brief without filtering out diagnostics or headings.
         # catches: printing every conditional phrase regardless of flags or omitting injections.
         for flags, phrases in (
-            ((), (BUILD, REUSE, RECEIPT, TERMINAL, BASELINE, CORRECTION, TOOL)),
+            ((), (BUILD, REUSE, *STAGE_LINES, RECEIPT, TERMINAL, BASELINE, CORRECTION, TOOL)),
             (("--ui", "--format"),
-             (BUILD, MOCKUP, FORMAT, REUSE, UI, RECEIPT, TERMINAL, BASELINE, CORRECTION, TOOL)),
+             (BUILD, MOCKUP, FORMAT, REUSE, UI, *STAGE_LINES, RECEIPT, TERMINAL, BASELINE, CORRECTION, TOOL)),
         ):
             with self.subTest(flags=flags):
                 options = (*flags, "--injections", "correction")
@@ -318,7 +323,7 @@ class DequirkCheck(unittest.TestCase):
                 brief_file: str(brief_path), checklist_file: str(checklist_path),
                 "<model>": "sol", "<role>": "green", "<ids>": "tool",
             }
-            expected = "\n".join((BUILD, MOCKUP, FORMAT, REUSE, UI, RECEIPT, TERMINAL, BASELINE, TOOL)) + "\n"
+            expected = "\n".join((BUILD, MOCKUP, FORMAT, REUSE, UI, *STAGE_LINES, RECEIPT, TERMINAL, BASELINE, TOOL)) + "\n"
             for example, stdout in zip(examples, ("", expected)):
                 options = example.replace("[", "").replace("]", "").split()[1:]
                 result = subprocess.run(
