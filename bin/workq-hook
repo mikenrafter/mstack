@@ -1,5 +1,5 @@
 #!/usr/bin/env -S python3 -I
-"""Claude Code workq v2 capture/compaction hook; any fault exits 0 silently.
+"""Claude Code workq v2 capture/compaction hook; capture faults exit 0 silently.
 
 CLAIM(owner-only): delegated and machine prompts stay silent [v2 Hook;
  test_machine_prompts_not_captured, test_opted_out_and_delegates_silent].

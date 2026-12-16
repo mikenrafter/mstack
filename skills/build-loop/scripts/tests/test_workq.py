@@ -20,7 +20,7 @@ class WorkqCase(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.home = Path(temporary.name)
         self.env = {k: v for k, v in os.environ.items()
-                    if not k.startswith(("CLAUDE_CODE_SESSION", "WORKQ_", "T3CODE_THREAD", "XDG_"))}
+                    if not k.startswith(("CLAUDE_CODE_SESSION", "WORKQ_", "T3CODE_THREAD", "T3_", "XDG_"))}
         self.env.update(HOME=str(self.home), XDG_STATE_HOME=str(self.home / "state"),
                         XDG_CONFIG_HOME=str(self.home / "config"), WORKQ_SESSION="pilot")
         self.queue = self.home / "state/workq/pilot"
@@ -37,7 +37,8 @@ class WorkqCase(unittest.TestCase):
                                 input=json.dumps(payload) if raw is None else raw,
                                 text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stderr, "")
+        self.assertIn(result.stderr, ("", "workq: T3 queue sync unavailable "
+            "(T3 panel environment is unavailable); local queue saved.\n"))
         if not result.stdout:
             return ""
         output = json.loads(result.stdout)["hookSpecificOutput"]

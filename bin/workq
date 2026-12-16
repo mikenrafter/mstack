@@ -13,6 +13,9 @@ import os
 import re
 import sys
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 
 
 class BadNumber(ValueError):
@@ -357,6 +360,58 @@ def remember_opt_out(queue):
         pass
 
 
+# Match contracts/baseSchemas.ts's JavaScript trim so repeated projections stay equal.
+T3_TRIM_CHARS = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+_t3_warned = False
+
+
+def sync_t3(queue):
+    """Project under LockedQueue's events lock; network failures never undo local work."""
+    global _t3_warned
+    try:
+        origin, thread, token = (os.environ.get(key) for key in
+                                 ("T3_PANEL_URL", "T3_THREAD_ID", "T3_PANEL_TOKEN"))
+        if not all((origin, thread, token)):
+            raise ValueError("T3 panel environment is unavailable")
+        items = []
+        statuses = {"open": "todo", "running": "doing", "done": "done"}
+        for n in queue.order:
+            item = queue.items[n]
+            if item["status"] in statuses:
+                items.append({"id": f"wq-{n}", "text": item["text"].strip(T3_TRIM_CHARS),
+                              "status": statuses[item["status"]]})
+        items.extend({"id": f"wq-{message['m']}", "text": message["text"].strip(T3_TRIM_CHARS), "status": "todo"}
+                     for message in queue.unfiled())
+        url = f"{origin.rstrip('/')}/api/threads/{urllib.parse.quote(thread, safe='')}/work-queue"
+        # These credentials belong to the local T3 origin, never to an HTTP proxy or redirect.
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *args, **kwargs):
+                return None
+        client = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+
+        def request(method, body=None):
+            req = urllib.request.Request(url, method=method,
+                    headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                    data=None if body is None else json.dumps(body).encode())
+            with client.open(req, timeout=0.75) as response:
+                return json.loads(response.read(2 * 1024 * 1024))
+
+        for attempt in range(2):
+            panel = request("GET")
+            if panel["items"] == items:
+                return
+            try:
+                request("PUT", {"expectedVersion": panel["version"], "items": items})
+                return
+            except urllib.error.HTTPError as error:
+                if error.code != 409 or attempt:
+                    raise
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        if not _t3_warned:
+            print(f"workq: T3 queue sync unavailable ({error}); local queue saved.", file=sys.stderr)
+            _t3_warned = True
+
+
 class LockedQueue:
     def __init__(self, path, create, bounded):
         self.path = path
@@ -394,6 +449,7 @@ class LockedQueue:
 
     def __exit__(self, error_type, error, traceback):
         try:
+            sync_t3(self.queue)
             if error_type is None and not self.queue.enabled:
                 remember_opt_out(self.queue)
         finally:

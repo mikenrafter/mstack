@@ -322,7 +322,7 @@ class BoardCommands(BoardCase):
         """WHY/CLAIM(board-handback): all 120 orders of five items replay through the real queue."""
         # catches: moving after the wrong neighbour, forgetting `--after 0`, order-dependent anchors
         library = runpy.run_path(str(BIN / "workq"), run_name="workq_library")
-        environment = mock.patch.dict(os.environ, {"XDG_STATE_HOME": str(self.home / "state")})
+        environment = mock.patch.dict(os.environ, self.env, clear=True)
         environment.start()
         self.addCleanup(environment.stop)
         self.cli("on")
