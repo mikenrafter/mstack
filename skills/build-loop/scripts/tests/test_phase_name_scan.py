@@ -199,6 +199,21 @@ class PhaseNameScanFixturesTest(unittest.TestCase):
             proc = _run_scan(repo, "--base", base)
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
+    def test_commit_text_allows_process_words_but_not_spec_ids(self):
+        # WHY: owner, 2026-12-16: "spec phases don't belong here, but process phases can be beneficial".
+        # catches: flagging process words in commit messages, or letting spec ids through there.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _init_repo(Path(tmp))
+            base = _git(repo, "rev-parse", "HEAD").strip()
+            _commit_file(repo, "lib/a.dart", "int a() => 1;\n",
+                         "fix(core): hardening pass after review round 2 (green)\n")
+            self.assertEqual(_run_scan(repo, "--base", base).returncode, 0)
+            _commit_file(repo, "lib/b.dart", "int b() => 2;\n", "fix(core): close S4 from the ledger\n")
+            proc = _run_scan(repo, "--base", base, "--json")
+            self.assertEqual(proc.returncode, 1, proc.stdout)
+            words = {h["word"] for h in json.loads(proc.stdout)["hits"] if h["kind"] == "commit"}
+            self.assertEqual(words, {"S4"})
+
     def test_repo_lexicon_and_config_overrides(self):
         # WHY: projects that genuinely own a word (like `hardening` in metallurgy or
         # `pilot` in aviation) must be able to allow it via their own lexicon or

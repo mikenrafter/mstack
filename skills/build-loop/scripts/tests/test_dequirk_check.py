@@ -53,7 +53,7 @@ REVIEW_FIELDS = "require contract, observed, consequence, required_for_bar field
 STAGE_LINES = (
     'When asked to do something named by a process term (hardening, retro, pilot, holdout, step back, or any term you cannot define from this brief), first read its full definition in the skill or lexicon it comes from. Name the file and section you read, and check it is the skill the request refers to. If you find no definition, ask before acting.',
     'Hardening makes the existing code sturdier and easier to maintain: fold robustness into the files and tests that already own the behaviour. A new file or symbol named after a stage is the opposite of hardening.',
-    'Name files, tests, comments and commit messages for the behaviour they cover. Never use build-process words (hardening, red, green, round, pilot, holdout, slice, phase) or spec ids (S1, P2.5, r3, Q-12).',
+    'Name files, tests, symbols and comments for the behaviour they cover. Never use build-process words (hardening, red, green, round, pilot, holdout, slice, phase) there. Commit messages may name the process phase; spec ids (S1, P2.5, r3, Q-12) go nowhere.',
 )
 GREEN = "\n\n".join((BUILD, MOCKUP, WITH_REFERENCES, REUSE, UI, RECEIPT, TERMINAL, BASELINE, TOOL, *STAGE_LINES))
 REVIEW = "\n\n".join((BUILD, WITH_REFERENCES, VERDICT, TERMINAL, REVIEW_FIELDS))

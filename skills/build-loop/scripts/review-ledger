@@ -130,6 +130,7 @@ CLASSES = {
     "input-validation": "untrusted or malformed input accepted",
     "test-weakness": "tautology; the test does not fail without the fix",
     "misleading-docs": "docs or comments say something the code does not do",
+    "stage-named-artifact": "a file, test, symbol or commit named after a build stage or spec id",
     "other": "none of the above",
 }
 

@@ -44,3 +44,9 @@ antigravity`, model `gemini-4-neon`, `thought_level: low`, task "Reply with exac
 Ask the owner to sign in (T3 Settings → Providers → Antigravity) only when the probe itself
 fails, and quote its error. Test: after a "sign-in required" advisory, the next action is the
 probe, not a sign-in request.
+
+## Neon: at most two at once (owner, 2026-12-16)
+
+Run at most two Neon (Gemini) agents at the same time; a third waits for one to finish. The owner:
+"You should not be running three neon agents in parallel ... we will run out of budget if you do
+that very often." Check the hold before each Neon dispatch: no more than two Neon items active.

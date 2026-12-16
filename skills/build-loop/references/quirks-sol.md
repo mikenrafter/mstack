@@ -114,9 +114,9 @@ hardening files, is, something that goes against the entire grain of hardening s
   - "Hardening makes the existing code sturdier and easier to maintain: fold robustness into the
     files and tests that already own the behaviour. A new file or symbol named after a stage is
     the opposite of hardening."
-  - "Name files, tests, comments and commit messages for the behaviour they cover. Never use
-    build-process words (hardening, red, green, round, pilot, holdout, slice, phase) or spec ids
-    (S1, P2.5, r3, Q-12)."
+  - "Name files, tests, symbols and comments for the behaviour they cover. Never use
+    build-process words (hardening, red, green, round, pilot, holdout, slice, phase) there.
+    Commit messages may name the process phase; spec ids (S1, P2.5, r3, Q-12) go nowhere."
 - Detect: `phase-name-scan` on the diff before review (build-loop scripts). A hit is a sign of the
   misunderstanding, so the fix is a rework of the change, not only a rename.
 - Orchestrator: a brief that names a stage links its definition (`stages.md`), and the first
