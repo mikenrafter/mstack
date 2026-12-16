@@ -268,6 +268,7 @@ CLASS_CONCERN = {
     "lifecycle-leak": "concurrency", "hidden-state": "legibility", "consent-bypass": "security",
     "data-exposure": "security", "migration-safety": "compatibility", "main-thread-block": "performance",
     "input-validation": "security", "test-weakness": "testability", "misleading-docs": "docs",
+    "stage-named-artifact": "legibility",
 }
 
 

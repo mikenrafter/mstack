@@ -87,12 +87,7 @@ Structural and hardening use normal bars and review schedule (§4–§6).
 
 ## Stages and what to test (§1, §3)
 
-Stages: pilot → structural → hardening:
-
-- **Pilot**: a few cases, opt-in; tests cover the pilot's own cases only (above).
-- **Structural**: the owner says go wide. One design check per fix; looser on edge cases.
-- **Hardening**: before an upstream PR opens or goes ready, or a project release, review the
-  hardening stash at normal bars. Add symptom tests, catalogue sweeps, pixel/frame tests, edge cases.
+Read [stages](stages.md) in full before any structural or hardening work: what each stage is for and why stage names stay out of the project.
 
 **Shed pilot debt** (owner, 2026-12-11): a structural or hardening round that changes code in
 place (not a clean rewrite) carries a "Debt shed" step for the area it touches: superseded paths,

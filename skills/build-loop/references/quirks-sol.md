@@ -97,16 +97,32 @@ recommendation or pushback (owner, 2026-12-01).
   list options without picking one.
 - Evidence: owner report, 2026-12-01. Design record: `mstack.research/unified-fields/walkthrough.md`.
 
-**Writes process words into the project.** Build-loop phase names and spec ids end up in project
-text. In #1178, five test files were named `*_hardening_test.dart` after the owner's request for a
-hardening pass, at `a164039c7` and `1b1aba9b5`. Commit messages carried `(r3)`, `S1-S15` and
-`(Sol r5 P2.5)`. The owner calls it "a severe misunderstanding": hardening "is a build loop phase and
-not something specific to the project" (owner, 2026-12-16).
-- Roles: red, green, fix
-- Brief line: "Name files, tests, comments and commit messages for the behaviour they cover. Never use
-  build-process words (hardening, red, green, round, pilot, holdout, slice, phase) or spec ids
-  (S1, P2.5, r3, Q-12)."
-- Detect: `phase-name-scan` on the diff before review (build-loop scripts).
-- Orchestrator: run the scan on every implementation hand-back; send hits back as one rename fix.
-- Evidence: own use, 2026-12-16 (#1178 at 806fbc656: 5 file names, 3 commit subjects; edge feature/step2: model and phase ids in subjects).
-- Field: F naming, level 2 (legibility and upstream review cost). I.
+**Misreads what a build-loop stage is for.** It treats a stage as a label to attach to work, not as
+a change to the code's quality. Asked to harden #1178, it added five `*_hardening_test.dart` files at
+`a164039c7` and `1b1aba9b5` instead of making the existing code and tests sturdier. Its commit
+messages also carry `(r3)`, `S1-S15` and `(Sol r5 P2.5)`. The owner: the naming "is more of a
+symptom of misunderstanding what my intent is, and what the intent of the process is ... Adding extra
+hardening files, is, something that goes against the entire grain of hardening something"
+(owner, 2026-12-16).
+- Roles: red, green, fix, direct
+- Brief lines:
+  - "When asked to do something named by a process term (hardening, retro, pilot, holdout, step
+    back, or any term you cannot define from this brief), first read its full definition in the
+    skill or lexicon it comes from. Name the file and section you read, and check it is the skill
+    the request refers to. If you find no definition, ask before acting." (owner, 2026-12-16:
+    "it should double check that it did in fact read the correct skill file")
+  - "Hardening makes the existing code sturdier and easier to maintain: fold robustness into the
+    files and tests that already own the behaviour. A new file or symbol named after a stage is
+    the opposite of hardening."
+  - "Name files, tests, comments and commit messages for the behaviour they cover. Never use
+    build-process words (hardening, red, green, round, pilot, holdout, slice, phase) or spec ids
+    (S1, P2.5, r3, Q-12)."
+- Detect: `phase-name-scan` on the diff before review (build-loop scripts). A hit is a sign of the
+  misunderstanding, so the fix is a rework of the change, not only a rename.
+- Orchestrator: a brief that names a stage links its definition (`stages.md`), and the first
+  check-in must name the file and section read; a missing or wrong one gets the definition sent
+  before work continues. On a scanner hit, send the stage's purpose (`stages.md`) back with the hits and
+  ask for the change to be restructured, then rescan.
+- Evidence: own use, 2026-12-16 (#1178 at 806fbc656: 5 file names, 3 commit subjects; edge
+  feature/step2: model and phase ids in subjects).
+- Field: F intent, level 3 (wrong work for the stage, plus legibility and upstream review cost). I.

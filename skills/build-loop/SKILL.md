@@ -145,7 +145,7 @@ bots get triaged (§6e). **Read `references/review.md` and
 `references/review-v2.md` before round 1**; drive the rounds with
 `scripts/review-ledger`.
 
-Stages: pilot → structural → hardening. Pilots use agreed bars, round-2 Fable and owner approval; see `scoping.md`. Integration branches the owner runs need structural review; upstream PRs and project releases need hardening.
+Stages: pilot → structural → hardening. Pilots use agreed bars, round-2 Fable and owner approval; see `scoping.md`, `stages.md`. Integration branches the owner runs need structural review; upstream PRs and project releases need hardening.
 
 After two rounds finding defects in one mechanism, follow `review-v2.md` Step-back for the independent oracle.
 
