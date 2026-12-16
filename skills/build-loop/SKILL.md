@@ -26,7 +26,7 @@ This file is a router; detail lives in `references/`. Section numbers are stable
 | `question-everything` | The grill (§1b), before green (§4a). |
 | `pr-stacks`, `retro` | Stack plan (§1b), each PR (§11); retro after a stack merges. |
 | `vigil` | As soon as work is in flight (§10); `manual-keepalive` only if vigil fails. |
-| `qex`, `low-ram-hosts` | Before any heavy job (§8–9). |
+| `capable-hosts`, `qex`, `low-ram-hosts` | Before any heavy dispatch or brief (§2, §8–9). |
 
 **References by phase**
 
@@ -115,7 +115,7 @@ AskUserQuestion only on request: it blocks. Never block; take the safe default a
 
 | Role | Default | Does |
 |---|---|---|
-| Orchestrator | Opus (you) | Specs, prompts, mock-ups, verification, commits, pushes, owner contact. Writes little code. |
+| Orchestrator | Opus (you) | Specs, briefs with `capable-hosts` placement, mock-ups, verification, shipping, owner contact. |
 | Implementer | Sonnet and Sol alternating, leaning on Sol for red (B1) | Red tests, green code, fixes. |
 | Reviewer, rounds 1-2 | Sol, Opus or Neon | Scored fix rounds (§6). Reviews only, plus comment fixups. |
 | Reviewer, round 3 | Fable 5.2 or later | The "good enough to ship" call (§6). |
@@ -169,7 +169,7 @@ substitute no model. `references/sol.md`.
 
 On a usage limit: save partial work, wait for the reset, probe, resume; never
 restart. The cap is §2. Heavy work runs on ephemeral compute, the few local
-jobs through qex. Extra implementers get their own worktree; forbid `git
+jobs through qex; `capable-hosts` owns placement. Extra implementers get their own worktree; forbid `git
 stash`. `references/budget.md`, `references/scoping.md`.
 
 ## 10. Keepalive and low-budget conduct

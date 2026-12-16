@@ -2,7 +2,7 @@
 name: capable-hosts
 description: >-
   Use when deciding whether a build, compile check, test suite or emulator may
-  run on the current host instead of Boat, or before a remote screenshot or
+  run on the current host instead of Boat, or placing heavy work across local qex and Boat, or before a remote screenshot or
   fidelity capture that needs the changed code to compile first.
 ---
 
@@ -18,6 +18,50 @@ Check `hostname` first. Only a capable host runs heavy work locally.
 | dallas-out | never | Tailscale exit node, 2 vCPUs, little RAM. Run nothing there |
 
 Hosts not listed are not capable until the owner says otherwise (owner, 2026-11-28).
+
+## Place heavy work before dispatch
+
+The orchestrator decides placement for every heavy job it dispatches or asks for in a brief, before dispatch, and records a placement line in that brief and the run's agentpace plan or receipt ledger.
+
+Heavy includes a full test suite, release build, emulator or capture run, a test run beyond
+one or two files (the existing low-ram-hosts boundary), or any job expected to take ten minutes
+or more. Shorter local jobs still follow qex's minutes-or-more queue rule. Host eligibility
+above applies first; an idle queue never makes an incapable host capable.
+
+Read `qex info` for load and budget, and `qex list --json` for job records. The latter is a JSON
+array with `state`, `id`, `name`, `command`, `cpu`, `mem` and `tags`; `cpu` is cores and `mem`
+is bytes. Count `state: "running"` and `state: "queued"`, excluding terminal records.
+Existing jobs have no reliable heavy label, so count all active jobs conservatively.
+For example, `qex info` reports `jobs running: 1`, `jobs queued: 0`, `cores: 9 of 9 in use`;
+the matching JSON record has `state: "running"`, `cpu: 9`, `mem: 17179869184`, `tags: []`.
+
+Check Boat capacity under the [Boat skill](../boat/SKILL.md), which covers sandbox ownership,
+resources, starts and credit; read it in full when using Boat. Use `boat list`, `boat info ID`,
+`boat billing status` and the sandbox's saved run/process state. Capacity means a sandbox
+can take this job now, including an allowed start; a running sandbox alone proves nothing.
+If any heavy job is already running or queued locally and Boat has capacity, send the new
+heavy job to Boat. Do not stack local heavy jobs while usable Boat capacity sits idle.
+Serialize your placement decisions and submissions; recheck just before submission if the
+brief's snapshot is stale. Independent orchestrators can still race: this check reserves no capacity.
+
+Run `scripts/placement --boat bx_ID` after verifying that sandbox's capacity, or
+`--boat-unavailable "reason with measured limit"`. It reads live qex JSON, checks the host,
+and prints one line. It neither starts jobs nor checks Boat; unknown queue data is an error.
+Copy the line into the brief and plan/ledger, alongside the job ID:
+
+```text
+placement: boat bx_ID (local qex: 1 running, 2 queued; all active jobs counted)
+placement: local (local qex: 0 running, 0 queued; all active jobs counted)
+```
+
+If Boat is unavailable, record why and use local qex only on an eligible host, retaining
+its memory/disk limits and at least 1 GB free on `/`. Never skip qex because it waits.
+If Boat placement needs a local-only resource (device or local DB), the implementer reports
+that dependency and records a proposed exception; the orchestrator decides before the run.
+Staying local is also allowed when measured state-transfer/setup time exceeds the remaining
+local wait. Record both estimates and the reason, for example
+`--local-exception "DB copy 12m > remaining local wait 3m"`; this option requires the
+orchestrator's decision and cannot waive a host ban. A standalone agent owns both roles.
 
 ## Compile before a remote capture
 

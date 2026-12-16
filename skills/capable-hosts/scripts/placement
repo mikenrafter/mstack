@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Recommend placement from qex load; the caller verifies Boat capacity.
+
+This is a snapshot, not a reservation. The orchestrator serializes its dispatches.
+Invalid qex data or unavailable capacity without a reason refuses with exit 2.
+"""
+import argparse
+import json
+import socket
+import subprocess
+import sys
+
+
+STATES = {'queued', 'running', 'completed', 'failed', 'cancelled', 'skipped'}
+
+
+def recommend(jobs, host, boat, unavailable, exception):
+    if not isinstance(jobs, list) or any(
+        not isinstance(job, dict) or job.get('state') not in STATES for job in jobs
+    ):
+        raise ValueError('unrecognized qex state; inspect qex list --json before dispatch')
+    running = sum(job['state'] == 'running' for job in jobs)
+    queued = sum(job['state'] == 'queued' for job in jobs)
+    receipt = f'local qex: {running} running, {queued} queued; all active jobs counted'
+    if host != 'void':
+        if not boat or exception:
+            raise ValueError(f'host {host} is not capable; provide verified --boat bx_ID capacity')
+        return f'placement: boat {boat} ({receipt}; host {host} is not capable)'
+    if exception:
+        return f'placement: local ({receipt}; orchestrator exception: {exception})'
+    if running or queued:
+        if boat:
+            return f'placement: boat {boat} ({receipt})'
+        if not unavailable:
+            raise ValueError('check Boat capacity; provide --boat bx_ID or --boat-unavailable REASON')
+        return f'placement: local ({receipt}; Boat unavailable: {unavailable})'
+    return f'placement: local ({receipt})'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    capacity = parser.add_mutually_exclusive_group(required=True)
+    capacity.add_argument('--boat', help='sandbox ID with capacity verified by the orchestrator')
+    capacity.add_argument('--boat-unavailable', help='measured reason Boat cannot take this job')
+    parser.add_argument('--local-exception', help='orchestrator-approved local-only or transfer-cost reason')
+    args = parser.parse_args()
+    for value in (args.boat, args.boat_unavailable, args.local_exception):
+        if value is not None and (not value.strip() or '\n' in value or '\r' in value):
+            parser.error('receipt arguments must be nonempty single lines')
+    if args.boat and not args.boat.startswith('bx_'):
+        parser.error('--boat must name an explicit bx_ID; check boat info ID first')
+    try:
+        result = subprocess.run(['qex', 'list', '--json'], check=True,
+                                capture_output=True, text=True, timeout=15)
+        print(recommend(json.loads(result.stdout), socket.gethostname(), args.boat,
+                        args.boat_unavailable, args.local_exception))
+    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        parser.exit(2, f'placement: cannot read placement evidence: {error}; inspect qex info and qex list --json before dispatch\n')
+
+
+if __name__ == '__main__':
+    main()

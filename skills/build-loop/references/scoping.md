@@ -126,9 +126,9 @@ When the owner sets a deadline for a developer release, read `references/release
 
 ## Faster iteration (§8–9)
 
-- **Many runs on ephemeral compute:** keep a checkout in one ephemeral compute sandbox for the
-  stage, so repeated runs do not upload the whole worktree. Upload once for a one-off run.
-- **Batch checks** into one run (analyze, codegen, tests). While iterating, run the targeted files only.
+- Before dispatching heavy runs, read [capable-hosts](../../capable-hosts/SKILL.md) in full for placement and queue receipts.
+- **Reuse a sandbox checkout** throughout the stage to avoid repeated uploads.
+- **Batch checks** (analyze, codegen, targeted tests) into one run.
 - **Warm build:** start an iteration build on the base while the implementer works, so the final build
   recompiles only the change.
 - **Shard on one ephemeral compute sandbox:** split independent test files across processes in
@@ -139,10 +139,10 @@ When the owner sets a deadline for a developer release, read `references/release
   it before rerunning.
 - **Failing files only while iterating:** rerun failing files on ephemeral compute; run the stage's
   full gate once at the end. The pilot stage keeps its targeted scope.
-- **Keep working during a run:** run checks on ephemeral compute in the background and fix the
-  next independent failure while they run.
-- **No parallel ephemeral compute sandboxes** unless the owner sets a deadline (owner, 2026-11-15).
-  A second sandbox increases the stage's compute spend.
+- **Keep working:** fix independent failures while background checks run.
+- **No parallel ephemeral compute sandboxes** unless the owner sets a deadline (owner, 2026-11-15),
+  or `capable-hosts` requires Boat placement to avoid stacking local heavy jobs (owner, 2026-12-16).
+  Verify capacity and record the placement before starting another sandbox.
 
 ## Handoffs under a time box (B1)
 
