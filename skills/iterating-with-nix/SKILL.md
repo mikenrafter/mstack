@@ -4,8 +4,9 @@ description: >-
   Use when iterating on Nix builds (nix build / nixos-rebuild while fixing
   failures, first build of a new host config), when changing another repo this
   flake consumes (local path: input loop), when testing an unpublished or
-  unpushed repo as a flake input, or when adding an input for a repo with no
-  remote yet.
+  unpushed repo as a flake input, when adding an input for a repo with no
+  remote yet, or when installing with nix-scout and a tool still resolves to
+  an older system copy.
 ---
 
 # Iterating with Nix
@@ -65,6 +66,22 @@ user's go-ahead: keep iterating on your own judgement and report what you
 changed. Ask first before pushing (and which repo or branch to push to),
 reverting a deliberately chosen version pin, or any destructive git
 operation.
+
+## How nix-scout and the system install relate
+
+nix-scout builds and installs sections of the system before a full system
+switch, so a change is on PATH without a `nixos-rebuild` (owner, 2026-12-16).
+The scout profile (`/nix/var/nix/profiles/per-user/$USER/nix-scout/bin`)
+comes before `/run/current-system/sw/bin` on PATH. A later full switch installs
+the same software at a different path and removes the old one.
+
+So when `which <tool>` resolves to `/run/current-system`, it is not a
+blocker. It needs no system rebuild or sudo. It means the tool's scout module
+is not active. Look for it under `phoe-nix/scout-modules/<tool>` and add it to
+the `nix-scout switch` module list, along with every module `nix-scout status`
+lists. A package inside another module's closure, such as the vigil binary
+the agent-integration hooks call by store path, is not on PATH by itself.
+Verify with `readlink -f $(which <tool>)` after the switch.
 
 ## Iterating on another repo you also control
 
