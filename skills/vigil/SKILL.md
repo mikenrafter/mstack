@@ -289,7 +289,7 @@ brought back.
 
 vigil polls provider usage itself while a hold is live and shows each window in advice and in
 `vigil usage` (Claude 5-hour and weekly, Codex weekly, Antigravity's Claude/GPT and Gemini pools).
-A failed or stale poll reads `unknown` with its reason, never an older number. Pass
+A failed or stale poll reads `unknown` with its reason, never an older number. An Antigravity row that reads `sign-in required` is not proof the login is gone: run the probe in build-loop `references/providers.md` (Antigravity sign-in) before asking the owner. Pass
 `--meta model=<id>` and, for a run outside its home harness, `--meta harness=<name>` (`claude`,
 `claude-code`, `codex`, `antigravity`, `agy` or `gemini`) on `hold add`, so the dispatch forecast
 uses the right pool. An unknown name falls back to the model's provider with a

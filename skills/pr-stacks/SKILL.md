@@ -76,6 +76,11 @@ research/16 proposed a one-week jj trial; a stack is a good place to run it.
 Use [small-change](../small-change/SKILL.md) to classify the diff and choose review depth.
 
 **Limit: 4,000 changed lines per PR without a stack plan (owner, 2026-11-18).**
+The limit applies to each split section: every PR in a stack is measured on its own
+diff against the layer below it, never the feature's total (owner, 2026-12-16). A feature
+over 4,000 lines splits into more stacked layers; that is not a size problem to ask about.
+Test: a 6,700-line screens change ships as two stacked PRs of 3,546 and 3,157 lines with
+no size question to the owner.
 The limit only goes down. Raising it needs the owner's written reason in
 `limit.json`.
 

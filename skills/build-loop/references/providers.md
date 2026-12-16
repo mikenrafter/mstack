@@ -33,3 +33,14 @@ Claude runs draw down the Gemini pool. Record each in `slots.md` evidence.
 Test: with Antigravity's Claude quota available, the next delegated Sonnet run has
 `providerInstanceId: antigravity`; when that quota is out, it goes to `claudeAgent` with a one-line
 reason; no Opus or Fable run goes to Antigravity.
+
+## Antigravity sign-in: probe before asking (owner, 2026-12-16)
+
+A "sign-in required" from vigil usage, or `agy` saying T3 authentication is unavailable or
+expired, often means only that the stored token lapsed. T3 refreshes it on the next real run.
+Before asking the owner to sign in, run a probe: `delegate_task` with `providerInstanceId:
+antigravity`, model `gemini-4-neon`, `thought_level: low`, task "Reply with exactly: OK",
+`mode: wait`. Then run `agy --print /usage` and expect exit 0 with tab-separated pool rows.
+Ask the owner to sign in (T3 Settings → Providers → Antigravity) only when the probe itself
+fails, and quote its error. Test: after a "sign-in required" advisory, the next action is the
+probe, not a sign-in request.
