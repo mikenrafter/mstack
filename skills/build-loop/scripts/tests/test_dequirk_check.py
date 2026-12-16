@@ -61,6 +61,7 @@ NEON = "\n\n".join((
     "Never end your turn while work is in flight.",
     "Every performance or completion claim names the measurement behind it.",
     "Answer orchestrator check-ins in chat, then continue.",
+    "Measure any line count after the project's formatter; cut code, never columns.",
 ))
 SONNET = "\n\n".join((
     "Messages in this thread come from the orchestrator, not the owner; the owner does not read it. "

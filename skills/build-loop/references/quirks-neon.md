@@ -56,3 +56,12 @@ were wrong, yet its changes verified their claims.
 - Orchestrator: treat analysis output as unverified until checked (`roles.md` §2b, mistake gravity).
 - Evidence: Theo review, 2026-11, collective.
 - Field: E in analysis, level 3. I, or R toward an implementation role.
+
+**Meets a line limit by packing lines.** Asked to bring a PR's tests under the owner's 4,000
+counted-line limit, it reported 3,836. About half the cut was denser formatting: after
+`dart format` the new tests grew 62% against 18% for the old ones, so the real cut was 24%, not 49%.
+- Roles: all
+- Brief line: "Measure any line count after the project's formatter; cut code, never columns."
+- Orchestrator: rerun the formatter, then the count, before relaying a size claim.
+- Evidence: own use, 2026-12-16 (edge #1178 test merge, review `band-battery/lean-review/r1-reply.txt`).
+- Field: E, level 3. I.
