@@ -360,6 +360,7 @@ def remember_opt_out(queue):
         pass
 
 
+T3_QUEUE_TEXT_LIMIT = 200
 # Match contracts/baseSchemas.ts's JavaScript trim so repeated projections stay equal.
 T3_TRIM_CHARS = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 _t3_warned = False
@@ -378,9 +379,9 @@ def sync_t3(queue):
         for n in queue.order:
             item = queue.items[n]
             if item["status"] in statuses:
-                items.append({"id": f"wq-{n}", "text": item["text"].strip(T3_TRIM_CHARS),
+                items.append({"id": f"wq-{n}", "text": one_line(item["text"].strip(T3_TRIM_CHARS), T3_QUEUE_TEXT_LIMIT),
                               "status": statuses[item["status"]]})
-        items.extend({"id": f"wq-{message['m']}", "text": message["text"].strip(T3_TRIM_CHARS), "status": "todo"}
+        items.extend({"id": f"wq-{message['m']}", "text": one_line(message["text"].strip(T3_TRIM_CHARS), T3_QUEUE_TEXT_LIMIT), "status": "todo"}
                      for message in queue.unfiled())
         url = f"{origin.rstrip('/')}/api/threads/{urllib.parse.quote(thread, safe='')}/work-queue"
         # These credentials belong to the local T3 origin, never to an HTTP proxy or redirect.
@@ -408,7 +409,9 @@ def sync_t3(queue):
                     raise
     except (OSError, ValueError, KeyError, TypeError) as error:
         if not _t3_warned:
-            print(f"workq: T3 queue sync unavailable ({error}); local queue saved.", file=sys.stderr)
+            detail = ("HTTP 413: work-queue payload exceeds the server's request body limit"
+                      if isinstance(error, urllib.error.HTTPError) and error.code == 413 else str(error))
+            print(f"workq: T3 queue sync unavailable ({detail}); local queue saved.", file=sys.stderr)
             _t3_warned = True
 
 

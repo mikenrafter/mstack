@@ -28,6 +28,7 @@ class ProjectionTest(unittest.TestCase):
         self.gets = 0
         self.conflict = False
         self.not_found = False
+        self.too_large = False
         self.locked = []
         owner = self
 
@@ -55,7 +56,9 @@ class ProjectionTest(unittest.TestCase):
                         owner.locked.append(True)
                 body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 owner.puts.append(body)
-                if owner.conflict:
+                if owner.too_large:
+                    self.reply(413, {"code": "panel.too-large"})
+                elif owner.conflict:
                     owner.conflict = False
                     owner.panel['version'] += 1
                     self.reply(409, owner.panel)
@@ -169,3 +172,38 @@ class ProjectionTest(unittest.TestCase):
         with self.queue():
             pass
         self.assertEqual(len(self.puts), 1)
+
+    # why: both regular items and full unfiled prompts overflowed the panel transport.
+    def test_projection_bounds_text_without_truncating_local_queue(self):
+        text = '  Full\n' + 'request ' * 400
+        with self.queue() as queue:
+            queue.record('add', n=1, text=text)
+            queue.capture(text)
+        expected = 'Full ' + ('request ' * 400)
+        expected = expected[:199] + '…'
+        self.assertEqual(self.panel['items'], [
+            {'id': 'wq-1', 'text': expected, 'status': 'todo'},
+            {'id': 'wq-m1', 'text': expected, 'status': 'todo'},
+        ])
+        with self.queue() as queue:
+            self.assertEqual(queue.items[1]['text'], text)
+            self.assertEqual(queue.unfiled()[0]['text'], text)
+        self.assertEqual(len(self.puts), 1)
+
+    # why: a refused remote projection must not discard the durable local mutation.
+    def test_413_keeps_local_queue_and_reports_payload_limit(self):
+        self.too_large = True
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            with self.queue() as queue:
+                queue.record('add', n=1, text='Saved despite 413')
+        self.assertEqual(stderr.getvalue(),
+            'workq: T3 queue sync unavailable (HTTP 413: work-queue payload exceeds '
+            "the server's request body limit); local queue saved.\n")
+        self.assertEqual(len(self.puts), 1)
+        self.assertEqual(self.panel, {'version': 7, 'items': []})
+        self.too_large = False
+        with self.queue() as queue:
+            self.assertEqual(queue.items[1]['text'], 'Saved despite 413')
+        self.assertEqual(self.panel['items'], [
+            {'id': 'wq-1', 'text': 'Saved despite 413', 'status': 'todo'}])
