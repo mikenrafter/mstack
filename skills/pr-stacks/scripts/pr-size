@@ -2,8 +2,8 @@
 """PR size limit with a stack-plan exception and an override log.
 
 CLAIM(size-count): the size is added + deleted lines from `git diff --numstat
- <base>...HEAD`, skipping binary files and the EXCLUDED patterns
- [test_pr_size]. Exit codes: 0 within limit or stacked, 1 over limit, 2 usage
+ <base>...HEAD`, skipping binary files, the EXCLUDED patterns and test
+ fixture data or mutant patches [test_pr_size]. Exit codes: 0 within limit or stacked, 1 over limit, 2 usage
  or git error.
 """
 import argparse
@@ -27,6 +27,20 @@ EXCLUDED += [pattern
              for directory in ("locale", "locales", "l10n", "i18n", "translations")
              for extension in ("json", "yaml", "yml")
              for pattern in (f"{directory}/*.{extension}", f"*/{directory}/*.{extension}")]
+# Test fixture data and mutant patches are not reviewed code (owner, 2026-12-16):
+# data files under a test directory, and patch files under a test or mutant
+# directory. Test code itself, and data outside test directories, still count.
+TEST_DIRS = {"test", "tests", "__tests__", "spec", "testdata", "test_data", "fixtures"}
+MUTANT_DIRS = {"mutants", "mutations", "mutation"}
+FIXTURE_EXTENSIONS = (".json", ".jsonl", ".ndjson", ".yaml", ".yml", ".csv", ".tsv", ".txt", ".xml")
+PATCH_EXTENSIONS = (".patch", ".diff")
+
+
+def is_test_data(path):
+    parts = set(path.split("/")[:-1])
+    in_tests, in_mutants = bool(parts & TEST_DIRS), bool(parts & MUTANT_DIRS)
+    return ((in_tests and path.endswith(FIXTURE_EXTENSIONS))
+            or ((in_tests or in_mutants) and path.endswith(PATCH_EXTENSIONS)))
 
 
 def limit():
@@ -41,7 +55,8 @@ def changed_lines(base):
     total = 0
     for row in out.stdout.splitlines():
         added, deleted, path = row.split("\t", 2)
-        if added == "-" or any(fnmatch.fnmatch(path, pattern) for pattern in EXCLUDED):
+        if (added == "-" or is_test_data(path)
+                or any(fnmatch.fnmatch(path, pattern) for pattern in EXCLUDED)):
             continue
         total += int(added) + int(deleted)
     return total

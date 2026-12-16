@@ -96,3 +96,17 @@ recommendation or pushback (owner, 2026-12-01).
 - Orchestrator: score these from owner restatements, pull-backs, unknown terms and replies that
   list options without picking one.
 - Evidence: owner report, 2026-12-01. Design record: `mstack.research/unified-fields/walkthrough.md`.
+
+**Writes process words into the project.** Build-loop phase names and spec ids end up in project
+text. In #1178, five test files were named `*_hardening_test.dart` after the owner's request for a
+hardening pass, at `a164039c7` and `1b1aba9b5`. Commit messages carried `(r3)`, `S1-S15` and
+`(Sol r5 P2.5)`. The owner calls it "a severe misunderstanding": hardening "is a build loop phase and
+not something specific to the project" (owner, 2026-12-16).
+- Roles: red, green, fix
+- Brief line: "Name files, tests, comments and commit messages for the behaviour they cover. Never use
+  build-process words (hardening, red, green, round, pilot, holdout, slice, phase) or spec ids
+  (S1, P2.5, r3, Q-12)."
+- Detect: `phase-name-scan` on the diff before review (build-loop scripts).
+- Orchestrator: run the scan on every implementation hand-back; send hits back as one rename fix.
+- Evidence: own use, 2026-12-16 (#1178 at 806fbc656: 5 file names, 3 commit subjects; edge feature/step2: model and phase ids in subjects).
+- Field: F naming, level 2 (legibility and upstream review cost). I.

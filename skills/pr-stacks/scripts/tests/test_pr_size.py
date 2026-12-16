@@ -52,6 +52,31 @@ class PrSize(unittest.TestCase):
         self.commit("edge.rs", 4000)
         self.assertEqual(self.check().returncode, 0)
 
+    def test_fixture_data_and_mutant_patches_do_not_count_but_test_code_does(self):
+        # WHY: the owner excludes fixture data and mutant patch data (2026-12-16).
+        # catches: counting test/support JSON or mutant patches, excluding test code,
+        # or excluding data and patches outside test and mutant directories.
+        cases = [
+            ("test/support/readings.json", 0), ("test/fixtures/run.csv", 0),
+            ("mutants/fade.patch", 0), ("test/mutants/count.diff", 0),
+            ("test/battery_test.dart", 1), ("data/observations.json", 1),
+            ("nix/fix-build.patch", 1),
+        ]
+        for path, exit_code in cases:
+            with self.subTest(path=path):
+                (self.repo / "feature.dart").write_text("code\n" * 3900)
+                target = self.repo / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("row\n" * 700)
+                self.git("add", ".")
+                self.git("commit", "-qm", "fixture boundary")
+                try:
+                    result = self.check()
+                    self.assertEqual(result.returncode, exit_code, path + result.stdout)
+                finally:
+                    self.git("rm", "-rq", "feature.dart", path)
+                    self.git("commit", "-qm", "reset")
+
     def test_translation_catalogs_do_not_count_but_runtime_code_does(self):
         # WHY: the owner excludes catalog churn from the split cap, not UI code.
         # catches: counting ARB rows, excluding all l10n files, or ignoring JSON everywhere.
