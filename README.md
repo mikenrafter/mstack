@@ -439,6 +439,12 @@ A feature goes through up to four stages: a mock-up I approve first, a pilot tha
 
 *[Model quirks](docs/model-quirks.md)* lists each model's habits that cost time or quality, what we do about each, and the evidence.
 
+To catch build-process words and spec ids before they leak into project files, test names or commits, **[phase-name-scan](skills/build-loop/scripts/phase-name-scan)** checks added/renamed paths, added comments and test names, and commit messages while ignoring ordinary code identifiers and UI strings ([reference](skills/build-loop/references/phase-name-scan.md)). Its two word lists combine a small explicit floor with terms derived live from mstack:
+- **Process words** are read from `skills/build-loop/SKILL.md` and `skills/build-loop/references/phases.md` (phase/step headings, stages and script names), `docs/lexicon.md` (Rituals and Build loop entries), and `skills/build-loop/scripts/review-ledger` (subcommand verbs parsed with Python `ast`). Ambiguous English words (`red`, `green`, `fix`, `pilot`, `phase`, `slice`, `round`, `checkpoint`) only trigger in phase/process framing.
+- **Spec ids and agent names** cover general standalone shapes (`S\d+`, `N\d+`, `P\d+(\.\d+)?`, `Q-\d+`, `r\d+` / `(r3)`, `slice \d+`, `chunk [A-Z]`), model names from the explicit floor plus `docs/lexicon.md`, and per-project ids passed with `--spec <file>`.
+
+Two repo-level overrides keep project vocabulary clean: any word defined in the scanned repo's own lexicon (`docs/lexicon.md`, `LEXICON.md` or `lexicon.md`) is allowed automatically, and `.phase-name-scan` at the repo root lists extra project words (one per line, `#` comments), alongside `--allow <regex>` and inline `phase-name-scan: allow <reason>` markers.
+
 ### What I measure, and what I watch others notice
 
 Two budgets bound this work, and one measure says whether it was worth it. Money is tokens, counted against each provider's usage windows by *[vigil](docs/tools/vigil.md)*, plus cloud sandbox hours. Attention is the turns and minutes a feature takes from me. Quality is what the scored review rounds in review-ledger report. [agentpace](https://github.com/mikenrafter/agentpace) times every agent run, which is where the agent-time dots in the build loop come from, and each slice records its size and review rounds so its size limits can be tuned from evidence. Two regular runs turn all of this into something I can read.

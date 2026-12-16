@@ -42,16 +42,15 @@ This file is a router; detail lives in `references/`. Section numbers are stable
 | `references/estimates.md` | Every ETA. |
 | `references/slices.md`, `slice-gate.md` | Before red from the structural round on. |
 | `references/threads.md` | Before continuing a thread. |
-| `references/scoping.md` | At scope, before pilot red or a structural round, deadlines or ephemeral compute plans. |
-| `references/budget.md` | On budget advice, a usage limit or reset, before a second agent, on a vigil `item overdue` (§8–§10). |
-| `references/reviewers.md` | Before a contribution to a project you do not own, before re-scoping a PR after review. |
-| `references/handoff.md` | Before a PR body or the final report (§11–§12). |
-| `references/nitpicks.md` | When an audit, retro or research finds defects outside a review. |
-| `references/ui.md` | Before any brief that creates or changes a screen, widget, chart or page; before showing the owner UI screenshots or a UI build. |
+| `references/scoping.md` | At scope, before pilot red, structural rounds, deadlines or ephemeral compute. |
+| `references/budget.md` | On budget advice, usage limits or resets, a second agent, or `item overdue` (§8–§10). |
+| `references/reviewers.md` | Before contributing to another owner's repo or re-scoping after review. |
+| `references/handoff.md` | Before a PR body or final report (§11–§12). |
+| `references/nitpicks.md` | When an audit, retro or research finds defects outside review. |
+| `references/ui.md` | Before UI briefs (screens, widgets, charts, pages) or showing UI screenshots/builds. |
+| `references/phase-name-scan.md` | Read in full when scanning diffs for leaked process words, spec ids or overrides. |
 
-Scripts in `scripts/`: `review-ledger` (§6 ledger and briefs), `ui-brief-check` (UI briefs), `dequirk-check` (briefs), `bot-triage`
-(blocks a push while a bot thread is unanswered), `transcript-check` (agent-cap and
-keepalive breaks).
+Scripts in `scripts/`: `review-ledger` (§6), `ui-brief-check` (UI briefs), `dequirk-check` (briefs), `phase-name-scan` (naming), `bot-triage` (unanswered bot threads), `transcript-check` (cap/keepalive).
 
 ## Dialogue before work advances
 
