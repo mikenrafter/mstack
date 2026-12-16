@@ -11,7 +11,9 @@ import subprocess
 import sys
 
 
-STATES = {'queued', 'running', 'completed', 'failed', 'cancelled', 'skipped'}
+# Every state `qex list --state` accepts (qex 2026-12: `qex list --state bogus` lists them).
+ACTIVE = {'queued', 'starting', 'running'}
+STATES = ACTIVE | {'completed', 'failed', 'killed', 'timeout', 'expired', 'oom', 'cancelled', 'skipped'}
 
 
 def recommend(jobs, host, boat, unavailable, exception):
@@ -19,7 +21,7 @@ def recommend(jobs, host, boat, unavailable, exception):
         not isinstance(job, dict) or job.get('state') not in STATES for job in jobs
     ):
         raise ValueError('unrecognized qex state; inspect qex list --json before dispatch')
-    running = sum(job['state'] == 'running' for job in jobs)
+    running = sum(job['state'] in ('starting', 'running') for job in jobs)
     queued = sum(job['state'] == 'queued' for job in jobs)
     receipt = f'local qex: {running} running, {queued} queued; all active jobs counted'
     if host != 'void':

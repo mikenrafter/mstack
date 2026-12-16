@@ -29,6 +29,18 @@ class PlacementTests(unittest.TestCase):
                                              'void', 'bx_test', None, None)
                 self.assertEqual(line, f'placement: {destination} (local qex: {counts}; all active jobs counted)')
 
+    def test_every_qex_state_is_classified(self):
+        # WHY: qex reports 11 states (`qex list --state bogus` lists them); an
+        # unknown terminal state must not block dispatch, and `starting` is active.
+        # catches: a partial state list (killed/timeout/oom/expired refused) or
+        # treating `starting` as finished
+        for terminal in ['completed', 'failed', 'killed', 'timeout', 'expired', 'oom', 'cancelled', 'skipped']:
+            with self.subTest(terminal=terminal):
+                self.assertEqual(self.module.recommend([{'state': terminal}], 'void', 'bx_test', None, None),
+                                 'placement: local (local qex: 0 running, 0 queued; all active jobs counted)')
+        self.assertEqual(self.module.recommend([{'state': 'starting'}, {'state': 'killed'}], 'void', 'bx_test', None, None),
+                         'placement: boat bx_test (local qex: 1 running, 0 queued; all active jobs counted)')
+
     def test_incapable_host_never_defaults_local(self):
         # WHY: an idle queue cannot make an unknown or low-RAM host capable.
         # catches: using queue idleness as the only local eligibility test
