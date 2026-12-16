@@ -197,6 +197,8 @@ runs, name the exact base and head and give passed, skipped and failed counts.
 Report rollback rehearsal results there too, including any loss or unexercised
 paths. Name remaining device coverage.
 
+Before filing any PR, run build-loop's `scripts/phase-name-scan`; read [phase-name-scan](../build-loop/references/phase-name-scan.md) in full for overrides.
+
 Before the body goes to the owner or upstream, run `scripts/pr-body-check BODY.md --repo DIR` and fix every finding. Pass `--ui` for UI changes, `--draft` for drafts, and `--provenance` when the repo requires it and CONTRIBUTING does not mention AI.
 
 When the PR head changes, refresh the change size, the test counts, and

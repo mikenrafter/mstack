@@ -100,7 +100,7 @@ of the unit tests' reach), that test fails on the build that crashed the owner's
 the fix, and the scrub maths and badge counting stay unit-tested with no extra emulator test.
 
 **Commit hygiene.** Check `git diff --cached --stat` before every commit; in
-a shared tree use `git commit --only -- <paths>`.
+a shared tree use `git commit --only -- <paths>`. Run `scripts/phase-name-scan --base <base>` on every implementation hand-back and fix any hits before review; read [phase-name-scan.md](phase-name-scan.md) in full for word lists and overrides.
 
 **Crash or cut-off.** If a run dies or ends without a report, read the diff,
 run the tests and judge the state yourself. Do not trust silence or a stale report.
