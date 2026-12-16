@@ -48,7 +48,7 @@ This file is a router; detail lives in `references/`. Section numbers are stable
 | `references/handoff.md` | Before a PR body or final report (§11–§12). |
 | `references/nitpicks.md` | When an audit, retro or research finds defects outside review. |
 | `references/ui.md` | Before UI briefs (screens, widgets, charts, pages) or showing UI screenshots/builds. |
-| `references/phase-name-scan.md` | Read in full when scanning diffs for leaked process words, spec ids or overrides. |
+| `references/phase-name-scan.md` | Read in full when scanning diffs for leaked process words, rollout state, spec ids or overrides. |
 
 Scripts in `scripts/`: `review-ledger` (§6), `ui-brief-check` (UI briefs), `dequirk-check` (briefs), `phase-name-scan` (naming), `bot-triage` (unanswered bot threads), `transcript-check` (cap/keepalive).
 

@@ -1,11 +1,11 @@
 #!/usr/bin/env -S python3 -I
-"""Scan a git range for build-process words, spec ids and agent names.
+"""Scan a git range for build-process words, rollout state, spec ids and agent names.
 
 Scans:
   - added and renamed file paths;
   - added lines that are comments, test names or string literals inside test names;
   - commit subjects and bodies in the range, for spec ids and agent names only; process
-  words are allowed in commit text (owner, 2026-12-16).
+  words and rollout state are allowed in commit text (owner, 2026-12-16).
 
 Ordinary code identifiers and UI strings are skipped.
 
@@ -182,6 +182,42 @@ GENERATED_SUFFIXES: tuple[str, ...] = (
     ".pb.go", "_pb2.py", ".generated.dart", ".generated.ts", ".min.js",
 )
 
+# Rollout-state rules: text saying how far a change has got rather than what the code does.
+ROLLOUT_RULE_NAMES: tuple[str, ...] = (
+    "trial",
+    "experiment",
+    "screen-only",
+    "adapted-from",
+    "commit-sha",
+    "owner-date",
+    "upstream",
+    "for-now",
+    "not-yet",
+    "until-lands",
+    "used-to",
+)
+
+# Platform, language, and technical qualifiers that legitimately precede "only" in comments.
+NON_SCREEN_ONLY_WORDS: frozenset[str] = frozenset({
+    "additive", "advisory", "android", "association", "auto", "background",
+    "band", "cached", "completed", "context", "coordinates", "corroboration",
+    "credentials", "dart", "debug", "diagnostic", "direction", "display",
+    "english", "foreground", "geometry", "gradual", "here", "info", "ios",
+    "kotlin", "linux", "local", "logging", "macos", "manual", "memory",
+    "metadata", "natural", "once", "persist", "phone", "private", "public",
+    "python", "ranking", "raw", "read", "reads", "release", "rust", "static",
+    "swift", "test", "tests", "text", "then", "watch", "web", "windows",
+    "write", "writes",
+})
+
+# Passive-voice auxiliaries and adverbs before "used to" ("is used to encrypt", "already used to bound").
+PASSIVE_USED_TO_RE = re.compile(
+    r"\b(?:is|are|was|were|be|been|being|get|gets|got|also|only|solely|merely|"
+    r"just|never|not|still|now|here|always|already|commonly|widely|typically|"
+    r"usually|directly|internally|then|later|mostly|often|sometimes)\s+$",
+    re.I,
+)
+
 
 @dataclass(frozen=True)
 class WordLists:
@@ -190,6 +226,7 @@ class WordLists:
     review_ledger_verbs: tuple[str, ...]
     model_names: tuple[str, ...]
     spec_ids: tuple[str, ...]
+    rollout_rules: tuple[str, ...]
     sources: dict[str, list[str]]
 
 
@@ -433,6 +470,7 @@ def build_word_lists(
         review_ledger_verbs=tuple(ledger_verbs),
         model_names=tuple(sorted(model_names)),
         spec_ids=tuple(spec_ids),
+        rollout_rules=ROLLOUT_RULE_NAMES,
         sources={
             "build_loop_docs": bl_terms,
             "mstack_lexicon_process": lex_process,
@@ -1258,12 +1296,87 @@ class Scanner:
         else:
             self._custom_spec_re = None
 
+        # 6. Rollout-state shapes (comments and test names; never commit messages).
+        # Ordered so compound phrases like "Adapted from <sha>" win over bare SHA tokens.
+        self._rollout_res: list[tuple[str, re.Pattern[str]]] = [
+            # trial / experiment as a label of the change (never domain trials/studies/H10 experiments)
+            ("trial", re.compile(
+                r"\(\s*(trial)(?=\s*[,):;—–-]|\s*\))"
+                r"|\[\s*(trial)(?=\s*[,:\];—–-]|\s*\])"
+                r"|\b(trial\s+(?:only|branch|rollout|build|version|impl(?:ementation)?|code|copy|flag|screen|prototype))\b",
+                re.I,
+            )),
+            ("trial", re.compile(r"(?:^|[—–-]\s*)(TRIAL)(?=\s*[:(\n]|$)")),
+            ("experiment", re.compile(
+                r"\(\s*(experiment)(?=\s*[,):;—–-]|\s*\))"
+                r"|\[\s*(experiment)(?=\s*[,:\];—–-]|\s*\])"
+                r"|\b((?:[A-Za-z][A-Za-z0-9-]*\s+)?experiment)(?=\s*(?:\([^)]*\))?\s*:)"
+                r"|\b(this\s+experiment)\b"
+                r"|\b(the\s+(?:quiet|new|current|loading|pairing|rejected|flag(?:ged)?)\s+experiment)\b"
+                r"|\b(the\s+experiment)\b"
+                r"|\b(experiment\s+(?:only|branch|rollout|flag|mode|harness|build|version|code))\b",
+                re.I,
+            )),
+            ("experiment", re.compile(r"(?:^|[—–-]\s*)(EXPERIMENT)\b|\b(EXPERIMENT)\s*(?:\(|:)")),
+            # "<Screen> only" scoping a rollout (clause-ending, never "Vitals only swaps..." or "Android only")
+            ("screen-only", re.compile(
+                r"\b((?:this|one|first|single|[A-Z][a-zA-Z0-9]+)\s+(?:screen|tab|page|view)\s+only)(?=[).,;:!?—–-]|$)"
+                r"|\b(only\s+on\s+(?:the\s+)?[A-Z][a-z]{2,20}\s+(?:screen|tab|page|view))(?=[).,;:!?—–-]|$)"
+                r"|(?:\(|,\s*|[—–]\s*)([A-Z][a-z]{2,20}\s+only)(?=[).,;:!?—–-]|$)"
+            )),
+            # "adapted from <sha|branch|commit|PR>"
+            ("adapted-from", re.compile(
+                r"\b((?:adapted|copied|ported|lifted|taken|extracted|derived)\s+from\s+"
+                r"(?:[0-9a-f]{7,40}|(?:the\s+)?(?:branch|commit|pr\s*#?\d+)))\b",
+                re.I,
+            )),
+            # bare commit SHA in a comment
+            ("commit-sha", re.compile(r"(?<![A-Za-z0-9_#x-])([0-9a-f]{7,40})(?![A-Za-z0-9_…-])")),
+            # "(owner, <date>)" / "owner <date>" / "per owner" attributions (never "Owner:" state header)
+            ("owner-date", re.compile(
+                r"(\(\s*owner\s*,?\s*20\d\d-\d\d-\d\d\s*\))"
+                r"|\b(owner\s*,?\s*20\d\d-\d\d-\d\d)\b"
+                r"|\b(per\s+owner)\b",
+                re.I,
+            )),
+            # "upstream" as a release/branch state (never dataflow "merged upstream" or "upstream bug")
+            ("upstream", re.compile(
+                r"\b((?:off|on|disabled|enabled)\s+by\s+default\s+upstream)\b"
+                r"|\b(pending\s+upstream(?:\s+(?:review|merge|pr|release))?)\b"
+                r"|\b((?:not\s+yet|already|still)\s+(?:in|on)\s+upstream)\b"
+                r"|\b(upstream\s+(?:main|master|branch|release|pr))\b"
+                r"|\b((?:ships?|land(?:s|ed)?|merg(?:es|ed))\s+(?:to|into|in)\s+upstream)\b",
+                re.I,
+            )),
+            # "for now" temporary scope (never quoted UI copy like "Skip for now")
+            ("for-now", re.compile(r"\b(for\s+now)\b", re.I)),
+            # "not yet" rollout state (never runtime "not yet valid" / "not yet open")
+            ("not-yet", re.compile(
+                r"\b(not\s+yet\s+(?:implemented|supported|wired|migrated|ported|converted|"
+                r"enabled|shipped|landed|merged|on\s+main|on\s+master|in\s+main|upstream|"
+                r"built|hooked\s+up|switched\s+over|rolled\s+out|flipped))\b",
+                re.I,
+            )),
+            # "until ... lands/ships/merges" for delivery artifacts (never async "until the read lands")
+            ("until-lands", re.compile(
+                r"\b(until\b[^.;\n]{0,45}\b(?:ships?|merges?))\b"
+                r"|\b(until\s+(?:the\s+|this\s+|that\s+|a\s+|an\s+)?(?:[a-z0-9_-]+\s+){0,3}"
+                r"(?:pr|pull\s+request|branch|patch|refactor|migration|rewrite|rework|change|"
+                r"feature|phase|step|stack|ticket|issue|upstream|clean-?up|#\d+)\s+lands?)\b",
+                re.I,
+            )),
+            # "used to <verb>" history narration (case-sensitive on lowercase "used"; excludes passive voice)
+            ("used-to", re.compile(r"\b(used\s+to\s+[a-z]+)\b")),
+        ]
+
     def _is_repo_allowed(self, token: str, canonical: str = "") -> bool:
         t = " ".join(token.strip("()[] ").lower().split())
         if t in self.repo_allowed:
             return True
-        if canonical and canonical.lower() in self.repo_allowed:
-            return True
+        if canonical:
+            canon_low = canonical.lower()
+            if canon_low in self.repo_allowed or canon_low.replace("-", " ") in self.repo_allowed:
+                return True
         # Also check constituent words for hyphenated/parenthetical forms like "(pilot)"
         stripped = re.sub(r"[^a-z0-9\s-]", "", t).strip()
         if stripped and stripped in self.repo_allowed:
@@ -1324,6 +1437,48 @@ class Scanner:
         # In BYOK LLM provider code/comments/tests, skip when discussing API providers/keys/endpoints?
         # Keep model hits strict for Co-Authored-By and build-loop notes; let repo lexicon /
         # .phase-name-scan / inline allow handle projects that legitimately mention LLM names.
+        return False
+
+    def _is_false_rollout_hit(self, canonical: str, token: str, text: str, start: int, end: int) -> bool:
+        left = text[:start]
+        if re.search(r"(?:https?://|doi:)\S*$", left, re.I):
+            return True
+
+        if canonical == "screen-only":
+            first_word = token.split()[0].lower()
+            if first_word in NON_SCREEN_ONLY_WORDS:
+                return True
+
+        elif canonical == "adapted-from":
+            last_tok = token.split()[-1]
+            # If the target looks like lowercase hex (not "branch"/"commit"/"PR"),
+            # require both a digit and a-f so ordinary English words like "decoded" don't match.
+            if re.fullmatch(r"[0-9a-f]{7,40}", last_tok) and not (
+                re.search(r"[0-9]", last_tok) and re.search(r"[a-f]", last_tok)
+            ):
+                return True
+
+        elif canonical == "commit-sha":
+            if not (re.search(r"[0-9]", token) and re.search(r"[a-f]", token)):
+                return True
+            # Skip 32-bit BLE SIG base-UUID prefixes like 0000180d, 00002a37.
+            if re.fullmatch(r"0000[0-9a-f]{4}", token):
+                return True
+            # Skip truncated UUID prefixes like 6e40fff0… or 6e40fff0...
+            if text[end:].startswith(("…", "...")):
+                return True
+
+        elif canonical == "for-now":
+            # Skip UI copy references like "Skip for now" or quoted labels.
+            if re.search(r"\bskip\s+$", left, re.I):
+                return True
+            if (left.count('"') % 2 == 1) or (left.count("'") % 2 == 1):
+                return True
+
+        elif canonical == "used-to":
+            if PASSIVE_USED_TO_RE.search(left):
+                return True
+
         return False
 
     def scan_text(
@@ -1392,6 +1547,21 @@ class Scanner:
                 tok = m.group(0)
                 record(tok, "spec", tok, m.start(), m.end())
 
+        # 6. Rollout-state shapes (file comments and test names; never commit messages)
+        if kind != "commit":
+            for canonical, rx in self._rollout_res:
+                for m in rx.finditer(text):
+                    tok = m.group(0)
+                    s, e = m.start(), m.end()
+                    for idx in range(1, (rx.groups or 0) + 1):
+                        if m.group(idx) is not None:
+                            tok = m.group(idx)
+                            s, e = m.start(idx), m.end(idx)
+                            break
+                    if self._is_false_rollout_hit(canonical, tok, text, s, e):
+                        continue
+                    record(tok, "rollout", canonical, s, e)
+
         return hits
 
     def scan_path(self, rel_path: str) -> list[Hit]:
@@ -1422,7 +1592,7 @@ class Scanner:
                 tok = m.group(0)
                 emit(tok, "process", tok.lower())
 
-        # Path-specific phase/process tokens: phase7, phase8, pilot, slice1, _red_test, _green_test
+        # Path-specific phase/process/rollout tokens: phase7, pilot, slice1, trial1, experiment1
         for tok in tokens:
             low = tok.lower()
             if re.fullmatch(r"phase\d+[a-z]?", low):
@@ -1431,6 +1601,10 @@ class Scanner:
                 emit(tok, "spec", tok)
             elif low == "pilot" or re.fullmatch(r"pilot\d+", low):
                 emit(tok, "process", "pilot")
+            elif re.fullmatch(r"trial\d+", low):
+                emit(tok, "rollout", "trial")
+            elif re.fullmatch(r"experiment\d+", low):
+                emit(tok, "rollout", "experiment")
             elif re.fullmatch(r"q-\d+", low):
                 emit(tok, "spec", tok)
             elif re.fullmatch(r"r[1-9]", low) and "test" in [t.lower() for t in tokens]:
@@ -1482,10 +1656,10 @@ class Scanner:
             text = raw_line
             if lineno == 1:
                 text = re.sub(r"^(?:fix|feat|test|docs|chore|perf|refactor|build|ci|style|wip)(?=[(:])", "", text, count=1)
-            # Process words are welcome in commit text; spec ids and agent names are not
+            # Process words and rollout state are allowed in commit text; spec ids and agent names are not
             # (owner, 2026-12-16: "spec phases don't belong here, but process phases can be beneficial").
             hits.extend(h for h in self.scan_text(path, lineno, text, raw_line.strip(), "commit")
-                        if h.list != "process")
+                        if h.list not in ("process", "rollout"))
         return hits
 
 
@@ -1543,7 +1717,7 @@ def scan_repo(
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="phase-name-scan",
-        description="Scan a git range for build-process words, spec ids and agent names.",
+        description="Scan a git range for build-process words, rollout state, spec ids and agent names.",
         allow_abbrev=False,
     )
     parser.add_argument(
@@ -1651,6 +1825,7 @@ def main(argv: list[str] | None = None) -> int:
             print("process (contextual):", ", ".join(word_lists.process_contextual))
             print("review-ledger verbs:", ", ".join(word_lists.review_ledger_verbs))
             print("models (spec):", ", ".join(word_lists.model_names))
+            print("rollout:", ", ".join(word_lists.rollout_rules))
             if word_lists.spec_ids:
                 print("spec file ids:", ", ".join(word_lists.spec_ids))
         return 0
