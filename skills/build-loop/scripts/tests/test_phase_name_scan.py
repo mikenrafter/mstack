@@ -378,6 +378,281 @@ class PhaseNameScanFixturesTest(unittest.TestCase):
             self.assertEqual(_run_scan(repo, "--base", "no-such-ref").returncode, 2)
             self.assertEqual(_run_scan(repo, "main..HEAD", "--base", "main").returncode, 2)
 
+    def test_rollout_flags_comments_and_test_names_never_commits(self):
+        # WHY: rollout-state text ("trial, Home only", "Everything-quiet experiment",
+        # "Adapted from <sha>", "(owner, <date>)", "Off by default upstream",
+        # "for now", "not yet implemented", "until ... lands", "used to ...") tells
+        # how far a change has got rather than what the code does, and belongs out
+        # of code/comments/test names while remaining legal in commit messages.
+        # catches: missing any rollout-state shape or falsely scanning commit messages for rollout
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _init_repo(Path(tmp))
+            base = _git(repo, "rev-parse", "HEAD").strip()
+            _commit_file(
+                repo,
+                "lib/ui2/skeleton/shown.dart",
+                "// THE APP'S DISPLAY LAYER FOR LOADED VALUES (trial, Home only).\nclass Shown {}\n",
+                "Trial one loading interface on Home (for now, adapted from dc8eb0dfb, until PR lands)",
+            )
+            _commit_file(
+                repo,
+                "lib/ui2/skeleton/load_cause.dart",
+                "\n".join([
+                    "/// text, per-figure fades. Off by default upstream; off, screens converted",
+                    "/// Everything-quiet experiment (Q-1): after the first accepted value, no",
+                    "enum LoadCause { sync }",
+                ]) + "\n",
+                "feat: add load cause (owner, 2026-12-16) used to fall back",
+            )
+            _commit_file(
+                repo,
+                "lib/ui2/screens/home_load.dart",
+                "/// Home's reads, in one place (owner, 2026-12-16): one load model per screen.\nclass HomeLoad {}\n",
+                "feat: add home load model (not yet on main)",
+            )
+            _commit_file(
+                repo,
+                "test/loading_quiet_day_test.dart",
+                "\n".join([
+                    "void main() {",
+                    "  // why: the quiet experiment cannot relabel yesterday's accepted figure as",
+                    "  // (owner Q-20). Adapted from dc8eb0dfb's test, Home only.",
+                    "  test('Home quiet day removes stale figures', () {});",
+                    "}",
+                ]) + "\n",
+                "test: witness quiet flag on Home",
+            )
+            _commit_file(
+                repo,
+                "test/loading_unkeyed_region_test.dart",
+                "\n".join([
+                    "// A region under a ShownScope with no section key used to fall back to the",
+                    "// unmasked legacy path without a word.",
+                    "void main() {}",
+                ]) + "\n",
+                "test: assert unkeyed regions",
+            )
+            _commit_file(
+                repo,
+                "lib/data/notes.dart",
+                "\n".join([
+                    "// LOGGING ONLY for now: no notification.",
+                    "// Adapter not yet implemented for second hardware revision.",
+                    "// Keeps the shim until the migration lands.",
+                    "// Keeps the shim until #42 merges.",
+                    "// Fixed after commit 1f85b10 returned null.",
+                    "// Sleep tab only.",
+                    "int note() => 1;",
+                ]) + "\n",
+                "chore: notes",
+            )
+            _commit_file(
+                repo,
+                "test/rollout_name_test.dart",
+                "void main() {\n  test('for now skips pass until branch ships', () {});\n}\n",
+                "test: rollout name check",
+            )
+
+            proc = _run_scan(repo, "--base", base, "--json")
+            self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+            hits = json.loads(proc.stdout)["hits"]
+
+            # Commit messages must never emit rollout hits (and none of these carry spec ids).
+            commit_hits = [h for h in hits if h["kind"] == "commit"]
+            self.assertEqual(commit_hits, [], commit_hits)
+
+            rollout_hits = {(h["path"], h["line"], h["word"]) for h in hits if h["list"] == "rollout"}
+            self.assertIn(("lib/ui2/skeleton/shown.dart", 1, "trial"), rollout_hits)
+            self.assertIn(("lib/ui2/skeleton/shown.dart", 1, "Home only"), rollout_hits)
+            self.assertIn(("lib/ui2/skeleton/load_cause.dart", 1, "Off by default upstream"), rollout_hits)
+            self.assertIn(("lib/ui2/skeleton/load_cause.dart", 2, "Everything-quiet experiment"), rollout_hits)
+            self.assertIn(("lib/ui2/screens/home_load.dart", 1, "(owner, 2026-12-16)"), rollout_hits)
+            self.assertIn(("test/loading_quiet_day_test.dart", 2, "the quiet experiment"), rollout_hits)
+            self.assertIn(("test/loading_quiet_day_test.dart", 3, "Adapted from dc8eb0dfb"), rollout_hits)
+            self.assertIn(("test/loading_quiet_day_test.dart", 3, "Home only"), rollout_hits)
+            self.assertIn(("test/loading_unkeyed_region_test.dart", 1, "used to fall"), rollout_hits)
+            self.assertIn(("lib/data/notes.dart", 1, "for now"), rollout_hits)
+            self.assertIn(("lib/data/notes.dart", 2, "not yet implemented"), rollout_hits)
+            self.assertIn(("lib/data/notes.dart", 3, "until the migration lands"), rollout_hits)
+            self.assertIn(("lib/data/notes.dart", 4, "until #42 merges"), rollout_hits)
+            self.assertIn(("lib/data/notes.dart", 5, "1f85b10"), rollout_hits)
+            self.assertIn(("lib/data/notes.dart", 6, "Sleep tab only"), rollout_hits)
+
+            test_name_rollout = {(h["path"], h["word"]) for h in hits if h["kind"] == "test_name" and h["list"] == "rollout"}
+            self.assertIn(("test/rollout_name_test.dart", "for now"), test_name_rollout)
+            self.assertIn(("test/rollout_name_test.dart", "until branch ships"), test_name_rollout)
+
+            # Existing spec hits on the same lines must still be reported alongside rollout hits.
+            spec_words = {(h["path"], h["word"]) for h in hits if h["list"] == "spec"}
+            self.assertIn(("lib/ui2/skeleton/load_cause.dart", "Q-1"), spec_words)
+            self.assertIn(("test/loading_quiet_day_test.dart", "Q-20"), spec_words)
+
+    def test_rollout_cleaned_comments_and_domain_uses_produce_zero_hits(self):
+        # WHY: domain uses ("a multi-key trial", "the simultaneous-H10 experiment",
+        # "a trial comparing detailed logs", haptic probe trials, runtime "not yet valid",
+        # "until the read lands", passive "is used to", BLE UUIDs, "Android only",
+        # "Vitals only swaps...") and cleaned comments must not trigger false hits.
+        # catches: overly broad rollout regexes firing on domain prose or clean code
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _init_repo(Path(tmp))
+            base = _git(repo, "rev-parse", "HEAD").strip()
+            _commit_file(
+                repo,
+                "lib/ui2/skeleton/shown.dart",
+                "\n".join([
+                    "// THE APP'S DISPLAY LAYER FOR LOADED VALUES.",
+                    "/// A legacy refresh keeps its retained value current until the read lands.",
+                    "class Shown {}",
+                ]) + "\n",
+                "feat: clean shown display layer",
+            )
+            _commit_file(
+                repo,
+                "lib/ui2/skeleton/load_cause.dart",
+                "\n".join([
+                    "/// text, per-figure fades. Off by default; off, screens converted",
+                    "/// Quiet after the first load: once a section has an accepted value, no",
+                    "enum LoadCause { sync }",
+                ]) + "\n",
+                "feat: clean load cause comments",
+            )
+            _commit_file(
+                repo,
+                "lib/ui2/screens/home_load.dart",
+                "\n".join([
+                    "/// Home's reads, in one place: one load model per screen.",
+                    "/// Owner: this model owns Home's request state (day, days, token, sections).",
+                    "// Vitals only swaps recovery and strain for resting HR and HRV.",
+                    "// This screen only draws what it published.",
+                    "class HomeLoad {}",
+                ]) + "\n",
+                "feat: clean home load model",
+            )
+            _commit_file(
+                repo,
+                "lib/ui2/skeleton/async_section.dart",
+                "// where render geometry is not yet valid (a sliver child has no position).\nclass AsyncSection {}\n",
+                "feat: check geometry after frame",
+            )
+            _commit_file(
+                repo,
+                "lib/domain_uses.dart",
+                "\n".join([
+                    "// BLE pairing runs a multi-key trial before giving up.",
+                    "// Confirmed in the simultaneous-H10 experiment, second reason to happen.",
+                    "// A meal with no macros is valid: a trial comparing detailed logs.",
+                    "/// Executed — three controlled trials, 2026-08-19/20, plus zero event-57s.",
+                    "// Direct trial of per-subject personalization for wrist-PPG staging.",
+                    "/// One trial: [commands] single buzzes, [spacingMs] apart.",
+                    "/// Rest after every trial: the motor cools, and trials do not overlap.",
+                    "/// Two that did score is quietly a different experiment with different variance.",
+                    "// Used to validate input bounds; the key is used to encrypt the payload.",
+                    "// Channels are merged upstream (`pinetime.dart`) with no marker.",
+                    "// Android only: iOS exposes no unpair API. Tests only.",
+                    "// Onboarding offers \"Skip for now\" as the only way back.",
+                    "// BLE UUIDs 0000180d, 6e40fff0…, fd4b0001-0000, hex 0x1a2b3c4d, color #1a2b3c4d.",
+                    "// Reference https://example.com/commits/1a2b3c4d and doi:10.1371/journal.pone.0169616.",
+                    "int ok() => 1;",
+                ]) + "\n",
+                "Trial one loading interface on Home (for now, until PR lands)",
+            )
+            _commit_file(
+                repo,
+                "test/loading_quiet_day_test.dart",
+                "\n".join([
+                    "void main() {",
+                    "  // why: quiet loading must never relabel yesterday's accepted figure as",
+                    "  test('a Slow inside a keyed Slow takes its section, one mask only', () {});",
+                    "  test('groups readings by owner', () {});",
+                    "}",
+                ]) + "\n",
+                "test: clean quiet day and owner grouping tests",
+            )
+
+            proc = _run_scan(repo, "--base", base)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertEqual(proc.stdout.strip(), "")
+
+    def test_rollout_honors_lexicon_config_inline_and_cli_overrides(self):
+        # WHY: rollout hits must obey the exact same four override paths as process
+        # and spec hits, and bare inline markers without a reason must still fail.
+        # catches: bypassing repo_allowed, inline allow, or --allow for rollout hits
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _init_repo(Path(tmp))
+            base = _git(repo, "rev-parse", "HEAD").strip()
+            _commit_file(
+                repo,
+                "lib/a.dart",
+                "\n".join([
+                    "// Keep fallback for now // phase-name-scan: allow staged migration",
+                    "// phase-name-scan: allow pinned commit hash",
+                    "// Verified against commit 1f85b10 on hardware.",
+                    "// phase-name-scan: allow",
+                    "// Keep shim until the refactor lands.",
+                    "// Off by default upstream; legacy path.",
+                    "// Display layer (trial).",
+                    "int a() => 1;",
+                ]) + "\n",
+                "feat: add rollout notes",
+            )
+            # Without repo config, lexicon, or --allow: lines 5, 6 and 7 must fail;
+            # lines 1 and 3 are inline-allowed, while line 4's bare marker is ignored.
+            first = _run_scan(repo, "--base", base, "--json")
+            self.assertEqual(first.returncode, 1, first.stdout)
+            words = {(h["line"], h["list"], h["word"]) for h in json.loads(first.stdout)["hits"]}
+            self.assertEqual(
+                words,
+                {
+                    (5, "rollout", "until the refactor lands"),
+                    (6, "rollout", "Off by default upstream"),
+                    (7, "rollout", "trial"),
+                },
+            )
+
+            # Project lexicon allows `trial` automatically.
+            _commit_file(
+                repo,
+                "docs/lexicon.md",
+                "# Lexicon\n\n- **Trial** — a single controlled hardware probe run.\n",
+                "docs: define trial in project lexicon",
+            )
+            lex = _run_scan(repo, "--base", base, "--json")
+            self.assertEqual(lex.returncode, 1, lex.stdout)
+            words_lex = {(h["line"], h["word"]) for h in json.loads(lex.stdout)["hits"]}
+            self.assertEqual(
+                words_lex,
+                {
+                    (5, "until the refactor lands"),
+                    (6, "Off by default upstream"),
+                },
+            )
+
+            # `.phase-name-scan` can allow a rollout canonical category ("upstream").
+            _commit_file(repo, ".phase-name-scan", "upstream\n", "chore: allow upstream")
+            second = _run_scan(repo, "--base", base, "--json")
+            self.assertEqual(second.returncode, 1, second.stdout)
+            words2 = {(h["line"], h["word"]) for h in json.loads(second.stdout)["hits"]}
+            self.assertEqual(words2, {(5, "until the refactor lands")})
+
+            # CLI `--allow` suppresses the remaining rollout hit.
+            third = _run_scan(repo, "--base", base, "--allow", r"until the refactor lands")
+            self.assertEqual(third.returncode, 0, third.stdout + third.stderr)
+
+    def test_list_words_includes_rollout_list(self):
+        # WHY: callers inspecting derived rules via `--list-words` (plain or JSON)
+        # need visibility into the rollout rule set alongside process and spec.
+        # catches: omitting rollout rules from `--list-words`
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _init_repo(Path(tmp))
+            plain = _run_scan(repo, "--list-words")
+            self.assertEqual(plain.returncode, 0, plain.stderr)
+            self.assertIn("rollout:", plain.stdout)
+            js = _run_scan(repo, "--list-words", "--json")
+            self.assertEqual(js.returncode, 0, js.stderr)
+            data = json.loads(js.stdout)
+            self.assertIn("rollout_rules", data)
+            self.assertGreaterEqual(len(data["rollout_rules"]), 8)
+
 
 if __name__ == "__main__":
     unittest.main()
