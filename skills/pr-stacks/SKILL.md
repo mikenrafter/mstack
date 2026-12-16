@@ -76,11 +76,9 @@ research/16 proposed a one-week jj trial; a stack is a good place to run it.
 Use [small-change](../small-change/SKILL.md) to classify the diff and choose review depth.
 
 **Limit: 4,000 changed lines per PR without a stack plan (owner, 2026-11-18).**
-The limit applies to each split section: every PR in a stack is measured on its own
-diff against the layer below it, never the feature's total (owner, 2026-12-16). A feature
-over 4,000 lines splits into more stacked layers; that is not a size problem to ask about.
-Test: a 6,700-line screens change ships as two stacked PRs of 3,546 and 3,157 lines with
-no size question to the owner.
+The limit is per split section: each stacked PR is measured against the layer below it,
+never the feature's total (owner, 2026-12-16). Bigger features split further, without asking.
+Test: 6,700 screen lines ship as stacked PRs of 3,546 and 3,157 with no size question.
 The limit only goes down. Raising it needs the owner's written reason in
 `limit.json`.
 
@@ -90,7 +88,7 @@ Before filing any PR run:
 python3 -I <this skill>/scripts/pr-size check --base origin/main
 ```
 
-It counts additions and deletions, skipping lockfiles, snapshots, generated files and translation catalogs. ARB, gettext and Apple string catalogs are excluded; JSON/YAML catalogs are excluded under `locale`, `locales`, `l10n`, `i18n` or `translations`, as are Android `res/values*/strings.xml` catalogs. Executable code still counts, including localization adapters; unrelated JSON/YAML data still counts. Thus 4,600 changed lines including 700 catalog lines counts as 3,900 and passes; with only 500 catalog lines it counts as 4,100 and fails (without a stack plan).
+It counts changed lines minus generated files and translation catalogs; read [size counting](references/size-counting.md) in full when a count surprises you.
 
 Over-limit diffs need a `## Stack` section. Over the limit: split it, or ask the owner.
 If the owner waves it through, record it:
