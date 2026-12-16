@@ -39,10 +39,11 @@ Check Boat capacity under the [Boat skill](../boat/SKILL.md), which covers sandb
 resources, starts and credit; read it in full when using Boat. Use `boat list`, `boat info ID`,
 `boat billing status` and the sandbox's saved run/process state. Capacity means a sandbox
 can take this job now, including an allowed start; a running sandbox alone proves nothing.
-If any heavy job is already running or queued locally and Boat has capacity, send the new
-heavy job to Boat. Do not stack local heavy jobs while usable Boat capacity sits idle.
-Serialize your placement decisions and submissions; recheck just before submission if the
-brief's snapshot is stale. Independent orchestrators can still race: this check reserves no capacity.
+If any job is running or queued locally (count every active job, since qex has no heavy
+label) and Boat has capacity, send the new heavy job to Boat. When no job is running or queued
+locally, run it locally through qex. Do not stack local heavy jobs while usable Boat capacity sits idle.
+Serialize your placement decisions and submissions, and rerun the helper immediately before
+each submission; record the line from that run. Independent orchestrators can still race: this check reserves no capacity.
 
 Run `scripts/placement --boat bx_ID` after verifying that sandbox's capacity, or
 `--boat-unavailable "reason with measured limit"`. It reads live qex JSON, checks the host,
@@ -52,6 +53,8 @@ Copy the line into the brief and plan/ledger, alongside the job ID:
 ```text
 placement: boat bx_ID (local qex: 1 running, 2 queued; all active jobs counted)
 placement: local (local qex: 0 running, 0 queued; all active jobs counted)
+placement: local (local qex: 0 running, 1 queued; all active jobs counted; Boat unavailable: credit 0, no sandbox can start)
+placement: local (local qex: 1 running, 0 queued; all active jobs counted; orchestrator exception: DB copy 12m > remaining local wait 3m)
 ```
 
 If Boat is unavailable, record why and use local qex only on an eligible host, retaining
@@ -61,7 +64,9 @@ that dependency and records a proposed exception; the orchestrator decides befor
 Staying local is also allowed when measured state-transfer/setup time exceeds the remaining
 local wait. Record both estimates and the reason, for example
 `--local-exception "DB copy 12m > remaining local wait 3m"`; this option requires the
-orchestrator's decision and cannot waive a host ban. A standalone agent owns both roles.
+orchestrator's decision and cannot waive a host ban. A device exception needs no time
+estimates: name the device, for example `--local-exception "needs the USB phone on this host"`.
+The helper recognizes only the capable hosts listed above; on any other host it refuses local placement. A standalone agent owns both roles.
 
 ## Compile before a remote capture
 
