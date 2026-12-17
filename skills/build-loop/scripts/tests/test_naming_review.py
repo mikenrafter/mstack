@@ -195,3 +195,18 @@ class ReviewHistoryTests(RepositoryFixture):
             rows=HistoryIndex(self.root,'main','2026-12-17T00:00:00Z',self.cache).attach(python_declarations(source,'a.py'),parser)
         self.assertTrue(rows[0]['history']['override_request'])
         self.assertIn('timed out',rows[0]['history']['reason'])
+
+    # why: normalized age proof survives comments but cannot multiply across anonymous siblings.
+    # catches: offset-dependent history and sharing one old callback vote across duplicates.
+    def test_anonymous_history_is_stable_and_conservative(self):
+        from naming_check.history import HistoryIndex
+        from naming_check.adapters import python_declarations
+        source='def collect():\n    return lambda data: data\n'
+        self.commit(source,'2026-12-01T00:00:00Z')
+        index=HistoryIndex(self.root,'main','2026-12-17T00:00:00Z',self.cache)
+        shifted=python_declarations('# comment\n'+source,'a.py')
+        result=index.attach(shifted,self.parse)
+        self.assertTrue(next(r for r in result if r['name']=='data')['history']['eligible'])
+        duplicated=python_declarations('def collect():\n    first = lambda data: data\n    return lambda data: data\n','a.py')
+        result=index.attach(duplicated,self.parse)
+        self.assertTrue(all(not r['history']['eligible'] for r in result if r['name']=='data'))
