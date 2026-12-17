@@ -330,3 +330,15 @@ class ReviewHistoryTests(RepositoryFixture):
         self.assertEqual(target.read_bytes(),original)
         self.assertEqual(json.loads(proposal.read_text())['rule_version'],'4')
         self.assertTrue(json.loads(proposal.read_text())['findings'])
+
+    # why: policy and documentation files are not unsupported programming languages.
+    # catches: reporting ordinary project metadata as missing adapter coverage.
+    def test_noncode_files_do_not_inflate_unsupported_count(self):
+        from naming_check.cli import inventory
+        self.commit('frame = 1\n','2026-12-01T00:00:00Z')
+        for name in ('notes.md','config.yml','state.json','pubspec.lock'):
+            (self.root/name).write_text('{}\n')
+        self.git('add','.');self.git('commit','-m','metadata',date='2026-12-02T00:00:00Z')
+        with patch('naming_check.cli.analyze',return_value=[]):
+            _,coverage,_=inventory(self.root,'HEAD',['*'],[])
+        self.assertEqual(coverage['unsupported'],0)
