@@ -13,6 +13,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -20,6 +21,36 @@ import urllib.request
 
 class BadNumber(ValueError):
     pass
+
+
+def subject_emoji(value):
+    """Parse one non-ASCII grapheme, including emoji modifiers, flags and ZWJ sequences."""
+    error = "--emoji must be a single non-ASCII grapheme"
+    if not isinstance(value, str) or not value or value.isascii():
+        raise BadNumber(error)
+    if re.fullmatch(r"[\U0001f1e6-\U0001f1ff]{2}|[0-9#*]\ufe0f?\u20e3", value):
+        return value
+    parts = value.split("\u200d")
+    for part in parts:
+        if not part:
+            raise BadNumber(error)
+        base = part[0]
+        category = unicodedata.category(base)
+        if (base.isascii() or not base.isprintable() or base.isspace()
+                or category[0] in "CM"
+                or "\U0001f1e6" <= base <= "\U0001f1ff"
+                or "\U0001f3fb" <= base <= "\U0001f3ff"):
+            raise BadNumber(error)
+        if len(parts) > 1 and not (category == "So" and
+                ("\u2300" <= base <= "\u27ff" or "\U0001f000" <= base <= "\U0001faff")):
+            raise BadNumber(error)
+        tail = part[1:]
+        if re.fullmatch(r"[\U000e0020-\U000e007e]+\U000e007f", tail):
+            continue
+        if any(unicodedata.category(char)[0] != "M"
+               and not "\U0001f3fb" <= char <= "\U0001f3ff" for char in tail):
+            raise BadNumber(error)
+    return value
 
 
 def session_id(value):
@@ -152,13 +183,16 @@ class Queue:
                 source = event.get("m")
                 if source is not None:
                     number(source, message=True)
+                emoji = {"emoji": subject_emoji(event["emoji"])} if "emoji" in event else {}
                 self.items[n] = {"n": n, "t": timestamp, "text": event["text"],
-                                 "m": source, "status": "open", "note": None, "why": None}
+                                 "m": source, "status": "open", "note": None, "why": None, **emoji}
                 self.order.append(n)
                 if source:
                     self.filed.add(source)
             elif n in self.items:
-                if op in ("start", "done", "drop", "reopen"):
+                if op == "edit":
+                    self.items[n]["emoji"] = subject_emoji(event["emoji"])
+                elif op in ("start", "done", "drop", "reopen"):
                     item = self.items[n]
                     item["status"] = {"start": "running", "done": "done",
                                       "drop": "dropped", "reopen": "open"}[op]
@@ -379,7 +413,7 @@ def sync_t3(queue):
         for n in queue.order:
             item = queue.items[n]
             if item["status"] in statuses:
-                items.append({"id": f"wq-{n}", "text": one_line(item["text"].strip(T3_TRIM_CHARS), T3_QUEUE_TEXT_LIMIT),
+                items.append({"id": f"wq-{n}", "text": one_line(item_subject(item).strip(T3_TRIM_CHARS), T3_QUEUE_TEXT_LIMIT),
                               "status": statuses[item["status"]]})
         items.extend({"id": f"wq-{message['m']}", "text": one_line(message["text"].strip(T3_TRIM_CHARS), T3_QUEUE_TEXT_LIMIT), "status": "todo"}
                      for message in queue.unfiled())
@@ -476,9 +510,13 @@ def one_line(text, limit=None):
     return text if limit is None or len(text) <= limit else text[:limit - 1] + "…"
 
 
+def item_subject(item):
+    return f"{item['emoji']} {item['text']}" if item.get("emoji") else item["text"]
+
+
 def item_line(item, limit=None):
     source = f" ({item['m']})" if item["m"] else ""
-    return one_line(f"#{item['n']} [{item['status']} {age(item['t'])}] {item['text']}{source}", limit)
+    return one_line(f"#{item['n']} [{item['status']} {age(item['t'])}] {item_subject(item)}{source}", limit)
 
 
 def message_line(message):
@@ -575,7 +613,7 @@ function itemHTML(it,position,comments,tab,generatedAt){
  return `<article class="item" style="--c:${COLOUR[it.status]}" data-n="${it.n}">
   <div class="row spread"><div class="row"><span class="handle" title="drag to reorder" data-drag="${it.n}">⠿</span><b>#${it.n}</b>${chip(it.status)}${it.m?`<span class="chip">from ${esc(it.m)}</span>`:""}<span class="chip">${age}</span>${comments.length?`<span class="chip">💬 ${comments.length}</span>`:""}</div>
    <div class="row"><button data-up="${it.n}" aria-label="move #${it.n} up">↑</button><button data-down="${it.n}" aria-label="move #${it.n} down">↓</button></div></div>
-  <p class="text">${esc(it.text)}</p>
+  <p class="text">${it.emoji?esc(it.emoji)+" ":""}${esc(it.text)}</p>
   <div class="stepper">${STATUSES.map(s=>`<button class="${it.status===s?"on":""}" data-set="${it.n}" data-s="${s}">${s}</button>`).join("")}</div>
   <div class="tabs" role="tablist">${["details","comments","history"].map(t=>`<button role="tab" aria-selected="${tab===t}" data-tab="${it.n}" data-t="${t}">${t[0].toUpperCase()+t.slice(1)}${t==="comments"&&comments.length?` (${comments.length})`:""}</button>`).join("")}</div>
   <div class="pane">${pane}</div>
@@ -677,7 +715,7 @@ new ResizeObserver(send).observe(document.documentElement);document.addEventList
 def snapshot(queue, now):
     """CLAIM(board-snapshot): every item in queue order, closing reasons included [test_workq_board]."""
     items = [{"n": n, "order": position, **{key: queue.items[n][key] for key in
-              ("text", "m", "status", "note", "why", "t")}}
+              ("text", "m", "status", "note", "why", "t", "emoji") if key in queue.items[n]}}
              for position, n in enumerate(queue.order, 1)]
     return {"workq": 1, "generated_at": now, "items": items}
 
@@ -778,7 +816,11 @@ def parser():
         commands.add_parser(command)
     add = commands.add_parser("add")
     add.add_argument("--from", dest="source")
+    add.add_argument("--emoji", help="one subject emoji")
     add.add_argument("text", nargs="+")
+    edit = commands.add_parser("edit", help="change an item's subject emoji")
+    edit.add_argument("number")
+    edit.add_argument("--emoji", required=True, help="one subject emoji")
     listing = commands.add_parser("list")
     listing.add_argument("--all", action="store_true")
     board = commands.add_parser("board", help="read-only snapshot of the queue, optionally as a page")
@@ -802,6 +844,8 @@ def main():
             data()
             return 0
         args = parser().parse_args()
+        if args.command in ("add", "edit") and args.emoji is not None:
+            args.emoji = subject_emoji(args.emoji)
         if args.command == "data":
             if args.version:
                 print(DATA_VERSION)
@@ -836,13 +880,16 @@ def main():
                 n = max(queue.items, default=0)
                 for text in args.text:
                     n += 1
-                    queue.record("add", n=n, text=text, m=source)
+                    fields = {"emoji": args.emoji} if args.emoji is not None else {}
+                    queue.record("add", n=n, text=text, m=source, **fields)
                     print(n)
             elif command == "nothing":
                 queue.record(command, m=queue.message_number(args.number), why=args.why)
             else:
                 n = queue.item_number(args.number)
                 fields = {"n": n}
+                if command == "edit":
+                    fields["emoji"] = args.emoji
                 if command == "move":
                     fields["after"] = 0 if args.after == "0" else queue.item_number(args.after)
                     if fields["after"] == n:

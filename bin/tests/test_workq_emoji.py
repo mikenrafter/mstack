@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "workq"
+JAVASCRIPT = shutil.which("node") or shutil.which("bun")
 
 
 class WorkqEmoji(unittest.TestCase):
@@ -59,8 +61,9 @@ class WorkqEmoji(unittest.TestCase):
         listing = self.cli("list").stdout
         self.assertEqual(re.sub(r"\b\d+s\b", "AGE", listing),
                          "#1 [open AGE] first\n#2 [open AGE] 🌙 sleep fix\n")
-        self.assertEqual(self.cli("board").stdout,
-                         "2 open · 0 running · 0 done · 0 dropped\n" + listing)
+        self.assertEqual(re.sub(r"\b\d+s\b", "AGE", self.cli("board").stdout),
+                         "2 open · 0 running · 0 done · 0 dropped\n"
+                         "#1 [open AGE] first\n#2 [open AGE] 🌙 sleep fix\n")
         self.assertEqual(re.sub(r"\b\d+s\b", "AGE", self.cli("done", "1").stdout),
                          "#2 [open AGE] 🌙 sleep fix\n")
 
@@ -87,6 +90,7 @@ class WorkqEmoji(unittest.TestCase):
                     self.assertIn("single non-ASCII grapheme", result.stderr)
                     self.assertEqual(events.read_bytes(), before)
 
+    @unittest.skipUnless(JAVASCRIPT or os.environ.get("CI"), "node or bun is required")
     def test_html_board_renders_emoji_beside_subject(self):
         # why: the board has its own JavaScript renderer, separate from item_line.
         # catches: leaving the emoji out of the HTML board's visible subject.
@@ -95,7 +99,7 @@ class WorkqEmoji(unittest.TestCase):
         self.cli("board", "--html", str(page))
         html = page.read_text()
         script = re.search(r'<script id="workq-board">(.*?)</script>', html, re.S)[1]
-        result = subprocess.run(["node", "-e", script + '\nconsole.log(workqBoard.viewHTML('
+        result = subprocess.run([JAVASCRIPT or "node", "-e", script + '\nconsole.log(workqBoard.viewHTML('
                                 + json.dumps(self.board()) + '));'],
                                 text=True, capture_output=True, timeout=5)
         self.assertEqual(result.returncode, 0, result.stderr)
