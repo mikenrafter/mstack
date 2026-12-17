@@ -144,3 +144,13 @@ class ReviewTests(unittest.TestCase):
         report=exception_report([row],settings,'2026-12-17')
         self.assertTrue(all(r['expired'] for r in report))
         self.assertEqual([r['matched'] for r in report],[True,False])
+
+    # why: an approved stage cannot imply coverage for a rule that has no implementation.
+    # catches: silently accepting warn/block on test-label families.
+    def test_unimplemented_rule_cannot_advance(self):
+        for rule in ('R12','R13','R14'):
+            Settings({'version':1,'stages':{rule:'suggest'}})
+            config={'version':1,'project':'fixture','stages':{rule:'warn'},'approvals':[
+                dict(rule=rule,project='fixture',language='python',approved_by='owner',date='2026-12-17',evidence=['fixture'])]}
+            with self.assertRaisesRegex(ValueError,'unimplemented'):
+                Settings(config)
