@@ -357,12 +357,13 @@ def main(argv=None):
         # Rename comparison is separate from history proof; no age transfers here.
         comparison = rename_comparison(root,base,head,rows,prior,args.working_tree)
         admitted = admitted_declarations(root,base,head,rows,comparison,args.working_tree)
-        scanned = {row['path']+'::'+row['qualified'] for row in rows} if args.inventory else admitted
+        scanned = {row['path']+'::'+row['qualified'] for row in rows}
         found = diagnostics(rows,scanned,settings,lexicon)
         additional, policy_measurements = evaluate(rows,prior,settings,lexicon)
-        found.extend(finding for finding in additional if args.inventory or finding['rule']=='R5' or finding['path']+'::'+finding['qualified'] in admitted)
+        found.extend(additional)
         policy_date = dt.datetime.now(dt.timezone.utc).date().isoformat()
         found = apply_policy(found,settings,admitted,policy_date)
+        found = [row for row in found if args.inventory or row['rule']=='R5' or row['admitted']]
         revisions = dict(policy_date=policy_date,base=base,head=head,working_tree=args.working_tree,default_branch=default,history_tip=history_default,cutoff=cutoff,cutoff_source='explicit --cutoff' if args.cutoff else 'HEAD committer timestamp')
         proposal = baseline_proposal(found,settings,revisions,policy_measurements)
         for kind,value in proposal['order'].items():
