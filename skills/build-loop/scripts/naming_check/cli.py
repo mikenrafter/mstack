@@ -283,6 +283,10 @@ def rename_comparison(root, base, head, rows, prior, working_tree):
     return comparison
 
 
+def finding_text(row):
+    return f'{row["path"]}:{row["line"]}: readability: {row["severity"]} {row["rule"]} {row["name"]} {row["message"]}; {row["action"]}'
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Suggest naming improvements for added/renamed declarations')
     parser.add_argument('--repo', type=Path, default=Path('.'))
@@ -374,7 +378,7 @@ def main(argv=None):
             print(json.dumps(report, sort_keys=True))
         else:
             for row in found:
-                print(f'{row["path"]}:{row["line"]}: readability: {row["rule"]} {row["name"]} {row["message"]}; {row["action"]}')
+                print(finding_text(row))
         for entry in exceptions:
             if entry['expired'] or not entry['matched']:
                 statuses = ', '.join(label for label, applies in [('expired',entry['expired']),('unmatched',not entry['matched'])] if applies)

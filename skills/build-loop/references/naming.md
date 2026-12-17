@@ -23,7 +23,7 @@ Use `--generated 'lib/l10n/*.dart'` for ignored imports required by resolution.
 These files are copied into disposable snapshots, excluded from measurement,
 and recorded by SHA-256. The checker writes neither source nor generated files.
 JSON reports actual source revisions, coverage, score components, history and
-baseline status. Text uses `path:line: readability: rule name evidence; action`.
+baseline status. Text uses `path:line: readability: severity rule name evidence; action`.
 
 ## Configuration and state
 
@@ -118,6 +118,10 @@ banned aliases and deterministic R12 test-name constraints are the only
 block-eligible families. Inferred public vocabulary remains advisory unless
 explicitly listed in `public_vocabulary`. Length, grammar, order, suffixes,
 collisions and missing rationale can never block.
+
+The optional `--gate` is a deviation from draft-v4 §12: enforcement requires an
+explicit invocation flag as well as approval-backed policy. This keeps the
+build-loop hook report-only while projects review rollout.
 
 A normal check exits 0 for findings. `--gate` exits 1 only for approved,
 deterministic, admitted findings absent from the reviewed baseline and without
