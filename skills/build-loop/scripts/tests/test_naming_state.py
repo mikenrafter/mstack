@@ -98,6 +98,26 @@ class StateTests(unittest.TestCase):
         self.assertFalse(any(f['rule']=='R4' for f in findings))
 
 
+    # why: an approval with no project scope must not authorize a portable gate.
+    # catches: comparing two missing project keys as if they were an exact scope.
+    def test_unscoped_approval_is_rejected(self):
+        config={'version':1,'stages':{'R5':'block'},'approvals':[{'rule':'R5','language':'python','approved_by':'owner','date':'2026-12-17','evidence':['fixture:a']}]}
+        with self.assertRaisesRegex(ValueError,'approval'):
+            Settings(config)
+
+    # why: configured vocabulary and aged presence must reach the actual role/order caller.
+    # catches: recognizing configured verbs only in the order helper, not role admission.
+    def test_configured_verb_and_real_name_order(self):
+        from naming_check.policy import orientation
+        settings=Settings({'version':1,'common_verbs':['florp']})
+        findings,_=evaluate([row('florpFrame')],[],settings,Lexicon([]))
+        self.assertFalse(any(f['rule']=='R6' for f in findings))
+        self.assertEqual(orientation(row('ecgStart'),settings),('function','last'))
+        self.assertEqual(orientation(row('discoverAndValidate'),settings),('function','first'))
+        self.assertEqual(orientation(row('waitForOsAutoConnect'),settings),('function','first'))
+        self.assertIsNone(orientation(row('SampleBatch','type'),settings))
+
+
 class RepositoryFixture(unittest.TestCase):
     def setUp(self):
         self.temporary=tempfile.TemporaryDirectory(); self.addCleanup(self.temporary.cleanup)
@@ -192,3 +212,15 @@ class CliPolicyTests(RepositoryFixture):
         self.assertEqual(aliases[0]['severity'],'suggest')
         self.assertEqual(json.loads(proposal.read_text())['version'],1)
         self.assertFalse((self.root/'naming-baseline.json').exists())
+        self.git('checkout','-b','feature')
+        self.commit(source+'def new_packet():\n    return 2\n','2026-12-17T00:00:00Z')
+        current=python_declarations((self.root/'a.py').read_text(),'a.py')
+        def resolver(root, revision, *unused):
+            return copy.deepcopy(current if revision==self.git('rev-parse','HEAD') else rows),{'python':1},[]
+        stream=io.StringIO()
+        with patch('naming_check.cli.inventory',side_effect=resolver), contextlib.redirect_stdout(stream):
+            code=main(['--repo',str(self.root),'--base','main','--gate','--json','--cache-dir',str(self.cache)])
+        self.assertEqual(code,1)
+        report=json.loads(stream.getvalue())
+        blocking=[finding['name'] for finding in report['findings'] if finding['severity']=='block']
+        self.assertEqual(blocking,['new_packet'])
