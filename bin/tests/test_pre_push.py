@@ -9,13 +9,16 @@ ROOT = Path(__file__).resolve().parents[2]
 HOOK = ROOT / ".githooks" / "pre-push"
 
 
-def run(test_body):
+def run(test_body, git_env=False):
     with tempfile.TemporaryDirectory() as d:
         subprocess.run(["git", "init", "-q", d], check=True)
         (Path(d) / "t").mkdir()
         (Path(d) / "t" / "test_x.py").write_text(
-            "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        " + test_body + "\n")
+            "import os, unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        " + test_body + "\n")
         env = dict(os.environ, MSTACK_PREPUSH_TEST_DIRS="t")
+        if git_env:
+            # What git exports to a hook when the push runs from a linked worktree.
+            env.update(GIT_DIR=str(Path(d) / ".git"), GIT_PREFIX="")
         return subprocess.run([str(HOOK)], cwd=d, env=env, capture_output=True, text=True).returncode
 
 
@@ -29,6 +32,12 @@ class PrePush(unittest.TestCase):
         # WHY: a gate that always blocks would be switched off.
         # catches: a hook that fails on its own setup
         self.assertEqual(run("self.assertEqual(1, 1)"), 0)
+
+    def test_tests_do_not_inherit_the_pushing_repository(self):
+        # WHY: tests that build scratch repositories wrote commits, core.bare and a fixture identity
+        # into the pushing repository when a linked worktree's push exported GIT_DIR (2026-12-17).
+        # catches: a hook that passes git's hook environment through to the test suites
+        self.assertEqual(run("self.assertNotIn('GIT_DIR', os.environ)", git_env=True), 0)
 
 
 if __name__ == "__main__":

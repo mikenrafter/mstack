@@ -4,6 +4,10 @@
 set -u
 [ "${MSTACK_SKIP_PREPUSH:-}" = 1 ] && { echo "pre-push: tests skipped (MSTACK_SKIP_PREPUSH=1)" >&2; exit 0; }
 root=$(git rev-parse --show-toplevel)
+# Git exports these to hooks; from a linked worktree GIT_DIR is absolute, and tests that build scratch
+# repositories then write into this one (core.bare, a fixture identity, commits on the pushed branch).
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY \
+  GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
 dirs=${MSTACK_PREPUSH_TEST_DIRS:-"skills/build-loop/scripts/tests skills/pr-stacks/scripts/tests skills/capable-hosts/scripts/tests bin/tests"}
 for d in $dirs; do
   if ! (cd "$root" && python3 -I -m unittest discover -s "$d" >/tmp/mstack-prepush.$$ 2>&1); then
