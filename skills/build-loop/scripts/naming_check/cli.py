@@ -58,7 +58,7 @@ def inventory(root, revision, includes, excludes, generated=()):
             selected = any(fnmatch.fnmatch(path, pattern) for pattern in includes) and not any(fnmatch.fnmatch(path, pattern) for pattern in excludes)
             content = content_at(path) if path.endswith(('.dart', '.py')) or not Path(path).suffix else b''
             language = source_language(path, content)
-            if selected and not language:
+            if selected and not language and Path(path).suffix.lower() not in {'.md','.yml','.yaml','.json','.lock'}:
                 unsupported += 1
             if language:
                 target = snapshot / path; target.parent.mkdir(parents=True, exist_ok=True)
