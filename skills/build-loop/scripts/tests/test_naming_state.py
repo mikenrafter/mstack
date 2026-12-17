@@ -98,7 +98,7 @@ class StateTests(unittest.TestCase):
         self.assertFalse(any(f['rule']=='R4' for f in findings))
 
 
-class HistoryTests(unittest.TestCase):
+class RepositoryFixture(unittest.TestCase):
     def setUp(self):
         self.temporary=tempfile.TemporaryDirectory(); self.addCleanup(self.temporary.cleanup)
         self.root=Path(self.temporary.name)/'repo';self.root.mkdir()
@@ -117,6 +117,8 @@ class HistoryTests(unittest.TestCase):
     def parse(self, blobs):
         return {blob:python_declarations(source,'a.py') for blob,source in blobs.items()}
 
+
+class HistoryTests(RepositoryFixture):
     # why: integration time, not author age, supplies the exact seven-day boundary.
     # catches: author dates, feature dates and inclusive six-day thresholds.
     def test_integration_age_squash_and_cache(self):
@@ -159,3 +161,34 @@ class HistoryTests(unittest.TestCase):
         result=HistoryIndex(self.root,'main','2026-12-17T00:00:00Z',self.cache,'v1').attach(rows,self.parse)
         self.assertFalse(result[0]['history']['eligible'])
         self.assertIn('clock', result[0]['history']['reason'])
+
+class CliPolicyTests(RepositoryFixture):
+    # why: the shipping entrypoint reports all aliases but gates only actual new identities.
+    # catches: --inventory converting old aliases into new errors and bypassed config validation.
+    def test_cli_inventory_and_baseline_proposal_do_not_gate_legacy(self):
+        import contextlib
+        import copy
+        import io
+        from unittest.mock import patch
+        from naming_check.cli import main
+        source='def old_packet():\n    return 1\n'
+        self.commit(source,'2026-12-01T00:00:00Z')
+        (self.root/'docs').mkdir()
+        (self.root/'docs/lexicon.md').write_text('| Term | Definition | Domain | Banned synonyms |\n|---|---|---|---|\n| frame | A message | global | packet |\n')
+        config={'version':1,'project':'fixture','default_branch':'main','stages':{'R5':'block'},'approvals':[{'rule':'R5','project':'fixture','language':'python','approved_by':'owner','date':'2026-12-01','evidence':['fixture:a']} ]}
+        (self.root/'naming-check.json').write_text(json.dumps(config))
+        self.git('add','docs/lexicon.md','naming-check.json');self.git('commit','-m','policy',date='2026-12-02T00:00:00Z')
+        rows=python_declarations(source,'a.py')
+        proposal=Path(self.temporary.name)/'proposal.json'
+        stream=io.StringIO()
+        # Assumption: adapter contract already proves these resolved fixture declarations.
+        with patch('naming_check.cli.inventory',return_value=(copy.deepcopy(rows),{'python':1},[])), contextlib.redirect_stdout(stream):
+            code=main(['--repo',str(self.root),'--base','HEAD','--inventory','--json','--cache-dir',str(self.cache),'--baseline-out',str(proposal)])
+        self.assertEqual(code,0)
+        report=json.loads(stream.getvalue())
+        aliases=[finding for finding in report['findings'] if finding['rule']=='R5']
+        self.assertEqual(len(aliases),1)
+        self.assertFalse(aliases[0]['admitted'])
+        self.assertEqual(aliases[0]['severity'],'suggest')
+        self.assertEqual(json.loads(proposal.read_text())['version'],1)
+        self.assertFalse((self.root/'naming-baseline.json').exists())
