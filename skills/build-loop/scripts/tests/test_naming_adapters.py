@@ -30,7 +30,7 @@ class AdapterContracts(unittest.TestCase):
     @unittest.skipUnless(os.environ.get('NAMING_PYRIGHT'), 'set NAMING_PYRIGHT for live Pyright contract')
     def test_python_references_preserve_shadowed_identity(self):
         self.write('a.py', 'def load_records(value):\n    if value:\n        return value\n    return None\n\ndef other(value):\n    return value\n')
-        self.write('b.py', 'from a import load_records\n\nload_records(3)\n')
+        self.write('b.py', 'from a import load_records\n\nload_records(3)\n\nclass Readings:\n    @property\n    def sample_count(self):\n        return 3\n')
         rows = analyze(self.root, ['a.py', 'b.py'], 'python')
         parameters = [row for row in rows if row['name'] == 'value']
         self.assertEqual(len(parameters), 2)
@@ -40,6 +40,7 @@ class AdapterContracts(unittest.TestCase):
         function = next(row for row in rows if row['name'] == 'load_records')
         self.assertEqual(function['complexity'], 2)
         self.assertEqual({ref['path'] for ref in function['references']}, {'b.py'})
+        self.assertEqual(next(row for row in rows if row['name'] == 'sample_count')['kind'], 'getter')
 
     # why: real-name fixtures require resolved fields, locals and constituent names.
     # catches: documentSymbol-only inventories silently omitting locals/parameters.
