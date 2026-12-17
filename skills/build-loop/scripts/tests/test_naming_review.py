@@ -200,6 +200,7 @@ class ReviewTests(unittest.TestCase):
             self.assertEqual(errors.getvalue().count('NAMING_RESIDUAL'),1)
 
 
+sys.path.insert(0,str(Path(__file__).resolve().parent))
 from test_naming_state import RepositoryFixture
 
 class ReviewHistoryTests(RepositoryFixture):
