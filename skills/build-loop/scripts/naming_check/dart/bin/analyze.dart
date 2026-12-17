@@ -225,9 +225,11 @@ Future<void> main(List<String> args) async {
       result.unit.accept(Inventory(result, rows, declarations, references));
       for (final row in rows.skip(first)) {
         row['path'] = path;
+        row['module'] = result.libraryElement.uri.path.replaceFirst('$root/', '');
       }
       for (var i = firstRef; i < references.length; i++) {
         references[i].$2['path'] = path;
+        references[i].$2['module'] = result.libraryElement.uri.path.replaceFirst('$root/', '');
       }
     }
     for (final entry in declarations.entries) {

@@ -73,9 +73,9 @@ def analyze(root, files, language):
                 start = location['range']['start']
                 owners = [other for other in rows if other['path'] == relative and
                           other['line'] <= start['line'] + 1 <= other['end_line'] and
-                          other['kind'] in ('function', 'type')]
+                          other['kind'] in ('function', 'getter', 'setter', 'constructor', 'type')]
                 owner = min(owners, key=lambda other: other['end_line'] - other['line'], default=None)
-                row['references'].append({'path': relative, 'line': start['line'] + 1,
+                row['references'].append({'path': relative, 'module': relative, 'line': start['line'] + 1,
                     'column': start['character'], 'scope': owner['qualified'] if owner else '', 'class_scope': owner['class_scope'] if owner else '', 'block': python_block(syntax[relative], start['line'] + 1)})
         return rows
     finally:
@@ -102,6 +102,14 @@ def python_declarations(source, path):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             name = node.name
             kind = 'type' if isinstance(node, ast.ClassDef) else 'function'
+            if kind == 'function':
+                for decorator in node.decorator_list:
+                    if isinstance(decorator, ast.Name) and decorator.id == 'property':
+                        kind = 'getter'
+                    elif isinstance(decorator, ast.Attribute) and decorator.attr in ('getter', 'setter'):
+                        kind = decorator.attr
+                if node.name in ('__init__', '__new__') and any(row['kind'] == 'type' and row['qualified'] == '.'.join(scopes) for row in rows):
+                    kind = 'constructor'
             column = lines[node.lineno - 1].index(name, node.col_offset)
         elif isinstance(node, ast.arg):
             name, kind, column = node.arg, 'parameter', node.col_offset
@@ -115,7 +123,7 @@ def python_declarations(source, path):
                 name, kind = node.attr, 'field'
                 column = node.end_col_offset - len(name.encode())
         if kind:
-            local = kind in ('local', 'parameter') or (kind in ('function', 'type') and function)
+            local = kind in ('local', 'parameter') or (kind in ('function', 'getter', 'setter', 'constructor', 'type') and function)
             visibility = 'local' if local else 'exported' if name in exported and not scopes else 'library' if name.startswith('_') else 'public'
             branches = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.ExceptHandler, ast.IfExp)
             def complexity(current):
@@ -128,19 +136,19 @@ def python_declarations(source, path):
             signature = lines[node.lineno - 1].encode()[:column].decode() + name if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else lines[node.lineno - 1][:column + len(name)]
             column = len(lines[node.lineno - 1].encode()[:column].decode().encode('utf-16-le')) // 2 if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else len(lines[node.lineno - 1][:column].encode('utf-16-le')) // 2
             class_owners = [row['qualified'] for row in rows if row['kind'] == 'type' and ('.'.join(scopes) == row['qualified'] or '.'.join(scopes).startswith(row['qualified'] + '.'))]
-            row = dict(path=path, name=name, kind=kind, visibility=visibility, line=node.lineno,
+            row = dict(path=path, module=path, name=name, kind=kind, visibility=visibility, line=node.lineno,
                        column=column, end_line=node.end_lineno, end_column=len(lines[node.end_lineno - 1].encode()[:node.end_col_offset].decode().encode('utf-16-le')) // 2,
                        class_scope=max(class_owners, key=len, default=''), scope='.'.join(scopes), qualified='.'.join([*scopes, name]), references=[],
-                       complexity=1 + complexity(node) if kind == 'function' else 0,
+                       complexity=1 + complexity(node) if kind in ('function', 'getter', 'setter', 'constructor') else 0,
                        block=python_block(tree, node.lineno, parameter_scope=scopes if kind == 'parameter' else None),
                        signature=signature,
-                       overridable=bool(kind == 'function' and class_owners and not any(isinstance(decorator, ast.Name) and decorator.id == 'staticmethod' for decorator in node.decorator_list) and not (name.startswith('__') and not name.endswith('__'))), resolver='pyright-references+python-ast')
+                       overridable=bool(kind in ('function', 'getter', 'setter', 'constructor') and class_owners and not any(isinstance(decorator, ast.Name) and decorator.id == 'staticmethod' for decorator in node.decorator_list) and not (name.startswith('__') and not name.endswith('__'))), resolver='pyright-references+python-ast')
             # Reassignments belong to the same lexical binding, not new declarations.
             if not any(r['qualified'] == row['qualified'] for r in rows):
                 rows.append(row)
-            if kind in ('type', 'function'):
+            if kind in ('type', 'function', 'getter', 'setter', 'constructor'):
                 scopes = [*scopes, name]
-                function = kind == 'function'
+                function = kind != 'type'
         for child in ast.iter_child_nodes(node):
             visit(child, scopes, function)
     visit(tree, [], False)

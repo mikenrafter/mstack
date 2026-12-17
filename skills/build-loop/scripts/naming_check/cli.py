@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 from .adapters import analyze
-from .rules import concepts, exposure, tokens
+from .rules import ConceptVocabulary, concepts, exposure, tokens
 
 VAGUE = set('data info item thing stuff temp obj value result handle process manager helper util misc'.split())
 TYPE_KINDS = {'type'}
@@ -73,22 +73,25 @@ def inventory(root, revision, includes, excludes, generated=()):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content)
                 generated_inputs.append(dict(path=relative.as_posix(), sha256=hashlib.sha256(content).hexdigest()))
-        package_config = root / '.dart_tool/package_config.json'
-        if grouped['dart'] and package_config.exists():
+        configuration_paths = {root / '.dart_tool/package_config.json'}
+        configuration_paths.update(root / Path(path).parent / '.dart_tool/package_config.json'
+                                   for path in paths if path.endswith('pubspec.yaml'))
+        for package_config in sorted(configuration_paths):
+            if not grouped['dart'] or not package_config.exists():
+                continue
+            from urllib.parse import urljoin, unquote, urlparse
             original = json.loads(package_config.read_text())
             for package in original['packages']:
-                uri = package['rootUri']
-                if not uri.startswith(('file:', 'http:', 'https:')):
-                    from urllib.parse import urljoin
-                    resolved = urljoin(package_config.as_uri(), uri)
-                    from urllib.parse import unquote, urlparse
-                    original_path = Path(unquote(urlparse(resolved).path))
-                    try:
-                        package['rootUri'] = (snapshot / original_path.relative_to(root)).as_uri()
-                    except ValueError:
-                        package['rootUri'] = resolved
-            destination = snapshot / '.dart_tool/package_config.json'
-            destination.parent.mkdir(parents=True)
+                resolved = urljoin(package_config.as_uri(), package['rootUri'])
+                if urlparse(resolved).scheme != 'file':
+                    raise RuntimeError(f'Unsupported Dart package URI: {resolved}')
+                original_path = Path(unquote(urlparse(resolved).path))
+                try:
+                    package['rootUri'] = (snapshot / original_path.relative_to(root)).as_uri()
+                except ValueError:
+                    package['rootUri'] = resolved
+            destination = snapshot / package_config.relative_to(root)
+            destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(json.dumps(original))
         rows = []
         for language, files in sorted(grouped.items()):
@@ -107,7 +110,7 @@ def measure(row):
     references = row['references']
     reach = 0
     for reference in references:
-        if reference['path'] != row['path']:
+        if reference.get('module', reference['path']) != row.get('module', row['path']):
             reach = max(reach, 4)
         elif reference['scope'] != row['scope'] and reference['scope'] != row['qualified']:
             reach = max(reach, 3 if reference.get('class_scope', '') != row.get('class_scope', '') else 2)
@@ -122,15 +125,18 @@ def measure(row):
 
 
 def diagnostics(rows, admitted):
-    vocabulary = {row['name']: row['name'] for row in rows if row['kind'] in TYPE_KINDS}
+    vocabulary = ConceptVocabulary({row['name']: row['name'] for row in rows if row['kind'] in TYPE_KINDS})
+    owners = {}
+    for row in rows:
+        if row['kind'] in ('function', 'getter', 'setter', 'constructor'):
+            owners.setdefault((row['path'], row['qualified']), row)
     found = []
     collisions = defaultdict(list)
     for row in rows:
         literal, admission = concepts(row['name'], vocabulary, self_name=row['name'] if row['kind'] in TYPE_KINDS else None)
         row['concepts'] = dict(literal=literal, admission=admission)
         reach, distance = measure(row)
-        owner = next((other for other in rows if other['path'] == row['path'] and
-                      other['qualified'] == row['scope'] and other['kind'] == 'function'), None)
+        owner = owners.get((row['path'], row['scope']))
         complexity = owner['complexity'] if owner and row['kind'] in ('local', 'parameter') else 0
         complexity_score = 0 if complexity <= 5 else 1 if complexity <= 15 else 2
         row['exposure'] = exposure(row['visibility'], reach, distance, complexity_score,
@@ -165,6 +171,48 @@ def diagnostics(rows, admitted):
     return sorted(found, key=lambda row: (row['path'], row['line'], row['rule'], row['identity']))
 
 
+def admitted_declarations(root, base, head, rows, prior, working_tree):
+    """Admit actual added name locations, including new shadowed bindings.
+
+    A path newly entering structural scope admits all its declarations. Within
+    existing paths, unchanged occurrence counts retain legacy names even when
+    their initializer/body changes. Ambiguous matching is a coverage failure.
+    """
+    import re
+    def key(row):
+        return row['path'], re.sub(r'#\d+$', '', row['qualified'])
+    old_counts = Counter(key(row) for row in prior)
+    current = defaultdict(list)
+    for row in rows:
+        current[key(row)].append(row)
+    old_paths = {row['path'] for row in prior}
+    added = {}
+    admitted = set()
+    for binding, declarations in current.items():
+        path, _ = binding
+        if path not in old_paths:
+            admitted.update(row['path'] + '::' + row['qualified'] for row in declarations)
+            continue
+        delta = len(declarations) - old_counts[binding]
+        if delta <= 0:
+            continue
+        if path not in added:
+            arguments = ['diff', '--unified=0', '--no-ext-diff', '--no-textconv', '--no-color', base]
+            if not working_tree:
+                arguments.append(head)
+            patch = git(root, *arguments, '--', path).decode()
+            lines = set()
+            for match in re.finditer(r'^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@', patch, re.MULTILINE):
+                start = int(match[1]); count = int(match[2]) if match[2] is not None else 1
+                lines.update(range(start, start + count))
+            added[path] = lines
+        candidates = [row for row in declarations if row['line'] in added[path]]
+        if old_counts[binding] and len(candidates) > delta:
+            raise RuntimeError(f'Ambiguous added declaration identity: {path}::{binding[1]}; split the changes for an exact admission diff')
+        admitted.update(row['path'] + '::' + row['qualified'] for row in candidates)
+    return admitted
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Suggest naming improvements for added/renamed declarations')
     parser.add_argument('--repo', type=Path, default=Path('.'))
@@ -190,7 +238,6 @@ def main(argv=None):
             admitted = {row['path'] + '::' + row['qualified'] for row in rows}
         else:
             prior, _, _ = inventory(root, base, includes, excludes, args.generated)
-            identities = {row['path'] + '::' + row['qualified'] for row in prior}
             # Pure file renames preserve declaration identity; pilot admissions remain new.
             changes = git(root, 'diff', '--name-status', '-z', '-M', base, head).decode().split('\0')
             index = 0
@@ -198,10 +245,12 @@ def main(argv=None):
                 status = changes[index]; index += 1
                 if status.startswith('R'):
                     old, new = changes[index:index + 2]; index += 2
-                    identities.update(new + key[len(old):] for key in list(identities) if key.startswith(old + '::'))
+                    for previous in prior:
+                        if previous['path'] == old:
+                            previous['path'] = new
                 else:
                     index += 1
-            admitted = {row['path'] + '::' + row['qualified'] for row in rows} - identities
+            admitted = admitted_declarations(root, base, head, rows, prior, args.working_tree)
         found = diagnostics(rows, admitted)
         report = dict(version=1, revisions=dict(base=base, head=head, working_tree=args.working_tree), coverage=coverage,
                       declarations=len(rows), admitted=len(admitted), findings=found, generated_resolution_inputs=generated_inputs,
@@ -218,7 +267,7 @@ def main(argv=None):
             for row in found:
                 print(f'{row["path"]}:{row["line"]}: readability: {row["rule"]} {row["name"]} {row["message"]}; {row["action"]}')
         return 0
-    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
+    except Exception as error:
         if args.json:
             print(json.dumps({'version': 1, 'error': str(error), 'coverage': 'incomplete', 'findings': []}))
         print(f'naming-check: {error}', file=sys.stderr)

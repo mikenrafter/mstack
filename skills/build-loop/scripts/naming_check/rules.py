@@ -11,23 +11,33 @@ def tokens(name):
         r'[A-Z]+(?=[A-Z][a-z]|$)|[A-Z]?[a-z]+|[0-9]+|[A-Z]+', name.lstrip('_'))]
 
 
-def concepts(name, vocabulary, *, self_name=None):
-    """Return literal and admission concept IDs, longest contiguous match first.
+class ConceptVocabulary:
+    """Read-only term index built once for an analyzed declaration set."""
+    def __init__(self, vocabulary):
+        from types import MappingProxyType
+        self.terms = MappingProxyType(dict(vocabulary))
+        indexed = {}
+        for spelling, identity in vocabulary.items():
+            parts = tuple(tokens(spelling))
+            if parts:
+                indexed.setdefault(parts[0], []).append((parts, identity, spelling))
+        self.index = MappingProxyType({first: tuple(sorted(entries, key=lambda entry: (-len(entry[0]), entry[1])))
+                                      for first, entries in indexed.items()})
 
-    Vocabulary maps spellings to canonical IDs. Self aliases sharing its canonical
-    ID are excluded from admission, preserving the self-registration boundary.
-    """
+
+def concepts(name, vocabulary, *, self_name=None):
+    """Return literal/admission IDs, excluding self and self aliases on admission."""
+    if not isinstance(vocabulary, ConceptVocabulary):
+        vocabulary = ConceptVocabulary(vocabulary)
     words = tokens(name)
-    self_id = vocabulary.get(self_name)
+    self_id = vocabulary.terms.get(self_name)
 
     def merge(admission):
-        candidates = [(tokens(spelling), identity) for spelling, identity in vocabulary.items()
-                      if not admission or (spelling != self_name and identity != self_id)]
-        candidates.sort(key=lambda entry: (-len(entry[0]), entry[1]))
         merged, offset = [], 0
         while offset < len(words):
-            match = next(((parts, identity) for parts, identity in candidates
-                          if parts and words[offset:offset + len(parts)] == parts), None)
+            match = next(((parts, identity) for parts, identity, spelling in vocabulary.index.get(words[offset], ())
+                          if (not admission or (spelling != self_name and identity != self_id))
+                          and words[offset:offset + len(parts)] == list(parts)), None)
             if match:
                 parts, identity = match
                 merged.append(identity)
