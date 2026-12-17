@@ -78,8 +78,9 @@ class Lexicon:
         if residual is None and executable:
             probe=subprocess.run([executable,'config'],cwd=root,capture_output=True,text=True,timeout=30)
             if probe.returncode==0 and re.search(r'^metadata_dir = (.+)$',probe.stdout,re.MULTILINE):
-                directory=re.search(r'^metadata_dir = (.+)$',probe.stdout,re.MULTILINE)[1]
-                if (Path(directory)/'lexicon.csv').is_file():residual=True
+                directory=Path(re.search(r'^metadata_dir = (.+)$',probe.stdout,re.MULTILINE)[1])
+                directory=directory if directory.is_absolute() else root/directory
+                if (directory/'lexicon.csv').is_file():residual=True
         if residual:
             if not executable:raise ValueError('Residual executable missing; set NAMING_RESIDUAL')
             command=[executable]
