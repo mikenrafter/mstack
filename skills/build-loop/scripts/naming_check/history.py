@@ -5,6 +5,7 @@ reach. It may return no identity for unsupported historic syntax. Such names hav
 unknown history. File renames never transfer proof without a resolved mapping.
 """
 import datetime as dt
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -112,9 +113,10 @@ class HistoryIndex:
                     for key,evidence in active.items():
                         cached[path+'::'+key]={**evidence,'default_branch_tip':tip,'proof_chain':dict(first=evidence['integration_commit'],tip=tip,snapshots=digest(changes)), 'source':'default-branch first-parent committer time'}
                 store(location,dict(provenance=provenance,entries=cached,checksum=digest(cached)))
+            current_counts=Counter(declaration_key(row) for row in result)
             for row in result:
                 evidence=cached.get(row['path']+'::'+'::'.join(declaration_key(row)[1:]))
-                if evidence:
+                if evidence and current_counts[declaration_key(row)] == 1:
                     age=stamp(self.cutoff)-evidence['first_seen']
                     row['history']={**evidence,'eligible':age>=7*86400,'age_seconds':age,'cutoff':self.cutoff,'override_request':False}
                 else:
