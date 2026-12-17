@@ -164,3 +164,9 @@ class ReviewTests(unittest.TestCase):
             self.assertIn('readability: '+severity+' R5',output)
         reference=(Path(__file__).resolve().parents[2]/'references/naming.md').read_text()
         self.assertIn('deviation from draft-v4 §12',reference)
+
+    # why: adding a reference must not grow a skill that already exceeds its word cap.
+    # catches: silently increasing the approved 1,790-word baseline.
+    def test_skill_does_not_exceed_reviewed_baseline(self):
+        skill=Path(__file__).resolve().parents[2]/'SKILL.md'
+        self.assertLessEqual(len(skill.read_text().split()),1790)
