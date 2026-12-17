@@ -194,6 +194,25 @@ class HistoryTests(RepositoryFixture):
         self.assertFalse(result[0]['history']['eligible'])
         self.assertIn('clock', result[0]['history']['reason'])
 
+
+    # why: a merge-base on a second-parent branch is not a default-branch integration.
+    # Launch-budget exception: this thirteenth contract covers a distinct provenance boundary found in the real inventory.
+    # catches: using merge-base(default, base) as the aged default-branch tip.
+    def test_default_tip_uses_first_parent_ancestry_and_cutoff(self):
+        from naming_check.history import select_tip
+        root=self.commit('def read_frame():\n    return 1\n','2026-12-01T00:00:00Z')
+        self.git('checkout','-b','feature')
+        feature=self.commit('def read_frame():\n    return 1\ndef florp_frame():\n    return 2\n','2026-12-02T00:00:00Z')
+        self.git('checkout','main')
+        (self.root/'other.txt').write_text('unrelated')
+        self.git('add','other.txt');self.git('commit','-m','default advances',date='2026-12-08T00:00:00Z')
+        prior=self.git('rev-parse','HEAD')
+        self.git('merge','--no-ff','feature','-m','integrate',date='2026-12-10T00:00:00Z')
+        merged=self.git('rev-parse','HEAD')
+        self.assertEqual(select_tip(self.root,'main',feature,'2026-12-17T00:00:00Z'),root)
+        self.assertEqual(select_tip(self.root,'main',merged,'2026-12-09T00:00:00Z'),prior)
+        self.assertEqual(select_tip(self.root,'main',merged,'2026-12-17T00:00:00Z'),merged)
+
 class CliPolicyTests(RepositoryFixture):
     # why: the shipping entrypoint reports all aliases but gates only actual new identities.
     # catches: --inventory converting old aliases into new errors and bypassed config validation.
