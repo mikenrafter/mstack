@@ -318,6 +318,8 @@ def main(argv=None):
             # Reference reach requires live coverage, even when history is cached.
             return inventory(root,revision,includes,excludes,generated)
         rows, coverage, generated_inputs = resolved(None if args.working_tree else head)
+        if not args.json and coverage.get('unsupported'):
+            print(f'naming-check: unsupported files: {coverage["unsupported"]}',file=sys.stderr)
         required = [args.language] if args.language else settings.config.get('languages', [])
         missing = [language for language in required if not coverage.get(language)]
         if missing or not any(coverage.get(language) for language in ('python','dart')):
