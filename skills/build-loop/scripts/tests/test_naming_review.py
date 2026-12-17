@@ -170,3 +170,20 @@ class ReviewTests(unittest.TestCase):
     def test_skill_does_not_exceed_reviewed_baseline(self):
         skill=Path(__file__).resolve().parents[2]/'SKILL.md'
         self.assertLessEqual(len(skill.read_text().split()),1790)
+
+
+from test_naming_state import RepositoryFixture
+
+class ReviewHistoryTests(RepositoryFixture):
+    # why: slow history parsing requests an override instead of crashing a resolved check.
+    # catches: subprocess timeout escaping the unknown-history boundary.
+    def test_history_timeout_requests_override(self):
+        import subprocess
+        from naming_check.history import HistoryIndex
+        from naming_check.adapters import python_declarations
+        source='def read_frame():\n    return 1\n'
+        self.commit(source,'2026-12-01T00:00:00Z')
+        with patch('naming_check.history.parse_historical',side_effect=subprocess.TimeoutExpired('dart',600)) as parser:
+            rows=HistoryIndex(self.root,'main','2026-12-17T00:00:00Z',self.cache).attach(python_declarations(source,'a.py'),parser)
+        self.assertTrue(rows[0]['history']['override_request'])
+        self.assertIn('timed out',rows[0]['history']['reason'])
