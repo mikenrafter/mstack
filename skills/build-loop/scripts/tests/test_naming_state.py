@@ -255,6 +255,14 @@ class CliPolicyTests(RepositoryFixture):
         self.assertEqual(aliases[0]['severity'],'suggest')
         self.assertEqual(json.loads(proposal.read_text())['version'],1)
         self.assertFalse((self.root/'naming-baseline.json').exists())
+        # why: a proposal destination cannot overwrite any tracked source, not only naming state.
+        # catches: protecting four state basenames while allowing --baseline-out a.py.
+        original=(self.root/'a.py').read_bytes()
+        output=io.StringIO()
+        with patch('naming_check.cli.inventory',return_value=(copy.deepcopy(rows),{'python':1},[])), contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
+            code=main(['--repo',str(self.root),'--base','HEAD','--inventory','--json','--cache-dir',str(self.cache),'--baseline-out',str(self.root/'a.py')])
+        self.assertEqual(code,2)
+        self.assertEqual((self.root/'a.py').read_bytes(),original)
         self.git('checkout','-b','feature')
         self.commit(source+'def new_packet():\n    return 2\n','2026-12-17T00:00:00Z')
         current=python_declarations((self.root/'a.py').read_text(),'a.py')
