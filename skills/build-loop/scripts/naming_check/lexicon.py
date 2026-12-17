@@ -1,11 +1,9 @@
 """Authoritative lexicon readers; residual alias strings retain their source meaning."""
 import csv
 import io
-import json
 from pathlib import Path
 import re
 import subprocess
-import shutil
 import os
 
 from .rules import tokens
@@ -71,7 +69,7 @@ class Lexicon:
         residual=settings.config.get('residual')
         if isinstance(residual,dict) and 'command' in residual:
             raise ValueError('residual.command is forbidden in project config; use --residual-executable or NAMING_RESIDUAL')
-        executable=executable or os.environ.get('NAMING_RESIDUAL') or shutil.which('residual')
+        executable=executable or os.environ.get('NAMING_RESIDUAL')
         if residual is None and executable:
             probe=subprocess.run([executable,'config'],cwd=root,capture_output=True,text=True,timeout=30)
             if probe.returncode==0 and re.search(r'^metadata_dir = (.+)$',probe.stdout,re.MULTILINE):
@@ -106,18 +104,3 @@ class Lexicon:
             return lex
         path=root/'docs/lexicon.md'
         return cls.from_markdown(path.read_text()) if path.exists() else cls([])
-
-
-def read_records(text):
-    """Accept machine JSON/CSV or residual's Markdown table, retaining columns."""
-    if text.lstrip().startswith(('[','{')):
-        data=json.loads(text)
-        if isinstance(data,dict):data=data.get('terms',data.get('records'))
-        if not isinstance(data,list):raise ValueError('Residual list must return records')
-        return data
-    lines=[line for line in text.splitlines() if line.strip()]
-    if not lines:return []
-    if '|' in lines[0]:
-        cells=[[cell.strip() for cell in line.strip().strip('|').split('|')] for line in lines]
-        return [dict(zip([key.lower() for key in cells[0]],row)) for row in cells[1:] if not all(re.fullmatch(r'[:\- ]+',value) for value in row)]
-    return list(csv.DictReader(io.StringIO(text)))
