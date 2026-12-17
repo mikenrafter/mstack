@@ -289,3 +289,26 @@ class ReviewHistoryTests(RepositoryFixture):
         admitted=admitted_declarations(self.root,'base','head',rows,[],False)
         self.assertEqual(len(admitted),2)
         self.assertTrue(all(r.get('admission')!='ambiguous' for r in rows))
+
+    # why: inventory mode cannot change the baseline classification of a diff finding.
+    # catches: consuming counted allowances only from the filtered diff diagnostics.
+    def test_baseline_counts_match_inventory_and_diff(self):
+        import contextlib,io,json,copy
+        from naming_check.cli import main
+        from naming_check.adapters import python_declarations
+        from naming_check.state import fingerprint
+        before='def read_frame():\n    first = lambda data: data\n    return first\n'
+        self.commit(before,'2026-12-01T00:00:00Z');self.git('tag','base')
+        after=before.replace('    return first','    second = lambda data: data\n    return first, second')
+        self.commit(after,'2026-12-17T00:00:00Z')
+        old=python_declarations(before,'a.py');current=python_declarations(after,'a.py')
+        finding=dict(next(r for r in old if r['name']=='data'),rule='R9')
+        (self.root/'naming-baseline.json').write_text(json.dumps(dict(version=1,rule_version='4',findings=[dict(fingerprint=fingerprint(finding),count=1,reason='Reviewed legacy callback')],order={})))
+        results=[]
+        for mode in ([],['--inventory']):
+            output=io.StringIO()
+            with patch('naming_check.cli.inventory',side_effect=lambda root,revision,*args:(copy.deepcopy(current if revision==self.git('rev-parse','HEAD') else old),{'python':1},[])),contextlib.redirect_stdout(output):
+                self.assertEqual(main(['--repo',str(self.root),'--base','base','--json','--cache-dir',str(self.cache),*mode]),0)
+            results.append([(r['line'],r['baseline_status']) for r in json.loads(output.getvalue())['findings'] if r['rule']=='R9' and r['admitted']])
+        self.assertEqual(results[0],results[1])
+        self.assertEqual(results[0],[(3,'new')])
