@@ -274,7 +274,7 @@ def rename_comparison(root, base, head, rows, prior, working_tree):
             previous = Counter(declaration_key(row)[1:] for row in prior if row['path'] == old)
             overlap = sum((names & previous).values())
             overlap_found |= overlap > 0
-            if overlap * 2 > max(sum(names.values()),sum(previous.values())):
+            if overlap * 2 > sum(previous.values()):
                 matches.append(old)
         if len(matches) == 1:
             mapping[matches[0]] = path
