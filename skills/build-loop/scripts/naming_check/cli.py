@@ -308,9 +308,8 @@ def main(argv=None):
             value.update(default_branch_sha=history_default,evidence_cutoff=cutoff)
         if args.baseline_out:
             destination=Path(args.baseline_out).resolve()
-            tracked_names={'naming-check.json','naming-baseline.json','naming-exceptions.yaml','.naming-order.json'}
-            if destination.parent == root and destination.name in tracked_names:
-                raise ValueError('Checks cannot overwrite tracked naming state; write the proposal outside the repository and review it first')
+            if destination.is_relative_to(root):
+                raise ValueError('Checks cannot write proposals inside the repository; choose an output in the research sidecar and review it first')
             store(destination,proposal)
         report = dict(version=1, revisions=revisions, coverage=coverage,
                       declarations=len(rows), admitted=len(admitted), findings=found, generated_resolution_inputs=generated_inputs,

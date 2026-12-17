@@ -128,5 +128,5 @@ on a full default-branch checkout. Review findings and sample false positives,
 order counts and high-water fractions, suffix additions/retirements, and
 exception expiry. Replace proposal justifications with the owner's accepted
 reasons before copying reviewed state into the tracked baseline. The checker
-refuses to overwrite project state. It never lowers order bars or changes
+refuses every proposal destination inside the repository. It never lowers order bars or changes
 learned direction. A proposed update is evidence for review, not approval.
