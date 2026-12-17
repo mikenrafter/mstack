@@ -369,7 +369,8 @@ def _scan_python(lines):
             if closes:
                 rest = line[line.index(string) + 3:]
                 string, doc, doctest = None, False, False
-                depth += _brackets(rest)
+                opened, delta = _py_scan(rest)
+                string, depth = opened, max(0, depth + delta)
             continue
         if not stripped:
             infos.append(Line("blank"))
@@ -389,10 +390,10 @@ def _scan_python(lines):
         if at_start:
             starts.append((i, len(line) - len(line.lstrip())))
         infos.append(Line("code"))
-        opened = _open_triple(line)
+        opened, delta = _py_scan(line)
         if opened:
             string, doc = opened, False
-        depth = max(0, depth + _brackets(line))
+        depth = max(0, depth + delta)
     blocks = _python_blocks(lines, infos, starts)
     for b in blocks:
         for k in range(b.start, b.end):
@@ -403,21 +404,25 @@ def _scan_python(lines):
     return infos, blocks
 
 
-def _strip_strings(line):
-    return re.sub(r"(\"\"\"|''').*?\1|\"(\\.|[^\"\\])*\"|'(\\.|[^'\\])*'", '""', line.split(" #")[0])
-
-
-def _brackets(line):
-    code = _strip_strings(line)
-    return sum(code.count(c) for c in "([{") - sum(code.count(c) for c in ")]}")
-
-
-def _open_triple(line):
-    code = re.sub(r"(\"\"\"|''').*?\1", '""', line)
-    for delim in ('"""', "'''"):
-        if delim in code:
-            return delim
-    return None
+def _py_scan(line):
+    """(open triple-quote delimiter or None, bracket depth change) for one line of Python code."""
+    depth, j, n = 0, 0, len(line)
+    while j < n:
+        ch = line[j]
+        if ch == "#":
+            break
+        if ch in "\"'":
+            delim = line[j:j + 3] if line[j:j + 3] in ('"""', "'''") else ch
+            end = line.find(delim, j + len(delim))
+            while end > 0 and len(delim) == 1 and line[end - 1] == "\\":
+                end = line.find(delim, end + 1)
+            if end < 0:
+                return (delim if len(delim) == 3 else None), depth
+            j = end + len(delim)
+            continue
+        depth += (ch in "([{") - (ch in ")]}")
+        j += 1
+    return None, depth
 
 
 def _python_blocks(lines, infos, starts):

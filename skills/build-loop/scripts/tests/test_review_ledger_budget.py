@@ -26,6 +26,8 @@ class Budget(unittest.TestCase):
         self.git("init", "-q")
         self.git("config", "user.email", "t@example.invalid")
         self.git("config", "user.name", "t")
+        self.git("config", "gc.auto", "0")
+        self.git("config", "maintenance.auto", "false")
         self.lines = 0
         self.sha1 = self.grow(10)
         data = self.ledger.data()

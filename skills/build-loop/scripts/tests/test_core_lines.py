@@ -67,6 +67,10 @@ class Classify(unittest.TestCase):
     def test_python_kinds_and_bodies(self):
         got = kinds(PY, "x/loader.py")
         self.assertEqual(got[0], ("comment", False))  # module docstring counts as a comment
+        # catches: a triple quote inside an ordinary string read as the start of a docstring.
+        text = ("def f(t):\n    if t in ('" + '"""' + "', \"'''\"):\n        pass\n"
+                "    # why\n    x = '#'  # trailing\n")
+        self.assertEqual([k for k, _ in kinds(text, "a.py")], ["code", "code", "code", "comment", "code"])
         self.assertEqual(got[3], ("blank", False))
         self.assertEqual(got[5], ("comment", True))   # class docstring
         self.assertEqual(got[6], ("blank", True))
@@ -148,6 +152,8 @@ class Diff(unittest.TestCase):
         self.git("init", "-q")
         self.git("config", "user.email", "t@example.invalid")
         self.git("config", "user.name", "t")
+        self.git("config", "gc.auto", "0")
+        self.git("config", "maintenance.auto", "false")
         Path(self.repo, "lib").mkdir()
         Path(self.repo, "lib/a.dart").write_text("class A {\n}\n")
         self.git("add", "-A")

@@ -31,6 +31,8 @@ class CommentDensity(unittest.TestCase):
         self.git("init", "-q", "-b", "main")
         self.git("config", "user.email", "t@example.invalid")
         self.git("config", "user.name", "t")
+        self.git("config", "gc.auto", "0")
+        self.git("config", "maintenance.auto", "false")
         self.write("README.md", "x\n")
         self.git("add", "-A")
         self.git("commit", "-qm", "base")
