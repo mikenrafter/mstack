@@ -6,7 +6,8 @@ CLAIM(size-count): two caps per PR and per stack layer, counted by build-loop's 
 files, minus 1 per 2 comment lines, 1 per 3 blank lines in a body, and up to 100 changed doc lines;
 data, config and patch lines outside tests count in full) and test SLOC (test files and co-located
 test regions, no credits). Fixtures, generated files and catalogues are not counted. Test SLOC must
-be at least half the credited core, unless there is no core [test_pr_size]. Exit codes: 0 within
+be at least half the credited core, unless there is no core or the owner signed off a
+refactor-only PR (`--refactor-only --signoff`, logged for `report`) [test_pr_size]. Exit codes: 0 within
 the caps or stacked, 1 over a cap or under the ratio, 2 usage or git error.
 """
 import argparse
@@ -46,11 +47,20 @@ def has_stack_plan(paths):
 
 
 def check(args):
+    if args.refactor_only and not (args.signoff or "").strip():
+        print("pr-size: --refactor-only waives the test ratio only with the owner's signoff; "
+              "ask the owner and pass their words with --signoff", file=sys.stderr)
+        return 2
     caps = limits()
     core, tests, total = measure(args.base)
     stacked = has_stack_plan(args.plan or [])
     over = [name for name, size in (("core", core), ("tests", tests)) if size > caps[name]]
     short = core > 0 and tests < caps["test_ratio"] * core
+    if short and args.refactor_only:
+        # Owner, 2026-12-17 (SB 8a): trivially bypassable, but only with a signoff the report shows.
+        record("refactor-only", args.signoff.strip())
+        print(f"ratio waived (refactor-only, owner signoff: {args.signoff.strip()})")
+        short = False
     print(f"core {core}/{caps['core']} (code {total.code}, comments {total.comments}, in-body blanks "
           f"{total.body_blanks}, docs {total.docs}, other {total.other}), tests {tests}/{caps['tests']}")
     if short:
@@ -60,14 +70,18 @@ def check(args):
     return 0 if verdict in ("ok", "stacked") else 1
 
 
-def override(args):
+def record(kind, reason):
     LOG.parent.mkdir(parents=True, exist_ok=True)
     branch = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"],
                             capture_output=True, text=True).stdout.strip()
     entry = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-             "repo": os.getcwd(), "branch": branch, "reason": args.reason}
+             "repo": os.getcwd(), "branch": branch, "kind": kind, "reason": reason}
     with LOG.open("a") as handle:
         handle.write(json.dumps(entry) + "\n")
+
+
+def override(args):
+    record("override", args.reason)
     print("override recorded")
     return 0
 
@@ -83,7 +97,8 @@ def report(args):
     caps = limits()
     print(f"PR size caps: core {caps['core']}, tests {caps['tests']}; {len(rows)} override(s) in the last {args.days} days")
     for entry in rows:
-        print(f"  {entry['at'][:10]} {Path(entry['repo']).name} {entry['branch']}: {entry['reason']}")
+        print(f"  {entry['at'][:10]} {Path(entry['repo']).name} {entry['branch']} "
+              f"{entry.get('kind', 'override')}: {entry['reason']}")
     return 0
 
 
@@ -93,6 +108,8 @@ def main():
     run = sub.add_parser("check")
     run.add_argument("--base", default="origin/main")
     run.add_argument("--plan", action="append", help="spec or PR body file that may hold a ## Stack section")
+    run.add_argument("--refactor-only", action="store_true", help="waive the test ratio (needs --signoff)")
+    run.add_argument("--signoff", help="the owner's words approving the refactor-only waiver")
     sub.add_parser("override").add_argument("--reason", required=True)
     sub.add_parser("report").add_argument("--days", type=int, default=30)
     args = parser.parse_args()

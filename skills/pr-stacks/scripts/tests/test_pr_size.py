@@ -86,6 +86,24 @@ class PrSize(unittest.TestCase):
         self.assertIn("core 3/2000", result.stdout)
         self.assertIn("tests 300/3500", result.stdout)
 
+    def test_refactor_only_needs_an_owner_signoff_and_is_logged(self):
+        # WHY: SB 8a (owner, 2026-12-17): a refactor-only PR may skip the test ratio, with the owner's
+        # signoff recorded where `report` shows it; the caps still apply.
+        # catches: waiving the ratio without a signoff, an unlogged waiver, or waiving the caps too.
+        self.change(core=40)
+        self.assertEqual(self.check().returncode, 1)
+        alone = self.check("--refactor-only")
+        self.assertEqual(alone.returncode, 2, alone.stdout + alone.stderr)
+        self.assertIn("owner", alone.stderr)
+        signed = self.check("--refactor-only", "--signoff", "fine, rename only")
+        self.assertEqual(signed.returncode, 0, signed.stdout + signed.stderr)
+        report = subprocess.run(["python3", "-I", str(SCRIPT), "report"], cwd=self.repo, env=self.env,
+                                capture_output=True, text=True).stdout
+        self.assertIn("refactor-only", report)
+        self.assertIn("fine, rename only", report)
+        self.change(core=2100, tests=0)
+        self.assertEqual(self.check("--refactor-only", "--signoff", "fine").returncode, 1)
+
     def test_lockfiles_do_not_count(self):
         # WHY: CLAIM(size-count); a dependency bump must not force a stack.
         # catches: summing every numstat row.
