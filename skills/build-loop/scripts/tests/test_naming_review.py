@@ -171,6 +171,14 @@ class ReviewTests(unittest.TestCase):
         skill=Path(__file__).resolve().parents[2]/'SKILL.md'
         self.assertLessEqual(len(skill.read_text().split()),1790)
 
+    # why: adapter setup instructions must describe the shipping policy and coverage contract.
+    # catches: stale chunk-two guidance claiming history, exceptions and gating do not exist.
+    def test_adapter_documentation_tracks_shipping_contract(self):
+        text=(Path(__file__).resolve().parents[1]/'naming_check/ADAPTERS.md').read_text()
+        self.assertIn('NAMING_REQUIRE_LIVE',text)
+        self.assertIn('counted baseline',text)
+        self.assertNotIn('no rule can activate it in this chunk',text)
+
 
 from test_naming_state import RepositoryFixture
 
