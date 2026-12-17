@@ -16,7 +16,7 @@ Use Codex for every role on owner request or when Vigil reports **2% or less** o
 
 **After compaction:** reread this skill, `vigil` and the current phase reference. Rearm the hold and background keepalive for work in flight (§10).
 
-This file is a router; detail lives in `references/`. Section numbers are stable.
+Section numbers are stable.
 
 **Companions**
 
@@ -50,6 +50,7 @@ This file is a router; detail lives in `references/`. Section numbers are stable
 | `references/handoff.md` | Before a PR body or final report (§11–§12). |
 | `references/nitpicks.md` | When an audit, retro or research finds defects outside review. |
 | `references/ui.md` | Before UI briefs (screens, widgets, charts, pages) or showing UI screenshots/builds. |
+| `references/naming.md` | Read the full reference before naming checks, policy changes or baseline refreshes. |
 | `references/phase-name-scan.md` | Read in full when scanning diffs for leaked process words, rollout state, spec ids or overrides. |
 
 Scripts in `scripts/`: `review-ledger` (§6), `ui-brief-check` (UI briefs), `dequirk-check` (briefs), `phase-name-scan` (naming), `bot-triage` (unanswered bot threads), `transcript-check` (cap/keepalive).

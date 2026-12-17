@@ -1,5 +1,7 @@
 """Committed Git inventories and advisory diagnostics; no rollout state is mutated."""
 import argparse
+import copy
+import datetime as dt
 from collections import Counter, defaultdict
 import fnmatch
 import hashlib
@@ -11,6 +13,10 @@ import tempfile
 
 from .adapters import analyze
 from .rules import ConceptVocabulary, concepts, exposure, tokens
+from .state import Settings, apply_policy, baseline_proposal, digest
+from .history import HistoryIndex, parse_historical, store
+from .lexicon import Lexicon
+from .policy import evaluate
 
 VAGUE = set('data info item thing stuff temp obj value result handle process manager helper util misc'.split())
 TYPE_KINDS = {'type'}
@@ -124,8 +130,14 @@ def measure(row):
     return reach, distance
 
 
-def diagnostics(rows, admitted):
-    vocabulary = ConceptVocabulary({row['name']: row['name'] for row in rows if row['kind'] in TYPE_KINDS})
+def diagnostics(rows, admitted, settings=None, lexicon=None):
+    type_words = {row['name']: row['name'] for row in rows if row['kind'] in TYPE_KINDS}
+    vocabularies = {}
+    for domain in {settings.domain(row['path']) if settings else 'global' for row in rows}:
+        words = dict(type_words)
+        if lexicon:
+            words.update({entry['term']: entry['id'] for entry in lexicon.applicable(domain)})
+        vocabularies[domain] = ConceptVocabulary(words)
     owners = {}
     for row in rows:
         if row['kind'] in ('function', 'getter', 'setter', 'constructor'):
@@ -133,6 +145,7 @@ def diagnostics(rows, admitted):
     found = []
     collisions = defaultdict(list)
     for row in rows:
+        vocabulary = vocabularies[settings.domain(row['path']) if settings else 'global']
         literal, admission = concepts(row['name'], vocabulary, self_name=row['name'] if row['kind'] in TYPE_KINDS else None)
         row['concepts'] = dict(literal=literal, admission=admission)
         reach, distance = measure(row)
@@ -151,11 +164,18 @@ def diagnostics(rows, admitted):
             found.append({**row, 'rule': rule, 'nm_source': {'R2': 'NM 4', 'R9': 'NM 6'}[rule], 'severity': 'suggest', 'deterministic': True,
                           'message': message, 'action': action})
         vague = sorted(set(tokens(row['name'])) & VAGUE)
+        exempt = set()
+        if settings and lexicon:
+            for entry in lexicon.applicable(settings.domain(row['path'])):
+                annotation = settings.config.get('annotations', {}).get(entry['id'], {})
+                if annotation.get('vague_rationale') and tokens(row['name']) == tokens(entry['term']):
+                    exempt.update(tokens(entry['term']))
+        vague = sorted(set(vague) - exempt)
         if vague:
             emit('R9', 'vague constituent tokens: ' + ', '.join(vague), 'review domain meaning; do not pad the name')
         if len(admission) > 5:
             emit('R2', f'{len(admission)} admission concepts exceeds target five', 'review the declaration responsibility')
-        if row['exposure']['tier'] != 'T0' and len(row['name'].lstrip('_')) < 3:
+        if row['exposure']['tier'] != 'T0' and len(row['name'].lstrip('_')) < 3 and row['name'].lower().lstrip('_') not in ((settings.config.get('acronyms', {}) if settings else {}) | {'x':'coordinate','y':'coordinate','z':'coordinate'}):
             emit('R2', 'short spelling needs acronym or contextual evidence', 'review contextual exemption')
     for key, peers in collisions.items():
         if len(peers) < 2:
@@ -220,55 +240,100 @@ def main(argv=None):
     parser.add_argument('--repo', type=Path, default=Path('.'))
     parser.add_argument('--base', default='origin/main')
     parser.add_argument('--inventory', action='store_true')
+    parser.add_argument('--gate', action='store_true', help='fail on approved, admitted findings absent from the reviewed baseline')
     parser.add_argument('--working-tree', action='store_true')
     parser.add_argument('--json', action='store_true')
     parser.add_argument('--include', action='append', default=[])
     parser.add_argument('--exclude', action='append', default=[])
     parser.add_argument('--generated', action='append', default=[], help='ignored generated sources used only for resolution (relative glob)')
     parser.add_argument('--language', choices=['dart', 'python'])
+    for option in ('config', 'baseline', 'exceptions', 'order', 'cache-dir', 'baseline-out', 'default-branch', 'cutoff'):
+        parser.add_argument('--'+option)
     args = parser.parse_args(argv)
     root = args.repo.resolve()
     try:
         head = git(root, 'rev-parse', 'HEAD').decode().strip()
         base = git(root, 'merge-base', args.base, head).decode().strip()
-        includes = args.include or ['*']
-        excludes = args.exclude + ['*.g.dart', '*.freezed.dart', 'lib/pilot/*']
-        rows, coverage, generated_inputs = inventory(root, None if args.working_tree else head, includes, excludes, args.generated)
+        settings = Settings.load(root,args.config,args.baseline,args.exceptions,args.order)
+        lexicon = Lexicon.load(root,settings)
+        includes = args.include or settings.config.get('include', ['*'])
+        excludes = args.exclude + settings.config.get('exclude', []) + ['*.g.dart', '*.freezed.dart', 'lib/pilot/*']
+        generated = args.generated + settings.config.get('generated', [])
+        cutoff = args.cutoff or git(root,'show','-s','--format=%cI',head).decode().strip()
+        code_version = digest({str(path.relative_to(Path(__file__).parent)):hashlib.sha256(path.read_bytes()).hexdigest() for path in [*Path(__file__).parent.glob('*.py'),*Path(__file__).parent.glob('dart/bin/*.dart')]})
+        cache_version = digest([settings.signature,code_version,'analyzer-10.0.1',hashlib.sha256((Path(__file__).parent/'dart/bin/history.dart').read_bytes()).hexdigest()])
+        cache_root = Path(args.cache_dir) if args.cache_dir else Path(__import__('os').environ.get('XDG_CACHE_HOME',Path.home()/'.cache'))/'naming-check'
+        def resolved(revision):
+            inputs = [(str(path.relative_to(root)),hashlib.sha256(path.read_bytes()).hexdigest()) for pattern in generated for path in sorted(root.glob(pattern)) if path.is_file()]
+            packages = [(str(path.relative_to(root)),hashlib.sha256(path.read_bytes()).hexdigest()) for path in [root/'.dart_tool/package_config.json',*root.glob('**/naming_check/dart/.dart_tool/package_config.json')] if path.is_file()]
+            key = digest([str(root),revision,includes,excludes,inputs,packages,cache_version])
+            cache_file = cache_root/'resolved'/(key+'.json')
+            if revision and cache_file.exists():
+                try:
+                    saved=json.loads(cache_file.read_text())
+                    if saved['checksum']==digest(saved['value']):return saved['value']
+                except (ValueError,KeyError):pass
+            value=inventory(root,revision,includes,excludes,generated)
+            if revision:store(cache_file,dict(value=value,checksum=digest(value)))
+            return value
+        rows, coverage, generated_inputs = resolved(None if args.working_tree else head)
         if args.language and set(coverage) - {args.language}:
             raise RuntimeError(f'Analyzed files conflict with configured language {args.language}')
-        if args.inventory:
-            admitted = {row['path'] + '::' + row['qualified'] for row in rows}
-        else:
-            prior, _, _ = inventory(root, base, includes, excludes, args.generated)
-            # Pure file renames preserve declaration identity; pilot admissions remain new.
-            changes = git(root, 'diff', '--name-status', '-z', '-M', base, head).decode().split('\0')
-            index = 0
-            while index < len(changes) and changes[index]:
-                status = changes[index]; index += 1
-                if status.startswith('R'):
-                    old, new = changes[index:index + 2]; index += 2
-                    for previous in prior:
-                        if previous['path'] == old:
-                            previous['path'] = new
-                else:
-                    index += 1
-            admitted = admitted_declarations(root, base, head, rows, prior, args.working_tree)
-        found = diagnostics(rows, admitted)
-        report = dict(version=1, revisions=dict(base=base, head=head, working_tree=args.working_tree), coverage=coverage,
+        prior = copy.deepcopy(rows) if base == head and not args.working_tree else resolved(base)[0]
+        default = args.default_branch or settings.config.get('default_branch')
+        if not default:
+            discovered = subprocess.run(['git','-C',str(root),'symbolic-ref','refs/remotes/origin/HEAD'],capture_output=True,text=True)
+            default = discovered.stdout.strip() if discovered.returncode == 0 else 'main'
+        # Restrict evidence to the default-branch ancestry already available at base.
+        common = subprocess.run(['git','-C',str(root),'merge-base',default,base],capture_output=True,text=True)
+        history_default = common.stdout.strip() if common.returncode == 0 else default
+        prior = HistoryIndex(root,history_default,cutoff,args.cache_dir,cache_version).attach(prior,parse_historical)
+        by_identity = {row['path']+'::'+row['qualified']:row['history'] for row in prior}
+        for row in rows:
+            row['history'] = by_identity.get(row['path']+'::'+row['qualified'],dict(eligible=False,reason='new declaration; no prior default-branch proof',override_request=False,cutoff=cutoff))
+        # Rename comparison is separate from history proof; no age transfers here.
+        comparison = copy.deepcopy(prior)
+        changes = git(root, 'diff', '--name-status', '-z', '-M', base, head).decode().split('\0')
+        index = 0
+        while index < len(changes) and changes[index]:
+            status = changes[index]; index += 1
+            if status.startswith('R'):
+                old, new = changes[index:index + 2]; index += 2
+                for previous in comparison:
+                    if previous['path'] == old:previous['path'] = new
+            else:index += 1
+        admitted = admitted_declarations(root,base,head,rows,comparison,args.working_tree)
+        scanned = {row['path']+'::'+row['qualified'] for row in rows} if args.inventory else admitted
+        found = diagnostics(rows,scanned,settings,lexicon)
+        additional, policy_measurements = evaluate(rows,prior,settings,lexicon)
+        found.extend(finding for finding in additional if args.inventory or finding['rule']=='R5' or finding['path']+'::'+finding['qualified'] in admitted)
+        found = apply_policy(found,settings,admitted,cutoff[:10])
+        revisions = dict(base=base,head=head,working_tree=args.working_tree,default_branch=default,history_tip=history_default,cutoff=cutoff,cutoff_source='explicit --cutoff' if args.cutoff else 'HEAD committer timestamp')
+        proposal = baseline_proposal(found,settings,revisions,policy_measurements)
+        for kind,value in proposal['order'].items():
+            value.update(default_branch_sha=history_default,evidence_cutoff=cutoff)
+        if args.baseline_out:
+            destination=Path(args.baseline_out).resolve()
+            tracked_names={'naming-check.json','naming-baseline.json','naming-exceptions.yaml','.naming-order.json'}
+            if destination.parent == root and destination.name in tracked_names:
+                raise ValueError('Checks cannot overwrite tracked naming state; write the proposal outside the repository and review it first')
+            store(destination,proposal)
+        report = dict(version=1, revisions=revisions, coverage=coverage,
                       declarations=len(rows), admitted=len(admitted), findings=found, generated_resolution_inputs=generated_inputs,
                       measurements={'rules': dict(Counter(row['rule'] for row in found)),
                         'visibility': dict(Counter(row['visibility'] for row in rows)),
                         'exposure': dict(Counter(row['exposure']['score'] for row in rows)),
                         'components': {component: dict(Counter(row['exposure'][component] for row in rows)) for component in ('V', 'R', 'D', 'C')},
-                        'kinds': dict(Counter(row['kind'] for row in rows))},
-                      not_yet_measured=['history', 'lexicon', 'roles/order', 'suffix baselines',
-                                        'test-label semantics', 'exceptions/rollout'], stage='suggest')
+                        'kinds': dict(Counter(row['kind'] for row in rows)), **policy_measurements,
+                        'history': dict(Counter('eligible' if row['history'].get('eligible') else 'unknown' if row['history'].get('override_request') else 'young' for row in rows)),
+                        'baseline': dict(Counter(row['baseline_status'] for row in found))},
+                      not_yet_measured=['test-label semantics'], stage='suggest' if not settings.config.get('stages') else 'configured', baseline_proposal=proposal)
         if args.json:
             print(json.dumps(report, sort_keys=True))
         else:
             for row in found:
                 print(f'{row["path"]}:{row["line"]}: readability: {row["rule"]} {row["name"]} {row["message"]}; {row["action"]}')
-        return 0
+        return int(args.gate and any(row['severity']=='block' for row in found))
     except Exception as error:
         if args.json:
             print(json.dumps({'version': 1, 'error': str(error), 'coverage': 'incomplete', 'findings': []}))

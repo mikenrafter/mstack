@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "project": "mstack",
+  "default_branch": "main",
+  "include": ["skills/*/scripts/*", "bin/*"],
+  "exclude": ["*/tests/*"],
+  "languages": ["python", "dart"],
+  "stages": {},
+  "approvals": [],
+  "domains": {},
+  "annotations": {},
+  "acronyms": {"cli": "command line interface", "ast": "abstract syntax tree", "json": "JavaScript object notation", "lsp": "language server protocol", "hrv": "heart rate variability"}
+}
