@@ -128,6 +128,14 @@ plausible wrong version pass? Check the budget: are the tests aimed at the
 risk map, or under the streetlight? Report each hollow test with the assertion
 quoted, the mode number (`modes.md`) and a concrete fix.
 
+When the change adds or tightens a check on input (a validator, parser or
+reader), read the code that consumes the checked input and list every field
+or property it relies on. For each one the check does not cover, try a
+missing, wrong-typed or blank value through the real entry point. Report a
+crash, a wrong result, or acceptance of a value the documented format does not
+allow, with that input as the witness. A documented default or optional field
+is not a finding (owner, 2026-12-17).
+
 A checked proof (Lean, Verus, a property a solver discharges) is a test, and it
 can be hollow in the same ways: it proves the wrong statement, its hypotheses
 contradict each other, or its guarantee restates a precondition. For a new
