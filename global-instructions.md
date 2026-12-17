@@ -40,6 +40,8 @@ that file; a local edit here is overwritten on the next apply.
   every other installed module in place, so name just the modules you changed. Never pass
   `--override-input` to nix-scout; to try an unpublished change, follow `iterating-with-nix`.
   The `nix-scout` skill, shipped with nix-scout itself, explains each command.
+  Test: installing a pushed mstack change names only agent-integration, passes no
+  `--override-input`, leaves testquest active, and the installed SKILL.md matches the commit.
   Check the installed copy under `~/.claude/skills` matches the commit. "Install" (or
   "update", "apply") includes publishing (owner, 2026-11-26): run `publish-scan`
   and scrub, push mstack, then update the published scout locks
