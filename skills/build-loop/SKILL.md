@@ -12,7 +12,7 @@ description: >-
 
 ## Codex-only mode
 
-Use Codex for every role on owner request or when Vigil reports **2% or less** of Claude’s weekly budget. Send a defaulted confirmation and keep working. Read all of `references/codex-only.md` for how to switch, review, and clear this mode.
+Use Codex for every role on owner request or when Vigil reports **2% or less** of Claude’s weekly budget. Send a defaulted confirmation; keep working. Read `references/codex-only.md` fully to switch, review and clear this mode.
 
 **After compaction:** reread this skill, `vigil` and the current phase reference. Rearm the hold and background keepalive for work in flight (§10).
 
@@ -53,7 +53,7 @@ Section numbers are stable.
 | `references/naming.md` | Read the full reference before naming checks, policy changes or baseline refreshes. |
 | `references/phase-name-scan.md` | Read in full when scanning diffs for leaked process words, rollout state, spec ids or overrides. |
 
-Scripts in `scripts/`: `review-ledger` (§6), `ui-brief-check` (UI briefs), `dequirk-check` (briefs), `phase-name-scan` (naming), `bot-triage` (unanswered bot threads), `transcript-check` (cap/keepalive).
+Scripts: `review-ledger` (§6), `ui-brief-check` (UI briefs), `dequirk-check` (briefs), `phase-name-scan` (naming), `bot-triage` (unanswered bot threads), `transcript-check` (cap/keepalive).
 
 ## Dialogue before work advances
 
@@ -85,7 +85,7 @@ the agent cap (§2): bold means a bigger, better-aimed single run.
 **Stance (owner 2026-11-13).** If you think this is a good idea, do it.
 Otherwise, suggest something else. Tell the owner when they are about to do
 something dumb. On judgement calls (scope, design, worth fixing) weigh Fable's
-unusual claims more than Sol's; a test settles facts, not either model.
+unusual claims more than Sol's; tests settle facts.
 
 ## 1. Feature discussion (before any engineering)
 
