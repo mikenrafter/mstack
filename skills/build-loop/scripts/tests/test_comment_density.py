@@ -89,6 +89,19 @@ class CommentDensity(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout)
 
+    def test_deleting_comments_touches_the_method(self):
+        # catches: a deletion-only change skipping the check because no line was added.
+        self.write("lib/a.dart", method("load", 60, comments=1))
+        self.git("add", "-A")
+        self.git("commit", "-qm", "commented")
+        self.git("tag", "base3")
+        self.write("lib/a.dart", method("load", 59))
+        self.git("commit", "-qam", "drop the comment")
+        result = subprocess.run(["python3", "-I", str(SCRIPT), "--base", "base3"], cwd=self.repo,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("load", result.stdout)
+
     def test_tests_are_exempt(self):
         result = self.run_on({"test/a_test.dart": method("load", 60, comments=30)})
         self.assertEqual(result.returncode, 0, result.stdout)

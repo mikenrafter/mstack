@@ -84,7 +84,7 @@ def main():
     args = parser.parse_args()
     try:
         merge_base = core_lines._git(args.repo, "merge-base", args.base, "HEAD").strip()
-        added, _ = core_lines.added_lines(args.repo, merge_base, "HEAD")
+        added, _ = core_lines.added_lines(args.repo, merge_base, "HEAD", anchors=True)
         found = []
         for path, lines in sorted(added.items()):
             if not lines:

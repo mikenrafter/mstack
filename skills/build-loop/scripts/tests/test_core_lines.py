@@ -183,6 +183,17 @@ class Diff(unittest.TestCase):
         total = cl.total(cl.diff_counts(self.repo, self.base, "HEAD"))
         self.assertEqual((total.docs, total.tests, total.code), (2, 0, 0))
 
+    def test_deleted_docs_earn_no_credit(self):
+        # catches: removing documentation lowering credited core, so a PR passes by deleting docs.
+        Path(self.repo, "NOTES.md").write_text("x\n" * 100)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "notes")
+        mid = self.git("rev-parse", "HEAD").strip()
+        Path(self.repo, "NOTES.md").write_text("")
+        self.git("commit", "-qam", "drop notes")
+        total = cl.total(cl.diff_counts(self.repo, mid, "HEAD"))
+        self.assertEqual(total.docs, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

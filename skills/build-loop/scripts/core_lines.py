@@ -510,8 +510,11 @@ def _git(repo, *args):
     return out.stdout
 
 
-def added_lines(repo, old, new):
-    """({path: added 1-based line numbers in new}, {path: deleted line count}) for old..new."""
+def added_lines(repo, old, new, anchors=False):
+    """({path: added 1-based line numbers in new}, {path: deleted line count}) for old..new.
+
+    With `anchors`, a pure deletion also marks the lines either side of the gap in new, so a check on
+    touched code sees a block whose lines were only removed."""
     added, deleted, path = {}, {}, None
     diff = _git(repo, "diff", "-U0", "--no-color", "--no-renames", "--no-ext-diff", old, new)
     for row in diff.splitlines():
@@ -532,6 +535,8 @@ def added_lines(repo, old, new):
                 old_len = 1 if m.group(1) is None else int(m.group(1))
                 start, length = int(m.group(2)), 1 if m.group(3) is None else int(m.group(3))
                 added[path].update(range(start, start + length))
+                if anchors and length == 0 and old_len:
+                    added[path].update(n for n in (start, start + 1) if n > 0)
                 deleted[path] += old_len
     return added, deleted
 
@@ -547,7 +552,7 @@ def diff_counts(repo, old, new):
             infos = classify(content, path)
             counts[path] = Count(tests=sum(1 for n in lines if n <= len(infos) and infos[n - 1].kind == "code"))
         elif kind == "doc":
-            counts[path] = Count(docs=len(lines) + deleted.get(path, 0))
+            counts[path] = Count(docs=len(lines))  # deleted lines never earn credit
         elif kind == "source" and lines:
             counts[path] = count_added(content, lines, path)
         elif kind == "other" and lines:

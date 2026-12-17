@@ -651,9 +651,12 @@ def measure_fix(led, sha):
     except RuntimeError as error:
         print(f"warning: fix-round line budget not measured: {error}")
         return None
+    # Only findings this fix answers: still open, or marked fixed since the base round. A finding
+    # fixed in an earlier interval already had its allowance.
     critical = sum(1 for f in led["findings"].values()
                    if f["severity"] in BLOCKING_SEVERITIES and f.get("needed") != "no"
-                   and f["status"] in ("open", "fixed"))
+                   and (f["status"] == "open"
+                        or (f["status"] == "fixed" and f.get("fixed_round", base["n"]) >= base["n"])))
     allowance = FIX_LINES_PER_FINDING * critical
     return {"since": base["sha"], "code": total.code, "comments": total.comments,
             "body_blanks": total.body_blanks, "credited": total.credited, "critical": critical,

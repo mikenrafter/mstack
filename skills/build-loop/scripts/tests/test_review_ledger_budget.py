@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from test_review_ledger_v2 import BELOW, CHANGES, V2
+from test_review_ledger_v2 import BELOW, CHANGES, OTHER_SHOULD, V2
 
 
 class NoPanel(unittest.TestCase):
@@ -92,6 +92,16 @@ class Budget(NoPanel):
         self.assertFalse(self.fix()["large"])
         self.assertIn("round 3", self.ledger.nxt())
         self.assertIn("fable", self.ledger.nxt())
+
+    def test_allowance_counts_only_findings_this_fix_answers(self):
+        # why: SB 2: the allowance is per critical finding the fix answers.
+        # catches: findings fixed in an earlier interval inflating a later allowance.
+        self.ledger.rnd_ok(self.sha1, CHANGES, "sol", "sonnet")
+        self.ledger.run("outcome", "S1", "fixed")
+        self.ledger.rnd_ok(self.grow(10), OTHER_SHOULD, "opus", "sonnet")
+        self.ledger.rnd_ok(self.grow(250), BELOW, "fable", "sonnet")
+        self.assertEqual((self.fix()["critical"], self.fix()["allowance"], self.fix()["large"]),
+                         (1, 200, True))
 
     def test_credits_count_toward_the_budget(self):
         # why: 2 comment lines take 1 off (SB 2): 240 code + 100 comments = 190 credited.

@@ -9,7 +9,7 @@ finding.
 ## What it counts
 
 - **Paths**, first match wins: fixture data (never counted), test file (its code lines are test
-  SLOC), generated file or catalogue (never counted), documentation (added + deleted lines), source
+  SLOC), generated file or catalogue (never counted), documentation (added lines; deleted lines earn nothing), source
   (line by line), anything else (pr-size counts its non-blank lines as core; the review budget
   ignores it).
 - **Lines** in a source file: code, comment or blank; a blank line is in a body when it sits inside
