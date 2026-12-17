@@ -228,3 +228,29 @@ class ReviewHistoryTests(RepositoryFixture):
             return {key:[dict(qualified='read_frame',kind='function')] for key in blobs}
         rows=HistoryIndex(self.root,'main','2026-12-17T00:00:00Z',self.cache).attach(python_declarations(source,'a.py'),parse)
         self.assertTrue(rows[0]['history']['eligible'])
+
+    # why: an untracked move must retain legacy names and admit its appended declaration.
+    # catches: asking git for an empty diff of an untracked destination.
+    def test_untracked_move_admits_new_alias(self):
+        import contextlib, io, json
+        from naming_check.adapters import python_declarations
+        from naming_check.cli import main
+        source='def old_packet():\n    pass\ndef read_frame():\n    pass\ndef save_frame():\n    pass\n'
+        self.commit(source,'2026-12-01T00:00:00Z')
+        (self.root/'a.py').rename(self.root/'new.py')
+        (self.root/'new.py').write_text(source+'def send_packet():\n    pass\n')
+        (self.root/'docs').mkdir()
+        (self.root/'docs/lexicon.md').write_text('| Term | Definition | Banned synonyms |\n|---|---|---|\n| frame | Message | packet |\n')
+        (self.root/'naming-check.json').write_text(json.dumps(dict(version=1,project='fixture',stages={'R5':'block'},approvals=[dict(rule='R5',project='fixture',language='python',approved_by='owner',date='2026-12-01',evidence=['fixture'])])))
+        def resolve(root,revision,*args):
+            path='new.py' if revision is None else 'a.py'
+            text=(self.root/path).read_text() if revision is None else source
+            return python_declarations(text,path),{'python':1},[]
+        output=io.StringIO()
+        with patch('naming_check.cli.inventory',side_effect=resolve),contextlib.redirect_stdout(output):
+            code=main(['--repo',str(self.root),'--base','HEAD','--working-tree','--gate','--json','--cache-dir',str(self.cache)])
+        self.assertEqual(code,1)
+        report=json.loads(output.getvalue())
+        self.assertEqual(report['admitted'],1)
+        self.assertEqual([r['name'] for r in report['findings'] if r['severity']=='block'],['send_packet'])
+        self.assertFalse(next(r for r in report['findings'] if r['name']=='old_packet')['admitted'])
