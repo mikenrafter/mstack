@@ -106,9 +106,15 @@ from html import escape
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import core_lines  # noqa: E402  (the one line counter, references/line-counts.md)
+
 TIER1_CAP = 3          # rounds per approach before a step-back
 TIER1_TOTAL_CAP = 5    # tier-1 rounds over the whole change
 TIER2_CAP = 2          # one full pass + one diff-only re-review
+# A fix round may add this many credited core lines per critical finding it answers; over it the
+# round is large and the review ends one round early (owner 2026-12-17, SB 2/3/3a/7; soft cap).
+FIX_LINES_PER_FINDING = 200
 DISPUTE_CAP = 2        # replies on one disputed finding before the user decides
 # Tier-1 reviewers outside the Fable round (owner 2026-11-21: Neon joins the pool).
 TIER1_REVIEWERS = ("sol", "opus", "neon")
@@ -598,8 +604,70 @@ def pilot_phase(led):
     return bool(led.get("pilot")) and not led.get("hardening")
 
 
+def large_fix(led):
+    """The first large fix round of the current phase ({"round": tier-1 number, ...}), or None.
+    Pilot phases keep their schedule (C: "pilot unchanged")."""
+    large = led.get("large_fix")
+    if led.get("schema") != 2 or pilot_phase(led) or not large or large.get("phase", 0) != led.get("phase", 0):
+        return None
+    return large
+
+
 def fable_round(led):
-    return 2 if pilot_phase(led) else 3
+    if pilot_phase(led):
+        return 2
+    large = large_fix(led)
+    return 2 if large and large["round"] <= 2 else 3
+
+
+def tier1_cap(led):
+    return TIER1_CAP - bool(large_fix(led))
+
+
+def tier1_total_cap(led):
+    return TIER1_TOTAL_CAP - bool(large_fix(led))
+
+
+def fix_round_base(led):
+    """The round a new round's fixes answer: the phase's last round on the same approach, or None
+    (the first round of a phase or of a new approach after a step-back has no line budget, SB 3)."""
+    rounds = phase_rounds(led)
+    if led.get("schema") != 2 or not rounds or rounds[-1].get("approach") != led["approach"]:
+        return None
+    return rounds[-1]
+
+
+def measure_fix(led, sha):
+    """Credited core lines of the fixes since the last round, against their allowance, or None when
+    this is not a fix round or the repo cannot answer (not a git checkout, unknown sha)."""
+    base = fix_round_base(led)
+    repo = Path(led.get("repo") or "")
+    if base is None or not sha or not (repo / ".git").exists():
+        return None
+    try:
+        total = core_lines.total(core_lines.diff_counts(repo, base["sha"], sha))
+    except RuntimeError as error:
+        print(f"warning: fix-round line budget not measured: {error}")
+        return None
+    critical = sum(1 for f in led["findings"].values()
+                   if f["severity"] in BLOCKING_SEVERITIES and f.get("needed") != "no"
+                   and f["status"] in ("open", "fixed"))
+    allowance = FIX_LINES_PER_FINDING * critical
+    return {"since": base["sha"], "code": total.code, "comments": total.comments,
+            "body_blanks": total.body_blanks, "credited": total.credited, "critical": critical,
+            "allowance": allowance, "large": total.credited > allowance}
+
+
+def fix_note(fix):
+    return (f"fix since {fix['since'][:10]} adds {fix['credited']} credited core lines, over its allowance of "
+            f"{fix['allowance']} ({fix['critical']} critical x {FIX_LINES_PER_FINDING}): large, so the review "
+            "ends one round early")
+
+
+def mark_large(led, fix, number):
+    if fix and fix["large"] and not large_fix(led) and not pilot_phase(led):
+        led["large_fix"] = {"round": number, "phase": led.get("phase", 0),
+                            "credited": fix["credited"], "allowance": fix["allowance"]}
 
 
 def round_meets_bar(led, r):
@@ -658,6 +726,23 @@ def ledger_item(led, fid):
 
 
 def next_step(led):
+    # Preview: fixes committed since the last round may already make the coming round large.
+    if not large_fix(led):
+        repo = Path(led.get("repo") or "")
+        head = None
+        if fix_round_base(led) and (repo / ".git").exists():
+            out = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True)
+            head = out.stdout.strip() if out.returncode == 0 else None
+        fix = measure_fix(led, head) if head and head != fix_round_base(led)["sha"] else None
+        if fix and fix["large"] and not pilot_phase(led):
+            preview = copy.deepcopy(led)
+            mark_large(preview, fix, sum(r["tier"] == 1 for r in phase_rounds(led)) + 1)
+            step, why = _gated_step(preview)
+            return step, why + ("; " + fix_note(fix) if step == "ROUND" else "")
+    return _gated_step(led)
+
+
+def _gated_step(led):
     step, why = _next_step(led)
     # CLAIM(pilot-owner): scores and checkpoint flags cannot replace owner evidence
     # [owner 2026-11-15; test_owner_gate_rejects_checkpoint_and_blocks_stop].
@@ -710,9 +795,9 @@ def _next_step(led):
             if v2:
                 return "ROUND", f"tier 2 round 1 (full diff, fresh {reviewer.title()}); reviewer: {reviewer}"
             return "ROUND", "tier 2 round 1 (full diff, fresh Opus)"
-        if len(t1) >= TIER1_TOTAL_CAP:
-            return "STOP-STUCK", f"tier 1 hit its {TIER1_TOTAL_CAP}-round cap below the bar"
-        if len(t1_now) >= TIER1_CAP or (pilot_phase(led) and len(t1) == 2 and len(t1_now) == 2):
+        if len(t1) >= tier1_total_cap(led):
+            return "STOP-STUCK", f"tier 1 hit its {tier1_total_cap(led)}-round cap below the bar"
+        if len(t1_now) >= tier1_cap(led) or (pilot_phase(led) and len(t1) == 2 and len(t1_now) == 2):
             return "STEP-BACK", f"{len(t1_now)} rounds below the bar on this approach: ask for a step-back reply, then decide with the user"
         advice = ""
         if v2:
@@ -1696,11 +1781,16 @@ def cmd_round(a):
                              " and the threat-model entry it matches"))
         if pilot_phase(led) and a.tier == 2:
             sys.exit(_refuse("pilot reviews use tier 1, with Fable at round 2; no tier-2 bypass"))
+    fix = measure_fix(led, a.sha)
+    number = sum(r["tier"] == 1 for r in phase_rounds(led)) + 1
+    if fix and a.tier == 1:
+        mark_large(led, fix, number)  # before the reviewer check: a large fix moves Fable to round 2
+    if led.get("schema") == 2:
         if a.tier == 1:
-            number = sum(r["tier"] == 1 for r in phase_rounds(led)) + 1
             expected = {"fable"} if number == fable_round(led) else set(TIER1_REVIEWERS)
             if split_id(a.reviewer)[0] not in expected:
-                sys.exit(_refuse(f"tier 1 round {number} expects reviewer " + (" or ".join(sorted(expected)) if len(expected) == 1 else TIER1_POOL)))
+                sys.exit(_refuse(f"tier 1 round {number} expects reviewer " + (" or ".join(sorted(expected)) if len(expected) == 1 else TIER1_POOL)
+                                 + ("; " + fix_note(fix) if fix and fix["large"] else "")))
     text = Path(a.reply).read_text()
     score, verdict, findings, resolutions = parse_reply(text)
     _, nits, hard, fixups = split_sections(text)
@@ -1744,7 +1834,8 @@ def cmd_round(a):
                           **({"xhigh_reason": a.xhigh_reason.strip()} if a.requested_effort == "xhigh" else {}),
                           **({"scores": scores} if scores else {}),
                           **({"author": authors} if authors else {}),
-                          **({"comment_fixups": fixups} if fixups else {})})
+                          **({"comment_fixups": fixups} if fixups else {}),
+                          **({"fix": fix} if fix else {})})
     if led.get("schema") == 2:
         led["authors"] = sorted({author for r in led["rounds"] for author in authors_of(r)})
     for fid, st, why in resolutions:
@@ -1800,6 +1891,8 @@ def cmd_round(a):
     print(f"round {n} (tier {a.tier}, {a.reviewer}): score {score:g}/10, {len(findings)} new, "
           f"{len(resolutions)} resolutions" + (f"; closed as repeats: {', '.join(repeats)}" if repeats else "")
           + (f"; stashed {len(nits)} nits, {len(hard)} hardening" if nits or hard else ""))
+    if fix and fix["large"]:
+        print("warning: " + fix_note(fix) + " (accepted: the budget is a soft cap, references/review.md)")
     print(f"NEXT: {step}: {why}")
     launch_review_panel(a.ledger, n)
 
