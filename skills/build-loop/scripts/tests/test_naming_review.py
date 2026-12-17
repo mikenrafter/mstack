@@ -47,3 +47,20 @@ class ReviewTests(unittest.TestCase):
                 comparison=rename_comparison(Path('.'),'base','head',rows,prior,True)
             self.assertNotIn('head',git.call_args.args[1:])
             self.assertEqual(admitted_declarations(Path('.'),'base','head',rows,comparison,True),set())
+
+    # why: comment shifts preserve policy scope while extra duplicates exceed its allowance.
+    # catches: positional/ordinal fingerprints, exact-offset exceptions and set baselines.
+    def test_stable_context_and_counted_baseline(self):
+        from naming_check.state import fingerprint, apply_policy, baseline_proposal
+        first=dict(path='a.py',qualified='f.<Lambda@2:5>.data',name='data',kind='parameter',line=2,rule='R5',deterministic=True)
+        moved=dict(first,qualified='f.<Lambda@90:5>.data#2',line=90)
+        self.assertEqual(fingerprint(first),fingerprint(moved))
+        proposal=baseline_proposal([first,moved],Settings(),{}, {})
+        self.assertEqual(len(proposal['findings']),1)
+        self.assertEqual(proposal['findings'][0]['count'],2)
+        proposal['findings'][0]['reason']='Compatibility names in callbacks'
+        settings=Settings(baseline=proposal,exceptions=[dict(scope='a.py::f.<Lambda>.data#R5',reason='Compatibility',approved_by='owner',date='2026-12-01',expires='2026-12-30')])
+        third=dict(first,qualified='f.<Lambda@100:5>.data#3',line=100)
+        found=apply_policy([first,moved,third],settings,set(),'2026-12-17')
+        self.assertEqual([r['baseline_status'] for r in found],['existing','existing','new'])
+        self.assertTrue(all(r['exception'] for r in found))
