@@ -1,5 +1,7 @@
 ---
 name: legible-cores
+metadata:
+  emoji: "📏"
 description: >-
   Use when an agent or the owner keeps guessing at something a program could
   measure (time, cost, cache state, layout, architecture, what happens next),

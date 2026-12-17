@@ -1,5 +1,7 @@
 ---
 name: retro
+metadata:
+  emoji: "🔙"
 description: >-
   Use when a vigil retro reminder fires, after a large piece of work or a
   merged stack, or when the owner asks to look back over agent sessions and

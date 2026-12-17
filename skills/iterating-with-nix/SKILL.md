@@ -1,5 +1,7 @@
 ---
 name: iterating-with-nix
+metadata:
+  emoji: "❄️"
 description: >-
   Use when iterating on Nix builds (nix build / nixos-rebuild while fixing
   failures, first build of a new host config), when changing another repo this

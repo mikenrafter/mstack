@@ -1,5 +1,7 @@
 ---
 name: plain-writing
+metadata:
+  emoji: "✏️"
 description: >-
   Use when writing prose a person reads: replies to the owner, copy (see
   writing-copy), or review fixes to comments. Subagents load it only when

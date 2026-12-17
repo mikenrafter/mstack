@@ -1,5 +1,7 @@
 ---
 name: boat
+metadata:
+  emoji: "⛵"
 description: >-
   Use when a task mentions Boat, a sandbox id (`bx_...`), "Box"/ascii, a
   remote x86_64 build or test host, or when local RAM, CPU or architecture

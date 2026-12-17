@@ -1,5 +1,7 @@
 ---
 name: question-everything
+metadata:
+  emoji: "❓"
 description: >-
   Use when starting a feature, before writing a spec, before the green phase,
   or whenever review findings start to repeat.

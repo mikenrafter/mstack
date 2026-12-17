@@ -20,7 +20,9 @@ TOP, MICRO, STEP = 1700, 200, 100
 
 
 def words(path):
-    return len(path.read_text().split())
+    # A skill's emoji (metadata.emoji) labels it; it is not an instruction to count.
+    keep = [line for line in path.read_text().splitlines() if not line.strip().startswith("emoji:")]
+    return len("\n".join(keep).split())
 
 
 def md_links(text):

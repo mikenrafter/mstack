@@ -1,5 +1,7 @@
 ---
 name: manual-keepalive
+metadata:
+  emoji: "🫀"
 description: >-
   Use when vigil is unavailable or failing and a TDD workflow, long-running
   command or subagent orchestration needs to keep the session open. Vigil is

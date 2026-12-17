@@ -1,5 +1,7 @@
 ---
 name: adaptive-hardening
+metadata:
+  emoji: "🦺"
 description: >-
   Use when the owner asks for periodic hardening or to spend spare capacity on
   audit work, when a vigil review or comment-audit reminder fires, or at a

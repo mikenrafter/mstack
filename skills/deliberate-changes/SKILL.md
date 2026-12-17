@@ -1,5 +1,7 @@
 ---
 name: deliberate-changes
+metadata:
+  emoji: "🪓"
 description: >-
   Use when a requested refactor or redesign is held back by attachment to
   existing code, when the owner explicitly asks to reconsider an approach or

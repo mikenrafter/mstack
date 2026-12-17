@@ -1,5 +1,7 @@
 ---
 name: capable-hosts
+metadata:
+  emoji: "🖥️"
 description: >-
   Use when deciding whether a build, compile check, test suite or emulator may
   run on the current host instead of Boat, or placing heavy work across local qex and Boat, or before a remote screenshot or

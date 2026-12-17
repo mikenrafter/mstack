@@ -1,5 +1,7 @@
 ---
 name: asking-for-secrets
+metadata:
+  emoji: "🔑"
 description: >-
   Use when asking the owner for a password, token, login, or other credential.
 ---

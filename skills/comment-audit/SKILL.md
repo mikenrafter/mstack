@@ -1,5 +1,7 @@
 ---
 name: comment-audit
+metadata:
+  emoji: "💬"
 description: >-
   Use when a vigil comment-audit reminder fires, when a retro hands over
   comment findings, or when the owner asks to audit or cut comments.

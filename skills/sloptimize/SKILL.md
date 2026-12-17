@@ -1,5 +1,7 @@
 ---
 name: sloptimize
+metadata:
+  emoji: "⚡"
 description: >-
   Use when the owner requests lossy two-pass performance optimization, with
   Neon exploring aggressive changes and Sol selecting or distilling a small

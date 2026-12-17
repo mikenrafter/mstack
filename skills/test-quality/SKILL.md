@@ -1,5 +1,7 @@
 ---
 name: test-quality
+metadata:
+  emoji: "✅"
 description: >-
   Use when writing tests, reviewing a test diff, fixing a red test, auditing a
   suite, or when a subagent in the build-loop red phase hands back tests.

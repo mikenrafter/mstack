@@ -1,5 +1,7 @@
 ---
 name: practice-watch
+metadata:
+  emoji: "👀"
 description: >-
   Use when the owner asks for the practice digest, asks what their watched
   engineers have published, when a scheduled practice-watch run fires, or when
@@ -57,7 +59,7 @@ Never pause a person (`enabled = false`) or drop a source without asking the own
    `queries` listed for them in `sources.toml`. Confirm each hit is the right
    person (Barry M. O'Reilly is not the Lean Enterprise author). Add every
    verified hit to the digest as an item. When a hit comes from a pollable
-   place that will recur (a feed, a channel, a repo), add it to
+   place that recurs (a feed, a channel, a repo), add it to
    `sources.toml` under that person with `notes = "added <date> by
    practice-watch: <why>"` and say so in the digest so the owner can remove
    it. Never add social accounts as polled sources.

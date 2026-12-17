@@ -1,5 +1,7 @@
 ---
 name: update-scout-module-locks
+metadata:
+  emoji: "🔒"
 description: >-
   Use after pushing a change to a repo that a phoe-nix scout module pins,
   before rebuilding. Update the scout-module flake locks with fork/branch

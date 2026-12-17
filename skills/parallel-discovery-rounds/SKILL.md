@@ -1,5 +1,7 @@
 ---
 name: parallel-discovery-rounds
+metadata:
+  emoji: "🔀"
 description: Run parallel reasoning or implementation tracks in short independent rounds and relay targeted findings through one handoff agent. Use when the owner asks for timed rounds, independent approaches, or periodic cross-track notes.
 ---
 

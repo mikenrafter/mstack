@@ -1,5 +1,7 @@
 ---
 name: low-ram-hosts
+metadata:
+  emoji: "🐏"
 description: >-
   Use when running tests, builds, emulators or other memory-hungry commands on
   sonic or nixed (both have only about 8GB RAM), or when a command dies with

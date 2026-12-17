@@ -1,5 +1,7 @@
 ---
 name: android-dev-forks
+metadata:
+  emoji: "🤖"
 description: >-
   Use when forking or building an Android app for the owner, setting up a new
   Android fork's build, or preparing any APK for the owner's phone.

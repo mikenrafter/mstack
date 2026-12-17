@@ -1,5 +1,7 @@
 ---
 name: workset-walkthrough
+metadata:
+  emoji: "🗂️"
 description: >-
   Use when the owner asks for four or more things at once (ideas, features,
   changes, research threads), or hands over a large draft, design or research

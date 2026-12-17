@@ -1,5 +1,7 @@
 ---
 name: tea
+metadata:
+  emoji: "🍵"
 description: >-
   Use when a filtered pipeline (grep, head, jq, ...) hid output you now need,
   or a hook or stderr line mentions [tea]; recover the stage's input instead

@@ -1,5 +1,7 @@
 ---
 name: build-loop
+metadata:
+  emoji: "🔁"
 description: >-
   Use when implementing multi-phase features, triaging upstream review-bot
   comments, or when the user says "build loop", "opus loop" or "sol loop".

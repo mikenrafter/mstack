@@ -1,5 +1,7 @@
 ---
 name: readme
+metadata:
+  emoji: "📖"
 description: >-
   Use when creating, rewriting or reviewing a project README, before
   publishing a repository, or when the owner asks to bring READMEs into line

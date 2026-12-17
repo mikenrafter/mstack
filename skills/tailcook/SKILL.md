@@ -1,5 +1,7 @@
 ---
 name: tailcook
+metadata:
+  emoji: "🍳"
 description: >-
   Use when the user needs to send a file larger than the harness upload limit,
   or a file from their phone or another machine, over Tailscale into a local

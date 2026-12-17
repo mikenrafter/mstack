@@ -1,5 +1,7 @@
 ---
 name: publishing-scrub
+metadata:
+  emoji: "🧽"
 description: >-
   Use before pushing to any public repository or fork the owner already
   publishes (mstack, vigil, agentpace fork, edge, …), before a

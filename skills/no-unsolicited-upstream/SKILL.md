@@ -1,5 +1,7 @@
 ---
 name: no-unsolicited-upstream
+metadata:
+  emoji: "🚫"
 description: >-
   Use before any action that would reach outside the owner's own accounts:
   opening an issue, PR, fork, discussion or post, commenting upstream, or

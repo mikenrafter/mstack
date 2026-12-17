@@ -1,5 +1,7 @@
 ---
 name: vigil
+metadata:
+  emoji: "🕯️"
 description: >-
   Use when a task has to wait minutes to hours for a build, log, command,
   port, process, URL or other event outside the session.

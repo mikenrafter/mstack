@@ -1,5 +1,7 @@
 ---
 name: cyber-build-loop
+metadata:
+  emoji: "🔬"
 description: >-
   Use for the OpenStrap/edge clean-room firmware reverse-engineering effort
   (edge.research/firmware-jwt-*): open-source replacement firmware and emulated

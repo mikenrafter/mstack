@@ -1,5 +1,7 @@
 ---
 name: ratchets
+metadata:
+  emoji: "🔩"
 description: >-
   Use when a review comment or retro finding should never recur, when adding a
   lint rule to a codebase with many existing violations, when rolling out a

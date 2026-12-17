@@ -1,5 +1,7 @@
 ---
 name: technical-excellence
+metadata:
+  emoji: "💎"
 description: >-
   Use when designing an abstraction, writing or reviewing code or comments,
   naming things, or judging a review finding.

@@ -1,5 +1,7 @@
 ---
 name: well-behaved
+metadata:
+  emoji: "🎩"
 description: Apply the owner's existing mstack workflows in Codex when a request spans workflows, calls for owner judgment, or asks for a more tentative approach.
 ---
 

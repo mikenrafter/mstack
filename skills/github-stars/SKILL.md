@@ -1,5 +1,7 @@
 ---
 name: github-stars
+metadata:
+  emoji: "⭐"
 description: >-
   Use when you need to know what the user recently starred on GitHub, instead
   of guessing or browsing GitHub.

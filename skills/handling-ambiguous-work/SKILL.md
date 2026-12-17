@@ -1,5 +1,7 @@
 ---
 name: handling-ambiguous-work
+metadata:
+  emoji: "🌫️"
 description: >-
   Use when recovering a T3 thread after an explicit provider cyber error, to
   transfer unaffected work to the original model and provider and

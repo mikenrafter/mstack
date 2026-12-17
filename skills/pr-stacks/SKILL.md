@@ -1,5 +1,7 @@
 ---
 name: pr-stacks
+metadata:
+  emoji: "📚"
 description: >-
   Use when writing tickets or a stack plan, before filing any PR, when a diff
   passes the owner's PR size limit, or when reviewing a PR in a stack.

@@ -1,5 +1,7 @@
 ---
 name: unslop
+metadata:
+  emoji: "🧹"
 description: >-
   Use when writing replies to the owner, copy (see writing-copy), or review
   fixes to comments. Subagents load it only when writing copy or fixing

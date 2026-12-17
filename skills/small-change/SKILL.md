@@ -2,6 +2,7 @@
 name: small-change
 description: Use when sizing a code change or deciding the review depth for a pull request.
 metadata:
+  emoji: "🤏"
   size: micro
 ---
 

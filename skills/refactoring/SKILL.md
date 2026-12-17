@@ -1,5 +1,7 @@
 ---
 name: refactoring
+metadata:
+  emoji: "♻️"
 description: >-
   Use when changing the structure of existing code without changing what it
   does: rename, extract function or variable, inline, move, safe delete, or one
