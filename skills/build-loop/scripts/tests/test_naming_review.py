@@ -117,3 +117,30 @@ class ReviewTests(unittest.TestCase):
         self.assertIn('PATH',reference)
         self.assertIn('missing-resolver exit 2',phases)
         self.assertIn('does not block hand-back',phases)
+
+    # why: proposals are unapproved evidence and exceptions need bounded visible lifetimes.
+    # catches: accepted sentinel justifications, unbounded waivers and silent stale entries.
+    def test_proposal_and_exception_lifecycle(self):
+        import datetime as dt, json
+        from naming_check.state import baseline_proposal, read_exceptions, exception_report
+        row=dict(path='a.py',qualified='data',kind='field',name='data',rule='R5')
+        proposal=baseline_proposal([row],Settings(),{}, {})
+        self.assertEqual(proposal['findings'][0]['reason'],'')
+        for reason in ('', 'Inventory proposal; owner review required'):
+            proposal['findings'][0]['reason']=reason
+            with self.assertRaisesRegex(ValueError,'justification'):
+                Settings(baseline=proposal)
+        start=dt.date(2026,1,1)
+        entry=dict(scope='a.py::data#R5',reason='Protocol spelling',approved_by='owner',date=str(start),expires=str(start+dt.timedelta(days=181)))
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'exceptions.json'
+            path.write_text(json.dumps(dict(version=1,exceptions=[entry])))
+            with self.assertRaisesRegex(ValueError,'180'):
+                read_exceptions(path)
+            entry['expires']=str(start+dt.timedelta(days=180))
+            path.write_text(json.dumps(dict(version=1,exceptions=[entry])))
+            self.assertEqual(len(read_exceptions(path)),1)
+        settings=Settings(exceptions=[entry,dict(entry,scope='a.py::missing#R5')])
+        report=exception_report([row],settings,'2026-12-17')
+        self.assertTrue(all(r['expired'] for r in report))
+        self.assertEqual([r['matched'] for r in report],[True,False])
