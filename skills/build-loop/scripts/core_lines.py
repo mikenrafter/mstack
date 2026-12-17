@@ -379,6 +379,7 @@ def _scan_python(lines):
             infos.append(Line("comment"))
             continue
         at_start = depth == 0
+        # A string that starts a statement is a docstring: its lines are comments, doctest lines tests.
         m = DOC_START.match(stripped) if at_start else None
         if m:
             delim = m.group(1)
