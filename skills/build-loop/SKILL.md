@@ -117,7 +117,7 @@ AskUserQuestion only on request: it blocks. Never block; take the safe default a
 | Role | Default | Does |
 |---|---|---|
 | Orchestrator | Opus (you) | Specs, briefs with `capable-hosts` placement, mock-ups, verification, shipping, owner contact. |
-| Implementer | Sonnet and Sol alternating, leaning on Sol for red (B1) | Red tests, green code, fixes. |
+| Implementer | Sonnet (Antigravity) or Opus medium (Anthropic plan) and Sol alternating, leaning on Sol for red (B1) | Red tests, green code, fixes. |
 | Reviewer, rounds 1-2 | Sol, Opus or Neon | Scored fix rounds (§6). Reviews only, plus comment fixups. |
 | Reviewer, round 3 | Fable 5.2 or later | The "good enough to ship" call (§6). |
 | Reviewer, tier 2 | Fresh Opus (Fable if Opus wrote code) | One pass on the stable diff. |

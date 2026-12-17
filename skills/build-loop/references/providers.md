@@ -14,7 +14,10 @@ Google keeps non-Gemini models on a separate fixed rate limit and publishes no s
 **Rule.** Dispatch every delegated Sonnet role to `antigravity` first (model `claude-sonnet-5-5`).
 Opus and Fable stay on `claudeAgent`: the owner's plan is small, and its Claude/GPT pool ran out
 before the first Opus run did any work (2026-12-03, "Third-party quota reached", reset in ~5 h).
-Use `claudeAgent` for a Sonnet role too when:
+On `claudeAgent` a Sonnet role runs as **Opus 5.5 at medium effort** instead (owner, 2026-12-17, after
+Slopalytics' cost-per-task figures: "Opus medium is the blend I want in most cases"). Sonnet runs only
+through Antigravity. Opus-written code is reviewed by Sol or Fable, never Opus (R2). Move a Sonnet
+role to `claudeAgent`, as Opus medium, when:
 
 - Antigravity's Claude quota is low, exhausted or unknown (`antigravity-budget-*` advisories, or a
   rate-limit error on the run; record the reset and fall back, do not wait);
@@ -31,8 +34,9 @@ Claude while Gemini refreshes in 5 hours), whether its cache behaves like Neon's
 Claude runs draw down the Gemini pool. Record each in `slots.md` evidence.
 
 Test: with Antigravity's Claude quota available, the next delegated Sonnet run has
-`providerInstanceId: antigravity`; when that quota is out, it goes to `claudeAgent` with a one-line
-reason; no Opus or Fable run goes to Antigravity.
+`providerInstanceId: antigravity`; when that quota is out, it goes to `claudeAgent` as
+`claude-opus-5-5` at medium effort with a one-line reason, and its review-ledger round names a
+non-Opus reviewer; no Sonnet run goes to `claudeAgent`; no Opus or Fable run goes to Antigravity.
 
 ## Antigravity sign-in: probe before asking (owner, 2026-12-16)
 
