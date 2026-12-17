@@ -120,7 +120,7 @@ class HistoryIndex:
                 else:
                     row['history']=dict(eligible=False,reason='declaration identity not proven on the default branch',override_request=True,cutoff=self.cutoff)
             return result
-        except (ValueError,OSError) as error:
+        except (ValueError,OSError,subprocess.TimeoutExpired) as error:
             return unknown('history unavailable: '+str(error))
 
 
