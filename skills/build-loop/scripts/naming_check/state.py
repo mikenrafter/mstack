@@ -98,6 +98,8 @@ class Settings:
         for rule, stage in stages.items():
             if rule not in {'R'+str(i) for i in range(1,17)} or stage not in ('suggest','warn','block'):
                 raise ValueError(f'Unknown naming stage: {rule}={stage}')
+            if stage != 'suggest' and rule in {'R12','R13','R14'}:
+                raise ValueError(f'{rule} is unimplemented; only suggest is supported until its contracts are implemented')
             if stage == 'block' and rule not in BLOCKABLE:
                 raise ValueError(f'{rule} is permanently advisory')
             if stage != 'suggest' and not self.approvals(rule):

@@ -124,7 +124,7 @@ deterministic, admitted findings absent from the reviewed baseline and without
 an active exact exception. Inventory and policy edits cannot make unchanged
 legacy declarations block. Parser/config/resolver failures exit 2 in either
 mode. Test-label semantics are not implemented yet and remain explicitly
-unmeasured; configuring R12 does not imply test coverage.
+unmeasured. A non-suggest stage on R12–R14 exits 2 until those rules exist.
 
 To refresh, run `--inventory --json --baseline-out /path/outside/repo/proposal.json`
 on a full default-branch checkout. Review findings and sample false positives,
