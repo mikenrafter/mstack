@@ -8,6 +8,8 @@ The limits behind the rules in [A8 and A9](../README.md#a8) of the build loop. A
 | Sol (Codex) | weekly only, no 5-hour limit; under 15%, switch Sol's roles for the week | about 5 min (not yet measured); vigil 270 s | continue the slice-loop thread; fresh for each review round | runs in parallel; red, holdouts, spec gate and every review seat except Fable's and hardening's last Opus, each as a bundle with its interventions; heavy builds on Boat |
 | Neon (Gemini 4 Neon, Antigravity) | 5-hour and weekly, switch at 20% left; the Pro plan carries about one busy Neon thread | 4 to 5 min (measured); vigil 150 s | fresh past ~100k; no idle wait over ~4 min inside a run | mock-up legibility reads only, a budget choice; general review rounds return when its pool grows |
 
+The [efficiency radars](../README.md#a8) use [Slopalytics](https://slopalytics.com/) cost per task, tokens per task and output speed from the 2026-12-16 snapshot. Missing effort metrics retain the previous figures, marked in the README source table.
+
 ## Model eligibility and bundles
 
 Sol's minimum is GPT-6.1; GPT-6.2 Sol is blacklisted at every effort and in
