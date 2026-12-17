@@ -7,15 +7,26 @@ approach, STOP-STUCK after 4). A round after a step-back (new approach) is exemp
 Run: python3 -I -m unittest discover -s scripts/tests
 """
 import json
+import os
 import subprocess
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from test_review_ledger_v2 import BELOW, CHANGES, V2
 
 
-class Budget(unittest.TestCase):
+class NoPanel(unittest.TestCase):
+    """`round` starts a background panel writer when T3's panel variables are set; keep tests off it."""
+
     def setUp(self):
+        self.enterContext(mock.patch.dict(os.environ, {k: "" for k in ("T3_PANEL_URL", "T3_THREAD_ID",
+                                                                       "T3_PANEL_TOKEN")}))
+
+
+class Budget(NoPanel):
+    def setUp(self):
+        super().setUp()
         self.make()
 
     def make(self, pilot=False):
@@ -126,7 +137,7 @@ class Budget(unittest.TestCase):
         self.assertEqual(self.ledger.head(), "ROUND")
 
 
-class StructureScore(unittest.TestCase):
+class StructureScore(NoPanel):
     def test_structural_rounds_and_step_back_ask_for_the_structure_score(self):
         # why: SB 5: structure is scored at every STEP-BACK and in the structural stage, not in pilots.
         # catches: a brief that never asks, so the concern is never scored.
