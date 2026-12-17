@@ -80,6 +80,10 @@ points, few parameters, no leaked internals. Smells: shallow wrappers that
 forward one call; interfaces as long as the body; callers that must know
 call order. Hide the complexity; do not spread it across callers.
 
+At a step-back or a structural review, ask build-loop's structure questions (p80 caller knowledge,
+repeated call chains, whose boilerplate, APOSD, residuality, and whether a leak's workaround is
+trivial); read [structure](../build-loop/references/structure.md) in full when you score them.
+
 ## 4. Lexicon and naming
 
 Keep a project lexicon (a glossary doc: term, meaning, where it lives). Name

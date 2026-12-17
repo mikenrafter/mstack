@@ -37,8 +37,7 @@ STRINGS = re.compile(r"\"(\\.|[^\"\\])*\"|'(\\.|[^'\\])*'")
 
 
 def calls_in(text, classes):
-    """Called names, minus calls through a capitalized receiver that is not one of our classes
-    (`Theme.of(...)` is the framework's even when some class of ours defines an `of`)."""
+    """Called names; `Theme.of(...)` stays the framework's even if a class of ours defines `of`."""
     return [name for receiver, name in CALL.findall(text)
             if not (receiver and receiver[0].isupper() and receiver not in classes)]
 

@@ -10,7 +10,9 @@ pretty damn bulletproof." Hardening "is actually making the code more robust and
 for a long term."
 
 - **Pilot**: a few cases, opt-in; tests cover the pilot's own cases only (above).
-- **Structural**: the owner says go wide. One design check per fix; looser on edge cases.
+- **Structural**: the owner says go wide. One design check per fix; looser on edge cases. Every
+  round scores `SCORE[structure]` against [structure.md](structure.md), with `scripts/structure-scan`
+  as evidence.
 - **Hardening**: before an upstream PR opens or goes ready, or a project release, review the
   hardening stash at normal bars. Make the existing code and tests sturdier in place: symptom
   tests, catalogue sweeps, pixel/frame tests and edge cases go into the files that own the

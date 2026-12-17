@@ -126,5 +126,24 @@ class Budget(unittest.TestCase):
         self.assertEqual(self.ledger.head(), "ROUND")
 
 
+class StructureScore(unittest.TestCase):
+    def test_structural_rounds_and_step_back_ask_for_the_structure_score(self):
+        # why: SB 5: structure is scored at every STEP-BACK and in the structural stage, not in pilots.
+        # catches: a brief that never asks, so the concern is never scored.
+        ledger = V2(self)
+        ledger.focus()
+        self.assertIn("SCORE[structure]", ledger.run("brief"))
+        ledger.rnd_ok("sha1", BELOW, "sol", "sonnet")
+        ledger.rnd_ok("sha2", BELOW, "opus", "sonnet")
+        ledger.rnd_ok("sha3", BELOW, "fable", "sonnet")
+        self.assertEqual(ledger.head(), "STEP-BACK")
+        brief = ledger.run("brief")
+        self.assertIn("SCORE[structure]", brief)
+        self.assertIn("structure.md", brief)
+        pilot = V2(self, bar=None, extra=("--pilot",))
+        pilot.focus()
+        self.assertNotIn("SCORE[structure]", pilot.run("brief"))
+
+
 if __name__ == "__main__":
     unittest.main()

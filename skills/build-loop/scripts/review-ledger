@@ -144,7 +144,8 @@ STAGES = ("prototype", "beta", "production")
 RANK = {s: i for i, s in enumerate(STAGES)}
 SHAPES = ("explore-first", "port", "rewrite", "accretion", "pivot", "spike", "glue", "research", "library")
 CONCERNS = ("legibility", "architecture", "security", "testability", "concurrency", "durability",
-            "performance", "compatibility", "observability", "error-paths", "docs", "wiring", "measurement")
+            "performance", "compatibility", "observability", "error-paths", "docs", "wiring", "measurement",
+            "structure")
 SHAPE_CONCERNS = tuple(c for c in CONCERNS if c != "security")  # security follows the threat model
 # (prototype, beta, production) per concern. Mirrored in references/bars.md; a test keeps them equal.
 _EF = {"legibility": (9, 8, 7), "architecture": (7, 10, 8), "testability": (8, 8, 8),
@@ -171,6 +172,9 @@ TABLE = {
     "library": {**_EF, "legibility": (7, 7, 7), "architecture": (8, 9, 9), "compatibility": (7, 9, 9),
                 "error-paths": (7, 8, 8), "docs": (7, 8, 8)},
 }
+# Structure is scored at every STEP-BACK and structural pass; its bar follows legibility's (owner 2026-12-17, SB 5).
+for _row in TABLE.values():
+    _row["structure"] = _row["legibility"]
 # A category names the concerns a diff touches. A concern name also works as a category.
 CATEGORY_CONCERNS = {
     "docs": ("docs",), "tooling": ("docs",), "ui": ("legibility",), "test": ("testability",),
@@ -858,11 +862,23 @@ HARDENING-STASH:
 SCORE_PLAIN = "SCORE: n/10 (what would raise it)"
 
 
+def structural_stage(led):
+    """build-loop's structural stage: a schema-2 ledger out of its pilot and before hardening."""
+    return led.get("schema") == 2 and not led.get("pilot") and not led.get("hardening")
+
+
+def structure_line(led):
+    table = led.get("bar_table") or {}
+    bar = table.get("structure") or table.get("legibility") or led["bar"]
+    return f"SCORE[structure]: n/10 (the questions in build-loop references/structure.md; bar {bar})"
+
+
 def score_lines(led):
     bars = led.get("concerns") or {}
+    extra = [structure_line(led)] if structural_stage(led) and "structure" not in bars else []
     if not bars:
-        return SCORE_PLAIN
-    return "\n".join(f"SCORE[{c}]: n/10 (what would raise it; bar {b})" for c, b in bars.items())
+        return "\n".join([SCORE_PLAIN] + extra)
+    return "\n".join([f"SCORE[{c}]: n/10 (what would raise it; bar {b})" for c, b in bars.items()] + extra)
 
 
 def threat_block(led):
@@ -935,7 +951,8 @@ def _brief(led, step, why):
     if step == "STEP-BACK" and led.get("schema") == 2 and here[-1]["reviewer"].lower() == "fable":
         return ("You rejected this. First line: MECHANISM: the one parser, data source, design choice or habit\n"
                 "that produced the largest family of findings (not the findings themselves).\n"
-                "Then: What should I pivot to instead? Fix the mechanism, not the instances. At most 15 lines." + "\n" + ORACLE_STEP)
+                "Then: What should I pivot to instead? Fix the mechanism, not the instances. At most 15 lines.\n"
+                "Score the structure too: " + structure_line(led) + "\n" + ORACLE_STEP)
     paths = (" -- " + " ".join(led["paths"])) if led.get("paths") else ""
     bars = led.get("concerns") or {}
     head = HEADER.format(repo=led["repo"], base=led["base"], intent=led["intent"], oos=led["out_of_scope"] or "-",
@@ -953,7 +970,8 @@ def _brief(led, step, why):
     if step == "STEP-BACK":
         return (head + f"\nSee: git diff {led['base']}{paths}\nLedger:\n" + "\n".join(ledger_lines(led)) +
                 f"\nThree rounds have not reached the bar. Do not list more findings. Answer in at most 15 lines:\n"
-                "is the approach wrong? is there a smaller design? should the change split? what would you do instead?" + "\n" + ORACLE_STEP)
+                "is the approach wrong? is there a smaller design? should the change split? what would you do instead?\n"
+                "Score the structure too: " + structure_line(led) + "\n" + ORACLE_STEP)
     if step != "ROUND":
         return f"No brief: next step is {step} ({why})."
     here = phase_rounds(led)

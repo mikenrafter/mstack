@@ -1,11 +1,9 @@
 # Choosing the bar
 
-Set bars at `review-ledger init`, before round 1. It prints each touched concern's
-bar and why. Normal bars follow shape × stage; robustness rises later. Bars are
+Set bars at `review-ledger init`, before round 1. Normal bars follow shape × stage; robustness rises later. Bars are
 integers 6–10, usually 7–8. Ramps stop at 9; 10 needs an architecture peak or owner floor.
 
-**Each concern has its own bar.** Scores and findings are judged against their own
-concern's bar. The highest bar is only a summary line.
+**Each concern has its own bar** for its scores and findings; the highest is only a summary.
 
 ## Pilots
 
@@ -20,7 +18,6 @@ untouched; normal stage bars and schedule resume at hardening. See `scoping.md`.
 
 Name the shape with `--shape`, or declare facts and the script derives it (first
 match wins; unset facts: direction no, users no, formats reversible, lifespan long).
-Give one or the other, not both.
 
 | Facts | Shape |
 |---|---|
@@ -91,9 +88,10 @@ A new `pivot` needs an entry with stage `prototype`.
 | docs | 7/7/8 | 7/7/8 | 7/7/8 | 7/7/8 | 7/7/8 | 6/6/6 | 7/7/7 | 6/7/7 | 7/8/8 |
 | wiring | 7/8/8 | 7/8/8 | 8/8/8 | 8/8/8 | 7/8/8 | 6/6/6 | 8/9/9 | 6/7/7 | 7/8/8 |
 | measurement | 7/7/7 | 7/7/7 | 7/7/7 | 7/7/7 | 7/7/7 | 6/6/6 | 7/7/7 | 9/9/9 | 7/7/7 |
+| structure | 9/8/7 | 7/7/7 | 7/7/7 | 8/7/7 | 9/8/7 | 6/6/6 | 7/7/7 | 7/7/7 | 7/7/7 |
 
-Architecture is the only concern that reaches 10, and only at its peak stage.
-Every other concern stops at 9. Security is not in this table.
+Structure mirrors legibility, scored at STEP-BACK and structural rounds ([structure.md](structure.md)).
+Only architecture reaches 10, at its peak stage. Security is not in this table.
 
 ## Security: the threat model sets the bar
 
