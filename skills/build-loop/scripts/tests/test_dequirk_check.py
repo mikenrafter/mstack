@@ -183,6 +183,26 @@ class DequirkCheck(unittest.TestCase):
                     (result.returncode, result.stdout), (1, f"{item}: {expected} ({locator})\n")
                 )
 
+    def test_opus_implementer_brief_needs_a_targeted_test_list(self):
+        # why: QK-OPUS-1 (owner, 2026-12-17): Opus implementers ran the full suite unasked.
+        # catches: an Opus brief that carries the line but names no test file, or drops the line.
+        line = ("Targeted tests: test/a_test.dart, test/b_test.dart. Run only these; never the "
+                "full suite outside an integration or ship phase.")
+        brief = "\n\n".join((RECEIPT, TERMINAL, BASELINE, TOOL, line))
+        self.assertEqual(run(brief, model="opus", role="green").returncode, 0)
+        listed = brief.replace("test/a_test.dart, test/b_test.dart. Run",
+                               "\n- test/a_test.dart\n- test/b_test.dart\n\nRun")
+        self.assertEqual(run(listed, model="opus", role="fix").returncode, 0)
+        unnamed = brief.replace("test/a_test.dart, test/b_test.dart", "the changed files")
+        result = run(unnamed, model="opus", role="red")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("targeted-tests: a Targeted tests: list naming at least one test file", result.stdout)
+        result = run(brief.replace(line, ""), model="opus", role="green")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("runs-the-full-suite-unasked", result.stdout)
+        # Reviewers and researchers run no tests of their own here.
+        self.assertEqual(run("", model="opus", role="review").stdout.count("targeted-tests"), 0)
+
     def test_quoted_list_keeps_one_locator_per_item(self):
         # why: the second quoted format can wrap and report multiple missing items.
         # catches: scanning all quotes in an entry or checking only the first list item.

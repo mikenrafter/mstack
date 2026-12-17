@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 REFERENCES = Path(__file__).resolve().parents[1] / "references"
-MODEL_FILES = {"sol": "quirks-sol.md", "neon": "quirks-neon.md", "sonnet": "quirks.md"}
+MODEL_FILES = {"sol": "quirks-sol.md", "neon": "quirks-neon.md", "sonnet": "quirks.md", "opus": "quirks.md"}
 IMPLEMENTATION_ROLES = ("red", "green", "fix")
 ROLES = (*IMPLEMENTATION_ROLES, "review", "spec", "research")
 CONDITIONS = {
@@ -39,10 +39,11 @@ ROLE_INJECTIONS = {
     "review": ("review-fields", "terminal"),
 }
 
-SONNET_SECTION = re.compile(
-    r"^##[ \t]+Claude Sonnet as a T3 delegate\b[^\n]*\n(.*?)(?=^##[ \t]|\Z)",
-    re.M | re.S,
-)
+# Claude models share quirks.md, one section each.
+SECTIONS = {"sonnet": "Claude Sonnet", "opus": "Claude Opus"}
+# QK-OPUS-1 (owner, 2026-12-17): an Opus implementer brief names the files to run.
+TARGETED = re.compile(r"Targeted tests:(.*?)(?:\n[ \t]*\n|\Z)", re.I | re.S)
+TEST_FILE = re.compile(r"[\w./-]*(?:_test|\.test|/test_[\w-]*|^test_[\w-]*)\.[a-z]+\b", re.M)
 ENTRY = re.compile(r"^\*\*([^*\n]+)\*\*[^\n]*(.*?)(?=^\*\*|\Z)", re.M | re.S)
 ROLE_FIELD = re.compile(r"^- Roles:[ \t]*(.*)", re.M)
 ROLE_VALUE = re.compile(r"([^(]+?)(?:[ \t]+\(when:[ \t]*([a-z-]+)\))?")
@@ -78,10 +79,13 @@ def quirk_lines(model, role, conditions, verbose):
     path = REFERENCES / MODEL_FILES[model]
     source = path.read_text(encoding="utf-8")
     start, end = 0, len(source)
-    if model == "sonnet":
-        section = SONNET_SECTION.search(source)
+    if model in SECTIONS:
+        name = f"{SECTIONS[model]} as a T3 delegate"
+        section = re.compile(
+            rf"^##[ \t]+{name}\b[^\n]*\n(.*?)(?=^##[ \t]|\Z)", re.M | re.S
+        ).search(source)
         if section is None:
-            raise ValueError(f"{path}: missing the Claude Sonnet as a T3 delegate section")
+            raise ValueError(f"{path}: missing the {name} section")
         start, end = section.span(1)
 
     for entry in ENTRY.finditer(source, start, end):
@@ -206,6 +210,13 @@ def main():
             return 0
         brief = normalized(args.brief.read_text(encoding="utf-8"))
         errors = [requirement for requirement in requirements if not matches(brief, requirement.expected)]
+        if args.model == "opus" and args.role in IMPLEMENTATION_ROLES:
+            raw = args.brief.read_text(encoding="utf-8")
+            if not any(TEST_FILE.search(m[1]) for m in TARGETED.finditer(raw)):
+                errors.append(Requirement(
+                    "targeted-tests", "a Targeted tests: list naming at least one test file",
+                    f"{REFERENCES / MODEL_FILES['opus']}",
+                ))
         if args.checklist is not None:
             errors.extend(checklist_errors(args.checklist, args.final))
     except (OSError, ValueError) as error:

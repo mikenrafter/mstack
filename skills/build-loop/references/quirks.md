@@ -48,7 +48,7 @@ record: `mstack.research/unified-fields/` (quirk-field.md, walkthrough.md).
 
 - Sol: `quirks-sol.md`.
 - Gemini Neon: `quirks-neon.md`.
-- Claude Sonnet as a T3 delegate: below.
+- Claude Sonnet and Claude Opus as T3 delegates: below, one section each.
 
 A brief to a model loads that model's file and this one (entry rules, field tags). Every run of a model
 with a quirks file is dequirked: all response fields of each applicable entry, not only its brief line
@@ -75,3 +75,16 @@ exec …`; the harness blocks foreground sleep, and it then attached to the job 
 - Evidence: own use, 2026-11-25 to 26, three sessions (87d5bc8e, 5beb026c, 94ca1a4d; retro 2026-11-28).
 
 - Field: T wrong wait, level 2. H (the harness blocks it). I.
+
+## Claude Opus as a T3 delegate (seen 2026-12-17)
+
+**Runs the full suite unasked.** Opus 5.5 implementers on edge ran the whole test suite, or a test
+directory, after their targeted files passed. A full edge run takes over 20 minutes on a prepared
+Boat fleet, and one directory run of 81 files timed out.
+- Roles: red, green, fix
+- Detect: a test command with a directory or no paths outside an integration or ship phase.
+- Brief line: "Targeted tests: <test files>. Run only these; never the full suite outside an integration or ship phase."
+- Orchestrator: list the test files under "Targeted tests:" in every Opus implementer brief.
+  `dequirk-check --model opus` fails a brief without that list.
+- Evidence: own use, 2026-12-17 (B110 and B111 pilots); owner approved the entry (QK-OPUS-1).
+- Field: S scope, level 3. I (brief line, check).
