@@ -314,7 +314,7 @@ def main(argv=None):
     try:
         head = git(root, 'rev-parse', 'HEAD').decode().strip()
         base = git(root, 'merge-base', args.base, head).decode().strip()
-        settings = Settings.load(root,args.config,args.baseline,args.exceptions,args.order)
+        settings = Settings.load(root,args.config,args.baseline,args.exceptions,args.order,migration=bool(args.inventory and args.baseline_out))
         lexicon = Lexicon.load(root,settings,args.residual_executable)
         includes = args.include or settings.config.get('include', ['*'])
         excludes = args.exclude + settings.config.get('exclude', []) + ['*.g.dart', '*.freezed.dart', 'lib/pilot/*']

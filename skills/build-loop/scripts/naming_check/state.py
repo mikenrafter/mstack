@@ -125,10 +125,13 @@ class Settings:
             raise ValueError('Unsupported configured naming language; install a resolved adapter first')
 
     @classmethod
-    def load(cls, root, config=None, baseline=None, exceptions=None, order=None):
+    def load(cls, root, config=None, baseline=None, exceptions=None, order=None, migration=False):
         root = Path(root)
+        baseline_data = read_json(Path(baseline) if baseline else root/'naming-baseline.json', {})
+        if migration and baseline_data.get('rule_version',RULE_VERSION) != RULE_VERSION:
+            baseline_data = dict(baseline_data,rule_version=RULE_VERSION,findings=[])
         return cls(read_json(Path(config) if config else root/'naming-check.json', {'version':1}),
-                   read_json(Path(baseline) if baseline else root/'naming-baseline.json', {}),
+                   baseline_data,
                    read_exceptions(Path(exceptions) if exceptions else root/'naming-exceptions.yaml'),
                    read_json(Path(order) if order else root/'.naming-order.json', {'version':1,'kinds':{}}))
 

@@ -43,7 +43,12 @@ per-kind `order` and identity-based `suffixes`. Fingerprints use the rule and
 normalized admission key: repository-relative path, lexical name and kind.
 Anonymous offsets and occurrence ordinals are removed. Each key stores a count;
 only occurrences exceeding that allowance are new. Line movement preserves scope. A schema or rule-version mismatch exits 2 with a migration
-instruction. A baseline is accepted project policy, never an automatic clean
+instruction. To migrate an older rule version, run
+`--inventory --baseline-out /path/outside/repo/migration.json`. This proposal-only
+path ignores obsolete finding allowances while retaining order/suffix state.
+Review the new counts and supply justifications before replacing the old file;
+the checker never edits it. Ordinary checks still reject the old version.
+A baseline is accepted project policy, never an automatic clean
 bill for the current tree.
 
 `naming-exceptions.yaml` has `version: 1` and an `exceptions` list. Each entry
