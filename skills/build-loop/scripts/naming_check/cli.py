@@ -137,7 +137,7 @@ def diagnostics(rows, admitted):
         row['concepts'] = dict(literal=literal, admission=admission)
         reach, distance = measure(row)
         owner = owners.get((row['path'], row['scope']))
-        complexity = owner['complexity'] if owner and row['kind'] in ('local', 'parameter') else 0
+        complexity = row.get('enclosing_complexity', owner['complexity'] if owner else 0) if row['kind'] in ('local', 'parameter') else 0
         complexity_score = 0 if complexity <= 5 else 1 if complexity <= 15 else 2
         row['exposure'] = exposure(row['visibility'], reach, distance, complexity_score,
                                    overridable=row['overridable'])
@@ -180,7 +180,9 @@ def admitted_declarations(root, base, head, rows, prior, working_tree):
     """
     import re
     def key(row):
-        return row['path'], re.sub(r'#\d+$', '', row['qualified'])
+        qualified = re.sub(r'<(Lambda|ListComp|SetComp|DictComp|GeneratorExp)@\d+:\d+>', r'<\1>', row['qualified'])
+        qualified = re.sub(r'<callback@\d+>', '<callback>', qualified)
+        return row['path'], re.sub(r'#\d+$', '', qualified)
     old_counts = Counter(key(row) for row in prior)
     current = defaultdict(list)
     for row in rows:

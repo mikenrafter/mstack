@@ -65,7 +65,7 @@ class AdapterContracts(unittest.TestCase):
     def test_dart_declarations_and_references_include_locals(self):
         self.write('pubspec.yaml', 'name: naming_fixture\nenvironment:\n  sdk: ">=3.9.0 <4.0.0"\n')
         self.write('lib/a.dart', 'class TodayData {\n  int sampleCount = 0;\n  int readCount(int increment) {\n    final nextCount = sampleCount + increment;\n    return nextCount;\n  }\n}\nclass CoachData {}\nclass StressData {}\nclass UpdateInfo {}\nclass BannerInfo {}\nclass _OpenStrapAppState {}\nclass _Gate {}\nclass _Loading {}\nclass Gate {}\nint readConditional(bool ready) { if (ready) return 1; return 0; }\nclass GenericRecord<RecordId> { final RecordId identifier; GenericRecord(this.identifier); }\n')
-        self.write('lib/a.dart', (self.root / 'lib/a.dart').read_text() + "\nint sharedCount = 0;\nvoid acceptReading({required int externalCount}) {}\nString readFailure() { try { throw StateError('x'); } catch (failureInfo) { return failureInfo.toString(); } }\n")
+        self.write('lib/a.dart', (self.root / 'lib/a.dart').read_text() + "\nextension type RowBatch<T extends Map<String, Object?>>._(List<T> _rows) implements Iterable<T> { factory RowBatch.wrap(List<T> rows) { return RowBatch._(List<T>.unmodifiable(rows)); } }\nint sharedCount = 0;\nvoid acceptReading({required int externalCount}) {}\nString readFailure() { try { throw StateError('x'); } catch (failureInfo) { return failureInfo.toString(); } }\n")
         self.write('lib/b.dart', "export 'a.dart' show TodayData, sharedCount;\nimport 'a.dart';\nTodayData createToday() { final record = GenericRecord<int>(sharedCount); acceptReading(externalCount: record.identifier); return TodayData(); }\n")
         rows = analyze(self.root, ['lib/a.dart', 'lib/b.dart'], 'dart')
         names = {row['name']: row for row in rows}
@@ -78,6 +78,9 @@ class AdapterContracts(unittest.TestCase):
         self.assertEqual(names['increment']['visibility'], 'local')
         self.assertEqual(names['increment']['enclosing_complexity'], 1)
         self.assertEqual(names['RecordId']['visibility'], 'local')
+        representation = next(row for row in rows if row['name'] == '_rows' and row['kind'] == 'field')
+        self.assertEqual(representation['scope'], 'RowBatch')
+        self.assertEqual(representation['visibility'], 'library')
         self.assertEqual(names['TodayData']['visibility'], 'exported')
         self.assertEqual(names['sharedCount']['visibility'], 'exported')
         self.assertEqual(names['CoachData']['visibility'], 'public')

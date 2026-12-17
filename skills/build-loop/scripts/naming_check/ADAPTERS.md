@@ -53,3 +53,16 @@ For ignored generated imports, pass an explicit `--generated` relative glob.
 These files are read into the temporary resolver snapshot, excluded from naming
 measurements, and recorded with SHA-256 hashes in JSON. No source files are generated
 or modified. Missing imports without this explicit input remain resolver failures.
+
+Global and nonlocal Python value assignments retain their original binding owner.
+Accessor bodies and anonymous functions have separate lexical scopes. Enclosing
+complexity comes from the actual function syntax, including closures and
+comprehensions. Python capture patterns, PEP 695 declarations, comprehension
+assignment expressions, and global/nonlocal redeclarations of functions or
+classes currently return exit 2 with a binding-coverage explanation.
+
+Dart references use resolved type tokens, identifiers, argument labels, operators,
+pattern fields and constructor forwarding. Generic members resolve to their base
+declaration. Extension-type representation fields and primary constructors are
+included. Constructor field parameters carry alias provenance so a later history
+index can avoid treating copied names as independent vocabulary votes.
