@@ -212,6 +212,7 @@ def admitted_declarations(root, base, head, rows, prior, working_tree):
         current[key(row)].append(row)
     old_paths = {row['path'] for row in prior}
     added = {}
+    tracked = set(git(root,'ls-files','-z').decode().split('\0')) if working_tree else set()
     admitted = set()
     for binding, declarations in current.items():
         path = binding[0]
@@ -228,12 +229,19 @@ def admitted_declarations(root, base, head, rows, prior, working_tree):
             arguments = ['diff', '--unified=0', '--no-ext-diff', '--no-textconv', '--no-color', base]
             if not working_tree:
                 arguments.append(head)
-            patch = git(root, *arguments, '--', path).decode()
-            lines = set()
-            for match in re.finditer(r'^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@', patch, re.MULTILINE):
-                start = int(match[1]); count = int(match[2]) if match[2] is not None else 1
-                lines.update(range(start, start + count))
-            added[path] = lines
+            if working_tree and path not in tracked:
+                from difflib import SequenceMatcher
+                original = next(row.get('comparison_source',path) for row in prior if row['path']==path)
+                before = git(root,'show',base+':'+original).decode().splitlines()
+                after = (root/path).read_text().splitlines()
+                added[path] = {line+1 for tag,_,_,start,end in SequenceMatcher(None,before,after,autojunk=False).get_opcodes() if tag != 'equal' for line in range(start,end)}
+            else:
+                patch = git(root, *arguments, '--', path).decode()
+                lines = set()
+                for match in re.finditer(r'^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@', patch, re.MULTILINE):
+                    start = int(match[1]); count = int(match[2]) if match[2] is not None else 1
+                    lines.update(range(start, start + count))
+                added[path] = lines
         candidates = [row for row in declarations if row['line'] in added[path]]
         if old_counts[binding] and len(candidates) > delta:
             for row in candidates:
@@ -278,6 +286,7 @@ def rename_comparison(root, base, head, rows, prior, working_tree):
                 if row['path'] == path:
                     row['admission'] = 'ambiguous'
     for previous in comparison:
+        previous['comparison_source'] = previous['path']
         previous['path'] = mapping.get(previous['path'],previous['path'])
     return comparison
 

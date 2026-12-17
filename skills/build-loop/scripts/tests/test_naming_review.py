@@ -47,6 +47,9 @@ class ReviewTests(unittest.TestCase):
                 comparison=rename_comparison(Path('.'),'base','head',rows,prior,True)
             self.assertNotIn('head',git.call_args.args[1:])
             self.assertEqual(admitted_declarations(Path('.'),'base','head',rows,comparison,True),set())
+            rows.append(dict(path='new.py',qualified='send_packet',line=2))
+            with patch('naming_check.cli.git',return_value=b'@@ -1 +1,2 @@\n'):
+                self.assertEqual(admitted_declarations(Path('.'),'base','head',rows,comparison,False),{'new.py::send_packet'})
 
     # why: comment shifts preserve policy scope while extra duplicates exceed its allowance.
     # catches: positional/ordinal fingerprints, exact-offset exceptions and set baselines.
