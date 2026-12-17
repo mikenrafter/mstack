@@ -185,6 +185,7 @@ slug = "simonw"
 why = "Daily agentic engineering notes (tag feed)"
 sources = [
   { kind = "feed", url = "https://simonwillison.net/tags/agentic-engineering.atom" },
+  { kind = "feed", url = "https://simonwillison.net/tags/coding-agents.atom", notes = "added 2026-12-04 by practice-watch: agentic-engineering tag last used 2026-11-11; coding-agents carries his agent posts (items 2026-11-28, 11-29)" },
 ]
 
 [[person]]
@@ -212,5 +213,17 @@ sources = [
   { kind = "github_repo", url = "Ataraxy-Labs/sem" },
   { kind = "github_repo", url = "Ataraxy-Labs/weave" },
   { kind = "github_repo", url = "Ataraxy-Labs/merge-laws" },
+  { kind = "github_repo", url = "Ataraxy-Labs/land-sdk", notes = "added 2026-12-04 by practice-watch: new repo (2026-11-27); carries land's JSON and exit-code contract for agents" },
   { kind = "github_repo", url = "Ataraxy-Labs/skills" },
+]
+
+[[person]]
+name = "Warp"
+slug = "warp"
+why = "Warp's verification workflows, risk assessment, and versioned agent orchestration"
+queries = ["site:warp.dev formal verification OR property-based testing OR Factory Blueprints"]
+sources = [
+  { kind = "page", url = "https://www.warp.dev/blog", notes = "Company, product and engineering posts" },
+  { kind = "page", url = "https://www.warp.dev/events", notes = "Webinars and technical demonstrations" },
+  { kind = "page", url = "https://docs.warp.dev/changelog/2026/", notes = "2026 release notes; check the year path at rollover" },
 ]
