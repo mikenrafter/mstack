@@ -120,12 +120,16 @@ that file; a local edit here is overwritten on the next apply.
 - Just before any compaction (manual, going cold, or a queued `/compact`), rename the thread so its
   title is accurate (owner, 2026-12-17; T3 `t3_thread_update` rename where available). Style: arrow
   chain, `<skill emoji> <ABC>: <medium-term task> → <long-term task>[, <long-term task>]`, e.g.
-  `🔁 PLS: 📦 B108 🌙 fix → 🦴 stack merge, ⏰ pilot v2`. The skill emoji is the leading skill's
+  `🔁 PLS: 📦 B108 🌙 fix → 🥞, ⏰ pilot v2`. The skill emoji is the leading skill's
   `metadata.emoji` (🔁 = build-loop) and stands in for the purpose word. `<ABC>` is a 3-letter prefix
   naming the thread's own identity (`PLS` = placeholder loading stack), chosen once and kept across
   every rename. Subject emoji replace some nouns; they come from a small, learnable vocabulary (about
   40), and a subject emoji enters it only after it has been used with the owner in a mock-up phase
-  (an occasional exception that reads clearly in context is fine). A thread going cold gets 🧊 at the
+  (an occasional exception that reads clearly in context is fine). The shared vocabulary (owner,
+  2026-12-17): 📦 build/APK, 🥞 PR stack merge, 🐛 bug, 🎨 mock-up/UI design, 📱 on-device check,
+  🌐 upstream PR/review, 🚀 release, 📝 docs, 🧾 ledger, 🖋️ signing/keys, 📋 workq, 🧰 tooling/nix.
+  A domain emoji (a feature or part of one project, such as 🌙 Nightstand or ⏰ wake) is introduced
+  with the feature or job it names, in that feature's mock-up, never as a project-wide prefix set. A thread going cold gets 🧊 at the
   front. Omit the project name, which the thread metadata already carries. Titles are the one place an
   emoji may stand in for a word. Workq items show the same subject emoji beside the item. Test: after
   every compaction the title starts with a real skill's emoji and the same three letters, names one
