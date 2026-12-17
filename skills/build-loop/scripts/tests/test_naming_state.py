@@ -212,6 +212,18 @@ class HistoryTests(RepositoryFixture):
         self.assertEqual(select_tip(self.root,'main',feature,'2026-12-17T00:00:00Z'),root)
         self.assertEqual(select_tip(self.root,'main',merged,'2026-12-09T00:00:00Z'),prior)
         self.assertEqual(select_tip(self.root,'main',merged,'2026-12-17T00:00:00Z'),merged)
+        import contextlib
+        import copy
+        import io
+        from unittest.mock import patch
+        from naming_check.cli import main
+        self.git('checkout','feature')
+        declarations=python_declarations((self.root/'a.py').read_text(),'a.py')
+        output=io.StringIO()
+        with patch('naming_check.cli.inventory',return_value=(copy.deepcopy(declarations),{'python':1},[])), contextlib.redirect_stdout(output):
+            code=main(['--repo',str(self.root),'--base','HEAD','--inventory','--json','--cutoff','2026-12-17T00:00:00Z','--cache-dir',str(self.cache)])
+        self.assertEqual(code,0)
+        self.assertEqual(json.loads(output.getvalue())['measurements']['history'],{'eligible':1,'unknown':1})
 
 class CliPolicyTests(RepositoryFixture):
     # why: the shipping entrypoint reports all aliases but gates only actual new identities.
