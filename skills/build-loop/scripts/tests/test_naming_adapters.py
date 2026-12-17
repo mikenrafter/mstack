@@ -1,4 +1,5 @@
 """Resolved-adapter contracts and committed-diff admission."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import unittest
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 from naming_check.adapters import analyze
+from naming_check.cli import measure
 
 
 class AdapterContracts(unittest.TestCase):
@@ -25,27 +27,39 @@ class AdapterContracts(unittest.TestCase):
 
     # why: same-spelled parameters must not acquire one another's resolved uses.
     # catches: name-text matching in place of reference resolution.
+    @unittest.skipUnless(os.environ.get('NAMING_PYRIGHT'), 'set NAMING_PYRIGHT for live Pyright contract')
     def test_python_references_preserve_shadowed_identity(self):
         self.write('a.py', 'def load_records(value):\n    if value:\n        return value\n    return None\n\ndef other(value):\n    return value\n')
-        rows = analyze(self.root, ['a.py'], 'python')
+        self.write('b.py', 'from a import load_records\n\nload_records(3)\n')
+        rows = analyze(self.root, ['a.py', 'b.py'], 'python')
         parameters = [row for row in rows if row['name'] == 'value']
         self.assertEqual(len(parameters), 2)
         self.assertEqual([len(row['references']) for row in parameters], [2, 1])
         self.assertEqual([row['visibility'] for row in parameters], ['local', 'local'])
-        self.assertEqual(next(row for row in rows if row['name'] == 'load_records')['complexity'], 2)
+        self.assertEqual(measure(parameters[0]), (1, 0))
+        function = next(row for row in rows if row['name'] == 'load_records')
+        self.assertEqual(function['complexity'], 2)
+        self.assertEqual({ref['path'] for ref in function['references']}, {'b.py'})
 
     # why: real-name fixtures require resolved fields, locals and constituent names.
     # catches: documentSymbol-only inventories silently omitting locals/parameters.
+    @unittest.skipUnless(os.environ.get('NAMING_DART'), 'set NAMING_DART and run adapter dart pub get for live contract')
     def test_dart_declarations_and_references_include_locals(self):
         self.write('pubspec.yaml', 'name: naming_fixture\nenvironment:\n  sdk: ">=3.9.0 <4.0.0"\n')
         self.write('lib/a.dart', 'class TodayData {\n  int sampleCount = 0;\n  int readCount(int increment) {\n    final nextCount = sampleCount + increment;\n    return nextCount;\n  }\n}\nclass CoachData {}\nclass StressData {}\nclass UpdateInfo {}\nclass BannerInfo {}\n')
-        rows = analyze(self.root, ['lib/a.dart'], 'dart')
+        self.write('lib/b.dart', "export 'a.dart' show TodayData;\nimport 'a.dart';\nTodayData createToday() => TodayData();\n")
+        rows = analyze(self.root, ['lib/a.dart', 'lib/b.dart'], 'dart')
         names = {row['name']: row for row in rows}
-        self.assertTrue({'TodayData', 'CoachData', 'StressData', 'UpdateInfo', 'BannerInfo'} <= names.keys())
+        evidence = json.loads((SCRIPTS / 'tests/fixtures/naming/real-names.json').read_text())
+        fixture_names = {entry['name'] for entry in evidence}
+        self.assertEqual(fixture_names, {'TodayData', 'CoachData', 'StressData', 'UpdateInfo', 'BannerInfo'})
+        self.assertTrue(fixture_names <= names.keys())
         self.assertEqual(names['nextCount']['visibility'], 'local')
         self.assertEqual(len(names['nextCount']['references']), 1)
         self.assertEqual(names['increment']['visibility'], 'local')
-        self.assertEqual(names['TodayData']['visibility'], 'public')
+        self.assertEqual(names['TodayData']['visibility'], 'exported')
+        self.assertEqual(names['CoachData']['visibility'], 'public')
+        self.assertTrue(any(ref['path'] == 'lib/b.dart' for ref in names['TodayData']['references']))
 
     # why: a missing server is tool failure even with syntactically valid input.
     # catches: falling back to unresolved AST reference matching.
@@ -64,6 +78,7 @@ class AdapterContracts(unittest.TestCase):
 
     # why: body changes cannot force legacy renames; declaration renames are admitted.
     # catches: treating all touched method spans as admitted naming declarations.
+    @unittest.skipUnless(os.environ.get('NAMING_PYRIGHT'), 'set NAMING_PYRIGHT for live CLI contract')
     def test_cli_body_only_and_renamed_declaration_ratchet(self):
         def git(*args):
             subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True)
@@ -83,3 +98,12 @@ class AdapterContracts(unittest.TestCase):
         found = json.loads(result.stdout)['findings']
         self.assertTrue(any(row['rule'] == 'R9' and row['name'] == 'load_info' for row in found))
         self.assertEqual({row['severity'] for row in found}, {'suggest'})
+        self.write('a.py', 'def load_stuff():\n    return 2\n')
+        working = subprocess.run([*command, '--working-tree'], capture_output=True, text=True)
+        self.assertEqual(working.returncode, 0, working.stderr)
+        self.assertTrue(any(row['name'] == 'load_stuff' for row in json.loads(working.stdout)['findings']))
+        self.write('generated.py', 'generated_count = 7\n')
+        supplemental = subprocess.run([*command, '--generated', 'generated.py'], capture_output=True, text=True)
+        self.assertEqual(supplemental.returncode, 0, supplemental.stderr)
+        self.assertEqual(json.loads(supplemental.stdout)['generated_resolution_inputs'],
+                         [{'path': 'generated.py', 'sha256': hashlib.sha256(b'generated_count = 7\n').hexdigest()}])
