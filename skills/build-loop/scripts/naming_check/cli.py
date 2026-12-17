@@ -168,8 +168,10 @@ def diagnostics(rows, admitted, settings=None, lexicon=None):
         if settings and lexicon:
             for entry in lexicon.applicable(settings.domain(row['path'])):
                 annotation = settings.config.get('annotations', {}).get(entry['id'], {})
-                if annotation.get('vague_rationale') and tokens(row['name']) == tokens(entry['term']):
-                    exempt.update(tokens(entry['term']))
+                term_parts = tokens(entry['term'])
+                name_parts = tokens(row['name'])
+                if annotation.get('vague_rationale') and term_parts and any(name_parts[index:index+len(term_parts)] == term_parts for index in range(len(name_parts))):
+                    exempt.update(term_parts)
         vague = sorted(set(vague) - exempt)
         if vague:
             emit('R9', 'vague constituent tokens: ' + ', '.join(vague), 'review domain meaning; do not pad the name')
