@@ -248,6 +248,7 @@ def main(argv=None):
     parser.add_argument('--include', action='append', default=[])
     parser.add_argument('--exclude', action='append', default=[])
     parser.add_argument('--generated', action='append', default=[], help='ignored generated sources used only for resolution (relative glob)')
+    parser.add_argument('--residual-executable', help='trusted residual executable; project files cannot select commands')
     parser.add_argument('--language', choices=['dart', 'python'])
     for option in ('config', 'baseline', 'exceptions', 'order', 'cache-dir', 'baseline-out', 'default-branch', 'cutoff'):
         parser.add_argument('--'+option)
@@ -257,7 +258,7 @@ def main(argv=None):
         head = git(root, 'rev-parse', 'HEAD').decode().strip()
         base = git(root, 'merge-base', args.base, head).decode().strip()
         settings = Settings.load(root,args.config,args.baseline,args.exceptions,args.order)
-        lexicon = Lexicon.load(root,settings)
+        lexicon = Lexicon.load(root,settings,args.residual_executable)
         includes = args.include or settings.config.get('include', ['*'])
         excludes = args.exclude + settings.config.get('exclude', []) + ['*.g.dart', '*.freezed.dart', 'lib/pilot/*']
         generated = args.generated + settings.config.get('generated', [])

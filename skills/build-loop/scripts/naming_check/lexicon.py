@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import shutil
+import os
 
 from .rules import tokens
 from .state import digest
@@ -65,18 +66,20 @@ class Lexicon:
         return sorted(set(found))
 
     @classmethod
-    def load(cls, root, settings):
+    def load(cls, root, settings, executable=None):
         root=Path(root)
         residual=settings.config.get('residual')
-        if residual is None and shutil.which('residual'):
-            probe=subprocess.run(['residual','config'],cwd=root,capture_output=True,text=True,timeout=30)
+        if isinstance(residual,dict) and 'command' in residual:
+            raise ValueError('residual.command is forbidden in project config; use --residual-executable or NAMING_RESIDUAL')
+        executable=executable or os.environ.get('NAMING_RESIDUAL') or shutil.which('residual')
+        if residual is None and executable:
+            probe=subprocess.run([executable,'config'],cwd=root,capture_output=True,text=True,timeout=30)
             if probe.returncode==0 and re.search(r'^metadata_dir = (.+)$',probe.stdout,re.MULTILINE):
                 directory=re.search(r'^metadata_dir = (.+)$',probe.stdout,re.MULTILINE)[1]
-                if (Path(directory)/'lexicon.csv').is_file():residual={'command':['residual']}
+                if (Path(directory)/'lexicon.csv').is_file():residual=True
         if residual:
-            command=residual.get('command',['residual'])
-            if not isinstance(command,list) or not command or any(not isinstance(part,str) for part in command):
-                raise ValueError('residual.command must be an executable argument list')
+            if not executable:raise ValueError('Residual executable missing; set NAMING_RESIDUAL')
+            command=[executable]
             def run(arguments):
                 result=subprocess.run(command+arguments,cwd=root,capture_output=True,text=True,timeout=30)
                 if result.returncode:raise ValueError('Residual list unavailable: '+result.stderr.strip())
