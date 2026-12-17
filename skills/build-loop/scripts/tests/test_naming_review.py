@@ -188,6 +188,17 @@ class ReviewTests(unittest.TestCase):
         self.assertIn('counted baseline',text)
         self.assertNotIn('no rule can activate it in this chunk',text)
 
+    # why: missing resolver configuration must not hide a residual project's vocabulary.
+    # catches: silent empty lexicon fallback without setup guidance.
+    def test_empty_residual_lexicon_warns_once(self):
+        import contextlib,io,os
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);(root/'residual').mkdir()
+            errors=io.StringIO()
+            with patch.dict(os.environ,{'NAMING_RESIDUAL':''}),contextlib.redirect_stderr(errors):
+                self.assertEqual(Lexicon.load(root,Settings()).entries,[])
+            self.assertEqual(errors.getvalue().count('NAMING_RESIDUAL'),1)
+
 
 from test_naming_state import RepositoryFixture
 
