@@ -87,9 +87,8 @@ Consistently rewritten history cannot be detected from Git timestamps alone.
 Caches live under `$XDG_CACHE_HOME/naming-check`, or `--cache-dir`. Historic
 syntax is keyed by language, blob hash and adapter/rule/config signature.
 Proof indexes also include repository identity, default tip and selected paths.
-Checksums validate stored provenance before reuse. Resolved inventories are
-cached by revision, scope, generated inputs, package configurations and code
-version. Delete the affected cache to recompute; never repair missing history
+Checksums validate stored provenance before reuse. Current reference resolution always runs live, so a missing resolver remains
+exit 2 even with valid historical proof. Delete the affected history cache to recompute; never repair missing history
 by inventing dates. A local cache is trusted local state, not a signed history
 attestation from another party.
 

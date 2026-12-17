@@ -264,20 +264,9 @@ def main(argv=None):
         cutoff = args.cutoff or git(root,'show','-s','--format=%cI',head).decode().strip()
         code_version = digest({str(path.relative_to(Path(__file__).parent)):hashlib.sha256(path.read_bytes()).hexdigest() for path in [*Path(__file__).parent.glob('*.py'),*Path(__file__).parent.glob('dart/bin/*.dart')]})
         cache_version = digest([settings.signature,code_version,'analyzer-10.0.1',hashlib.sha256((Path(__file__).parent/'dart/bin/history.dart').read_bytes()).hexdigest()])
-        cache_root = Path(args.cache_dir) if args.cache_dir else Path(__import__('os').environ.get('XDG_CACHE_HOME',Path.home()/'.cache'))/'naming-check'
         def resolved(revision):
-            inputs = [(str(path.relative_to(root)),hashlib.sha256(path.read_bytes()).hexdigest()) for pattern in generated for path in sorted(root.glob(pattern)) if path.is_file()]
-            packages = [(str(path.relative_to(root)),hashlib.sha256(path.read_bytes()).hexdigest()) for path in [root/'.dart_tool/package_config.json',*root.glob('**/naming_check/dart/.dart_tool/package_config.json')] if path.is_file()]
-            key = digest([str(root),revision,includes,excludes,inputs,packages,cache_version])
-            cache_file = cache_root/'resolved'/(key+'.json')
-            if revision and cache_file.exists():
-                try:
-                    saved=json.loads(cache_file.read_text())
-                    if saved['checksum']==digest(saved['value']):return saved['value']
-                except (ValueError,KeyError):pass
-            value=inventory(root,revision,includes,excludes,generated)
-            if revision:store(cache_file,dict(value=value,checksum=digest(value)))
-            return value
+            # Reference reach requires live coverage, even when history is cached.
+            return inventory(root,revision,includes,excludes,generated)
         rows, coverage, generated_inputs = resolved(None if args.working_tree else head)
         if args.language and set(coverage) - {args.language}:
             raise RuntimeError(f'Analyzed files conflict with configured language {args.language}')
