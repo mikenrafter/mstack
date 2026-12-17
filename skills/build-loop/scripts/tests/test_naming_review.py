@@ -210,3 +210,15 @@ class ReviewHistoryTests(RepositoryFixture):
         duplicated=python_declarations('def collect():\n    first = lambda data: data\n    return lambda data: data\n','a.py')
         result=index.attach(duplicated,self.parse)
         self.assertTrue(all(not r['history']['eligible'] for r in result if r['name']=='data'))
+
+    # why: historic Dart records inherit their path from the blob being indexed.
+    # catches: requiring resolved-row path fields from the syntax-only history adapter.
+    def test_historical_record_uses_indexed_path(self):
+        from naming_check.history import HistoryIndex
+        from naming_check.adapters import python_declarations
+        source='def read_frame():\n    return 1\n'
+        self.commit(source,'2026-12-01T00:00:00Z')
+        def parse(blobs):
+            return {key:[dict(qualified='read_frame',kind='function')] for key in blobs}
+        rows=HistoryIndex(self.root,'main','2026-12-17T00:00:00Z',self.cache).attach(python_declarations(source,'a.py'),parse)
+        self.assertTrue(rows[0]['history']['eligible'])
