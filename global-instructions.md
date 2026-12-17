@@ -119,13 +119,18 @@ that file; a local edit here is overwritten on the next apply.
   after the compaction, never by waiting warm (owner, 2026-11-29).
 - Just before any compaction (manual, going cold, or a queued `/compact`), rename the thread so its
   title is accurate (owner, 2026-12-17; T3 `t3_thread_update` rename where available). Style: arrow
-  chain, `<ABC> <purpose>: <medium-term task> → <long-term task>[, <long-term task>]`, e.g.
-  `PLS build loop: B108 nightstand fix → loading stack merge, wake pilot v2`. `<ABC>` is a 3-letter
-  prefix naming the thread's own identity (`PLS` = placeholder loading stack), chosen once and kept
-  across every rename; the purpose is general (usually "build loop"); omit the project name, which the
-  thread metadata already carries. Test: after every compaction the title still starts with the same
-  three letters and names the purpose, one medium-term task and one or two long-term tasks, with no
-  project name.
+  chain, `<skill emoji> <ABC>: <medium-term task> → <long-term task>[, <long-term task>]`, e.g.
+  `🔁 PLS: 📦 B108 🌙 fix → 🦴 stack merge, ⏰ pilot v2`. The skill emoji is the leading skill's
+  `metadata.emoji` (🔁 = build-loop) and stands in for the purpose word. `<ABC>` is a 3-letter prefix
+  naming the thread's own identity (`PLS` = placeholder loading stack), chosen once and kept across
+  every rename. Subject emoji replace some nouns; they come from a small, learnable vocabulary (about
+  40), and a subject emoji enters it only after it has been used with the owner in a mock-up phase
+  (an occasional exception that reads clearly in context is fine). A thread going cold gets 🧊 at the
+  front. Omit the project name, which the thread metadata already carries. Titles are the one place an
+  emoji may stand in for a word. Workq items show the same subject emoji beside the item. Test: after
+  every compaction the title starts with a real skill's emoji and the same three letters, names one
+  medium-term and one or two long-term tasks, uses only vocabulary emoji (or 🧊), and has no project
+  name.
 - vigil notices are one-time announcements from the owner. Claude Code and
   Codex get them from a hook. In a harness without hooks (Antigravity / Neon),
   call the vigil MCP `notices` tool once at the start of a session.
