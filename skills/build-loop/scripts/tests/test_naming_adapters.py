@@ -30,7 +30,7 @@ class AdapterContracts(unittest.TestCase):
     @unittest.skipUnless(os.environ.get('NAMING_PYRIGHT'), 'set NAMING_PYRIGHT for live Pyright contract')
     def test_python_references_preserve_shadowed_identity(self):
         self.write('a.py', 'def load_records(value):\n    if value:\n        return value\n    return None\n\ndef other(value):\n    return value\n')
-        self.write('a.py', (self.root / 'a.py').read_text() + '\ndef read_failure():\n    try:\n        raise ValueError()\n    except ValueError as failure_info:\n        return str(failure_info)\n\ndef capture_reading(captured):\n    return lambda: captured\n')
+        self.write('a.py', (self.root / 'a.py').read_text() + '\ndef read_failure():\n    try:\n        raise ValueError()\n    except ValueError as failure_info:\n        return str(failure_info)\n\ndef capture_reading(captured):\n    return lambda: captured\n\ncounter = 0\ndef bump_counter():\n    global counter\n    counter += 1\n\ndef collect_counts():\n    aggregate = 0\n    def append_count():\n        nonlocal aggregate\n        aggregate += 1\n    append_count()\n    return aggregate\n')
         self.write('b.py', 'from a import load_records\n\nload_records(3)\n\nclass Readings:\n    @property\n    def sample_count(self):\n        return 3\n')
         rows = analyze(self.root, ['a.py', 'b.py'], 'python')
         parameters = [row for row in rows if row['name'] == 'value']
@@ -47,6 +47,13 @@ class AdapterContracts(unittest.TestCase):
         capture = next(row for row in rows if row['name'] == 'captured')
         self.assertEqual(measure(capture)[0], 2)
         self.assertEqual(parameters[0]['enclosing_complexity'], 2)
+        counters = [row for row in rows if row['name'] == 'counter']
+        aggregates = [row for row in rows if row['name'] == 'aggregate']
+        self.assertEqual(len(counters), 1)
+        self.assertEqual(counters[0]['scope'], '')
+        self.assertEqual(len(aggregates), 1)
+        self.assertEqual(aggregates[0]['scope'], 'collect_counts')
+        self.assertEqual(measure(aggregates[0])[0], 2)
         self.assertEqual({ref['path'] for ref in function['references']}, {'b.py'})
         self.assertEqual(next(row for row in rows if row['name'] == 'sample_count')['kind'], 'getter')
 

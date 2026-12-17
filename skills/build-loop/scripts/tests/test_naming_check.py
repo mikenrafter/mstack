@@ -73,8 +73,8 @@ class BindingCoverageTests(unittest.TestCase):
         from naming_check.adapters import python_declarations
         ordinary = python_declarations('def read(record):\n    return record\n', 'a.py')
         self.assertEqual([row['name'] for row in ordinary], ['read', 'record'])
-        cases = ['count = 0\ndef bump():\n    global count\n    count += 1\n',
-                 'def outer():\n    count = 0\n    def inner():\n        nonlocal count\n        count += 1\n',
+        cases = ['def outer():\n    global target\n    def target():\n        return 1\n',
+                 'def outer():\n    def target():\n        return 1\n    def inner():\n        nonlocal target\n        def target():\n            return 2\n',
                  "def read(record):\n    match record:\n        case {'sample': count}:\n            return count\n"]
         for source in cases:
             with self.subTest(source=source):
