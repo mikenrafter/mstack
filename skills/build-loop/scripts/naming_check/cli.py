@@ -238,6 +238,46 @@ def admitted_declarations(root, base, head, rows, prior, working_tree):
     return admitted
 
 
+def rename_comparison(root, base, head, rows, prior, working_tree):
+    """Compare moves separately from age proof, including untracked destinations."""
+    comparison = copy.deepcopy(prior)
+    arguments = ['diff', '--name-status', '-z', '-M', base]
+    if not working_tree:
+        arguments.append(head)
+    changes = git(root, *arguments).decode().split('\0')
+    mapping = {}
+    index = 0
+    while index < len(changes) and changes[index]:
+        status = changes[index]; index += 1
+        if status.startswith('R'):
+            old, new = changes[index:index+2]; index += 2
+            mapping[old] = new
+        else:
+            index += 1
+    old_paths = {row['path'] for row in prior}
+    new_paths = {row['path'] for row in rows}
+    deleted = old_paths - new_paths - mapping.keys()
+    for path in sorted(new_paths - old_paths - set(mapping.values())):
+        names = Counter(row['qualified'] for row in rows if row['path'] == path)
+        matches = []
+        for old in deleted:
+            previous = Counter(row['qualified'] for row in prior if row['path'] == old)
+            overlap = sum((names & previous).values())
+            if overlap * 2 > max(sum(names.values()),sum(previous.values())):
+                matches.append(old)
+        if len(matches) == 1:
+            mapping[matches[0]] = path
+            deleted.remove(matches[0])
+        elif deleted:
+            # A whole-file admission concurrent with deletion needs a move decision.
+            for row in rows:
+                if row['path'] == path:
+                    row['admission'] = 'ambiguous'
+    for previous in comparison:
+        previous['path'] = mapping.get(previous['path'],previous['path'])
+    return comparison
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Suggest naming improvements for added/renamed declarations')
     parser.add_argument('--repo', type=Path, default=Path('.'))
@@ -287,16 +327,7 @@ def main(argv=None):
         for row in rows:
             row['history'] = by_identity.get(row['path']+'::'+row['qualified'],dict(eligible=False,reason='new declaration; no prior default-branch proof',override_request=False,cutoff=cutoff))
         # Rename comparison is separate from history proof; no age transfers here.
-        comparison = copy.deepcopy(prior)
-        changes = git(root, 'diff', '--name-status', '-z', '-M', base, head).decode().split('\0')
-        index = 0
-        while index < len(changes) and changes[index]:
-            status = changes[index]; index += 1
-            if status.startswith('R'):
-                old, new = changes[index:index + 2]; index += 2
-                for previous in comparison:
-                    if previous['path'] == old:previous['path'] = new
-            else:index += 1
+        comparison = rename_comparison(root,base,head,rows,prior,args.working_tree)
         admitted = admitted_declarations(root,base,head,rows,comparison,args.working_tree)
         scanned = {row['path']+'::'+row['qualified'] for row in rows} if args.inventory else admitted
         found = diagnostics(rows,scanned,settings,lexicon)
