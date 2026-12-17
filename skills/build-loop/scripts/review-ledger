@@ -949,6 +949,7 @@ def _brief(led, step, why):
                 "Give one line of reason per kept id.\n" + "\n".join(lines))
     here = phase_rounds(led)
     if step == "STEP-BACK" and led.get("schema") == 2 and here[-1]["reviewer"].lower() == "fable":
+        # A step-back still scores structure: it is the round meant to reshape the change (owner 2026-12-17).
         return ("You rejected this. First line: MECHANISM: the one parser, data source, design choice or habit\n"
                 "that produced the largest family of findings (not the findings themselves).\n"
                 "Then: What should I pivot to instead? Fix the mechanism, not the instances. At most 15 lines.\n"
