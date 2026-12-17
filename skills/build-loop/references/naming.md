@@ -76,7 +76,8 @@ identity mapping. Removed and reintroduced declarations start a new age window.
 
 `--default-branch` overrides discovery; `--cutoff` supplies an explicit ISO
 instant. Otherwise the cutoff is HEAD's committer timestamp, recorded in JSON.
-The history tip is the default-branch ancestry available at the merge base.
+The history tip is the latest default first-parent commit available in the base
+ancestry by the cutoff. A second-parent merge base cannot supply integration proof.
 Unknown branches, shallow history without a matching verified cache,
 nonmonotonic/future timestamps and unmodeled identities produce R7 override
 requests when the presence route needs them. They do not count as votes.

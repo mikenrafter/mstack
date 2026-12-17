@@ -144,3 +144,15 @@ def parse_historical(blobs):
         if result.returncode:raise ValueError('Dart history parser: '+result.stderr.strip())
         parsed.update(json.loads(result.stdout))
     return parsed
+
+
+def select_tip(root, default, base, cutoff):
+    """Choose actual default first-parent history already available to the base.
+
+    A merge base can be on a merged feature branch's second-parent path. It is
+    not itself proof of default-branch availability (spec §14).
+    """
+    available=set(git(root,'rev-list',base).splitlines())
+    commits=git(root,'log','--first-parent','--reverse','--format=%H %ct',default).splitlines()
+    candidates=[commit for line in commits for commit,time in [line.split()] if commit in available and int(time)<=stamp(cutoff)]
+    return candidates[-1] if candidates else None

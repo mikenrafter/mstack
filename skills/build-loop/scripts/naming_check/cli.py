@@ -14,7 +14,7 @@ import tempfile
 from .adapters import analyze
 from .rules import ConceptVocabulary, concepts, exposure, tokens
 from .state import Settings, apply_policy, baseline_proposal, digest
-from .history import HistoryIndex, parse_historical, store
+from .history import HistoryIndex, parse_historical, store, select_tip
 from .lexicon import Lexicon
 from .policy import evaluate
 
@@ -287,9 +287,11 @@ def main(argv=None):
             discovered = subprocess.run(['git','-C',str(root),'symbolic-ref','refs/remotes/origin/HEAD'],capture_output=True,text=True)
             default = discovered.stdout.strip() if discovered.returncode == 0 else 'main'
         # Restrict evidence to the default-branch ancestry already available at base.
-        common = subprocess.run(['git','-C',str(root),'merge-base',default,base],capture_output=True,text=True)
-        history_default = common.stdout.strip() if common.returncode == 0 else default
-        prior = HistoryIndex(root,history_default,cutoff,args.cache_dir,cache_version).attach(prior,parse_historical)
+        try:
+            history_default = select_tip(root,default,base,cutoff)
+        except ValueError:
+            history_default = None
+        prior = HistoryIndex(root,history_default or '__naming_unavailable_default_history__',cutoff,args.cache_dir,cache_version).attach(prior,parse_historical)
         by_identity = {row['path']+'::'+row['qualified']:row['history'] for row in prior}
         for row in rows:
             row['history'] = by_identity.get(row['path']+'::'+row['qualified'],dict(eligible=False,reason='new declaration; no prior default-branch proof',override_request=False,cutoff=cutoff))
