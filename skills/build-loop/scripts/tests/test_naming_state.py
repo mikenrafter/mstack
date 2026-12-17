@@ -280,3 +280,10 @@ class CliPolicyTests(RepositoryFixture):
             with patch('naming_check.cli.dt.datetime',Clock), patch('naming_check.cli.inventory',side_effect=resolver), contextlib.redirect_stdout(output):
                 code=main(['--repo',str(self.root),'--base','main','--gate','--json','--cutoff',cutoff,'--cache-dir',str(self.cache)])
             self.assertEqual(code,expected)
+        # why: cached history cannot hide a resolver outage on a repeated check.
+        # catches: returning cached resolved rows before consulting the live adapter seam.
+        output=io.StringIO()
+        with patch('naming_check.cli.inventory',side_effect=RuntimeError('Python resolver missing')), contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
+            code=main(['--repo',str(self.root),'--base','main','--json','--cache-dir',str(self.cache)])
+        self.assertEqual(code,2)
+        self.assertEqual(json.loads(output.getvalue()),{'version':1,'error':'Python resolver missing','coverage':'incomplete','findings':[]})
