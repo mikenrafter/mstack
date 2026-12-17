@@ -269,3 +269,12 @@ class ReviewHistoryTests(RepositoryFixture):
             admitted=admitted_declarations(self.root,'base','head',rows,comparison,True)
         self.assertEqual(admitted,{'new.py::send_packet'})
         self.assertNotEqual(rows[0].get('admission'),'ambiguous')
+
+    # why: duplicate lexical names in a new file have no legacy occurrence to preserve.
+    # catches: using normalized-key repetition alone to suppress deterministic gates.
+    def test_repeated_new_file_bindings_are_new(self):
+        from naming_check.cli import admitted_declarations
+        rows=[dict(path='new.py',qualified='f.<Lambda@2:0>.data',line=2),dict(path='new.py',qualified='f.<Lambda@3:0>.data',line=3)]
+        admitted=admitted_declarations(self.root,'base','head',rows,[],False)
+        self.assertEqual(len(admitted),2)
+        self.assertTrue(all(r.get('admission')!='ambiguous' for r in rows))
