@@ -306,6 +306,13 @@ Do not add `usage-budget-probe` or `antigravity-budget-probe` advisories: vigil 
 **Going cold always compacts.** Cancel your watches and holds, compact using the steps for your
 provider, and end the turn. A final message alone is not going cold, whatever a tool's `next` text says.
 
+**Bring the panels up to date before any compaction** vigil asks for, going cold or not
+(owner, 2026-12-17): workq items, review-ledger, the agentpace plan and vigil holds. vigil, agentpace
+and workq are usually all active, review-ledger often. Keep an old panel that still applies rather
+than removing it. Test: before the `/compact` is queued, every workq item touched since the last
+compaction shows its current state, the agentpace plan records the finished runs, review-ledger rows
+for closed findings are resolved, and no panel that still applies was removed.
+
 A keepalive that returns with nothing left in flight is the signal to go cold — but pad it first
 (owner, 2026-11-30). Keep the session warm for one grace window of **min(30 min, W − margin)**, where W is THIS provider
 session's cache/keepalive window (vigil's keepalive `cache.ttl`) and margin leaves a cushion. For

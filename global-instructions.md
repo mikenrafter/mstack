@@ -135,12 +135,6 @@ that file; a local edit here is overwritten on the next apply.
   every compaction the title starts with a real skill's emoji and the same three letters, names one
   medium-term and one or two long-term tasks, uses only vocabulary emoji (or 🧊), and has no project
   name.
-- When vigil says to compact, bring every active panel up to date before queuing the `/compact`
-  (owner, 2026-12-17): workq items, review-ledger, the agentpace plan and vigil holds; vigil, agentpace
-  and workq are usually all active, review-ledger often. Keep an old panel that still applies rather
-  than removing it. Test: before the `/compact` is queued, every workq item touched since the last
-  compaction shows its current state, the agentpace plan records the finished runs, review-ledger rows
-  for closed findings are resolved, and no panel that still applies was removed.
 - vigil notices are one-time announcements from the owner. Claude Code and
   Codex get them from a hook. In a harness without hooks (Antigravity / Neon),
   call the vigil MCP `notices` tool once at the start of a session.
