@@ -181,6 +181,11 @@ that file; a local edit here is overwritten on the next apply.
 - Before starting a pass over several items (builds, deliveries, a batch of fixes), ask the owner once
   "anything else for this pass?" and fold the answer in, so late additions don't cost extra rounds
   (owner, 2026-11-28).
+- A review the owner asks to go through ("review automata", a review lesson or quiz) is built with
+  Review Automata (`~/Documents/repos/review-automata`; pattern logic in pattern-core). When the code
+  is in a language it does not support yet, say so and offer a build-loop pass to add that language
+  before building anything else (owner, 2026-12-16). Test: a request for a Review Automata review of
+  a Rust repository gets a first reply that names Rust as unsupported and offers that pass.
 - When an app change leaves installation or delivery unclear, ask the owner
   once about the missing action or destination. If the action is unclear,
   ask whether they want the change left in source, a build delivered, or an
