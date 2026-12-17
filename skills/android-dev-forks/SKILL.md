@@ -131,6 +131,15 @@ compare the full signer certificate SHA-256 to the expected key's certificate,
 ignoring case and colon separators. If either check fails, fix the build and
 verify the new APK before sending it.
 
+When a build script is copied from the previous build, search it for the old
+version number and bump every occurrence (build-number flag, asserts, ledger
+fields) before running it; a missed `--build-number` shipped a B108 labelled
+107 (owner, 2026-12-17). When the version metadata is the APK's only defect,
+fix the APK in place rather than rebuilding: rewrite the manifest's
+`versionCode`/`versionName`, zipalign, and re-sign with the same key. Test: the
+fixed APK differs from the built one only in `AndroidManifest.xml` version
+fields and the signature files, and its signer SHA-256 matches the original.
+
 ## Deliver
 
 The owner installs the APK. Never install it anywhere, including with `adb`.
