@@ -11,7 +11,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from .state import digest
+from .state import digest, declaration_key
 
 
 def git(root, *args):
@@ -101,11 +101,11 @@ class HistoryIndex:
                         declarations=parsed.get(language+':'+blob,[]) if blob else []
                         counts={}
                         for row in declarations:
-                            key=row['qualified']+'#'+row['kind']
+                            key='::'.join(declaration_key(row)[1:])
                             counts[key]=counts.get(key,0)+1
                         current={}
                         for row in declarations:
-                            key=row['qualified']+'#'+row['kind']
+                            key='::'.join(declaration_key(row)[1:])
                             if counts[key]!=1 or row.get('binding_alias'):continue
                             current[key]=active.get(key,dict(integration_commit=commit,first_seen=time,blob=blob))
                         active=current
@@ -113,7 +113,7 @@ class HistoryIndex:
                         cached[path+'::'+key]={**evidence,'default_branch_tip':tip,'proof_chain':dict(first=evidence['integration_commit'],tip=tip,snapshots=digest(changes)), 'source':'default-branch first-parent committer time'}
                 store(location,dict(provenance=provenance,entries=cached,checksum=digest(cached)))
             for row in result:
-                evidence=cached.get(row['path']+'::'+row['qualified']+'#'+row['kind'])
+                evidence=cached.get(row['path']+'::'+'::'.join(declaration_key(row)[1:]))
                 if evidence:
                     age=stamp(self.cutoff)-evidence['first_seen']
                     row['history']={**evidence,'eligible':age>=7*86400,'age_seconds':age,'cutoff':self.cutoff,'override_request':False}

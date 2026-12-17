@@ -38,9 +38,10 @@ IDs to `roles` and optional `vague_rationale`; definitions remain in the lexicon
 The JSON inventory exposes IDs with lexicon provenance.
 
 `naming-baseline.json` stores `rule_version`, justified finding fingerprints,
-per-kind `order` and identity-based `suffixes`. A fingerprint contains the rule,
-normalized repository-relative path and declaration/rule context. Line movement
-does not clear it. A schema or rule-version mismatch exits 2 with a migration
+per-kind `order` and identity-based `suffixes`. Fingerprints use the rule and
+normalized admission key: repository-relative path, lexical name and kind.
+Anonymous offsets and occurrence ordinals are removed. Each key stores a count;
+only occurrences exceeding that allowance are new. Line movement preserves scope. A schema or rule-version mismatch exits 2 with a migration
 instruction. A baseline is accepted project policy, never an automatic clean
 bill for the current tree.
 

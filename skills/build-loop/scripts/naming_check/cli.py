@@ -13,7 +13,7 @@ import tempfile
 
 from .adapters import analyze
 from .rules import ConceptVocabulary, concepts, exposure, tokens
-from .state import Settings, apply_policy, baseline_proposal, digest
+from .state import Settings, apply_policy, baseline_proposal, digest, declaration_key
 from .history import HistoryIndex, parse_historical, store, select_tip
 from .lexicon import Lexicon
 from .policy import evaluate
@@ -201,10 +201,7 @@ def admitted_declarations(root, base, head, rows, prior, working_tree):
     their initializer/body changes. Ambiguous matches remain advisory.
     """
     import re
-    def key(row):
-        qualified = re.sub(r'<(Lambda|ListComp|SetComp|DictComp|GeneratorExp)@\d+:\d+>', r'<\1>', row['qualified'])
-        qualified = re.sub(r'<callback@\d+>', '<callback>', qualified)
-        return row['path'], re.sub(r'#\d+$', '', qualified)
+    key = declaration_key
     old_counts = Counter(key(row) for row in prior)
     current = defaultdict(list)
     for row in rows:
@@ -213,8 +210,11 @@ def admitted_declarations(root, base, head, rows, prior, working_tree):
     added = {}
     admitted = set()
     for binding, declarations in current.items():
-        path, _ = binding
+        path = binding[0]
         if path not in old_paths:
+            if len(declarations) > 1:
+                for row in declarations:
+                    row['admission'] = 'ambiguous'
             admitted.update(row['path'] + '::' + row['qualified'] for row in declarations)
             continue
         delta = len(declarations) - old_counts[binding]
@@ -258,10 +258,10 @@ def rename_comparison(root, base, head, rows, prior, working_tree):
     new_paths = {row['path'] for row in rows}
     deleted = old_paths - new_paths - mapping.keys()
     for path in sorted(new_paths - old_paths - set(mapping.values())):
-        names = Counter(row['qualified'] for row in rows if row['path'] == path)
+        names = Counter(declaration_key(row)[1:] for row in rows if row['path'] == path)
         matches = []
         for old in deleted:
-            previous = Counter(row['qualified'] for row in prior if row['path'] == old)
+            previous = Counter(declaration_key(row)[1:] for row in prior if row['path'] == old)
             overlap = sum((names & previous).values())
             if overlap * 2 > max(sum(names.values()),sum(previous.values())):
                 matches.append(old)
@@ -323,9 +323,9 @@ def main(argv=None):
         except ValueError:
             history_default = None
         prior = HistoryIndex(root,history_default or '__naming_unavailable_default_history__',cutoff,args.cache_dir,cache_version).attach(prior,parse_historical)
-        by_identity = {row['path']+'::'+row['qualified']:row['history'] for row in prior}
+        by_identity = {declaration_key(row):row['history'] for row in prior}
         for row in rows:
-            row['history'] = by_identity.get(row['path']+'::'+row['qualified'],dict(eligible=False,reason='new declaration; no prior default-branch proof',override_request=False,cutoff=cutoff))
+            row['history'] = by_identity.get(declaration_key(row),dict(eligible=False,reason='new declaration; no prior default-branch proof',override_request=False,cutoff=cutoff))
         # Rename comparison is separate from history proof; no age transfers here.
         comparison = rename_comparison(root,base,head,rows,prior,args.working_tree)
         admitted = admitted_declarations(root,base,head,rows,comparison,args.working_tree)

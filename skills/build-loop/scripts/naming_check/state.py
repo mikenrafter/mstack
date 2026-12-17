@@ -3,9 +3,11 @@ import datetime as dt
 import fnmatch
 import hashlib
 import json
+import re
+from collections import Counter
 from pathlib import Path, PurePosixPath
 
-RULE_VERSION = '3'
+RULE_VERSION = '4'
 BLOCKABLE = {'R4', 'R5', 'R12'}
 
 
@@ -13,13 +15,22 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
-def fingerprint(row):
-    """Qualified context survives source-line movement [test_baseline_context_and_schema]."""
+def normalized_scope(qualified):
+    qualified = re.sub(r'<(Lambda|ListComp|SetComp|DictComp|GeneratorExp)@\d+:\d+>', r'<\1>', qualified)
+    qualified = re.sub(r'<callback@\d+>', '<callback>', qualified)
+    return re.sub(r'#\d+$', '', qualified)
+
+
+def declaration_key(row):
+    """Shared admission, history and policy identity; locations remain resolver data."""
     path = str(PurePosixPath(row['path'].replace('\\', '/')))
     if path.startswith('/') or '..' in PurePosixPath(path).parts:
         raise ValueError('Finding paths must be repository relative')
-    context = row.get('context', [row.get('qualified', row.get('identity')), row.get('kind'), row.get('name')])
-    return digest([row['rule'], path, context])
+    return path, normalized_scope(row['qualified']), row.get('kind', '')
+
+
+def fingerprint(row):
+    return digest([row['rule'], *declaration_key(row)])
 
 
 def read_json(path, default):
@@ -96,8 +107,8 @@ class Settings:
         if not isinstance(self.baseline.get('findings', []), list) or not isinstance(self.baseline.get('order', {}), dict):
             raise ValueError('naming-baseline.json: findings must be a list and order a mapping')
         for entry in self.baseline.get('findings', []):
-            if not isinstance(entry, dict) or not isinstance(entry.get('fingerprint'), str) or len(entry['fingerprint']) != 64 or not entry.get('reason'):
-                raise ValueError('Baseline findings require a context fingerprint and justification')
+            if not isinstance(entry, dict) or not isinstance(entry.get('fingerprint'), str) or len(entry['fingerprint']) != 64 or not entry.get('reason') or type(entry.get('count')) is not int or entry['count'] < 1:
+                raise ValueError('Baseline findings require a normalized context fingerprint, positive count and justification; migrate the baseline')
         pairs = {'function':'verb', 'type':'head', 'field':'head', 'getter':'head', 'predicate':'predicate'}
         for kind, value in self.order.get('kinds', {}).items():
             if kind not in pairs or not isinstance(value, dict) or value.get('order') not in (pairs[kind]+'-first',pairs[kind]+'-last'):
@@ -140,21 +151,23 @@ class Settings:
 
 def apply_policy(findings, settings, admitted, today):
     today = dt.date.fromisoformat(today)
-    baseline = {entry['fingerprint'] for entry in settings.baseline.get('findings', [])}
+    baseline = {entry['fingerprint']: entry['count'] for entry in settings.baseline.get('findings', [])}
+    occurrences = Counter()
     result = []
-    for source in findings:
+    for source in sorted(findings,key=lambda r: r['path']+'::'+r['qualified'] in admitted):
         row = dict(source)
         identity = row['path']+'::'+row['qualified']
         row['identity'] = identity
         row['fingerprint'] = fingerprint(row)
-        row['baseline_status'] = 'existing' if row['fingerprint'] in baseline else 'new'
+        occurrences[row['fingerprint']] += 1
+        row['baseline_status'] = 'existing' if occurrences[row['fingerprint']] <= baseline.get(row['fingerprint'],0) else 'new'
         row['admitted'] = identity in admitted
         language = 'dart' if row['path'].endswith('.dart') else 'python'
         approved = any(a['language']==language for a in settings.approvals(row['rule']))
         severity = settings.config.get('stages',{}).get(row['rule'],'suggest') if approved else 'suggest'
         if severity == 'block' and (not row['admitted'] or row['baseline_status']=='existing' or not row.get('deterministic', False) or row.get('admission') == 'ambiguous'):
             severity = 'suggest'
-        row['exception'] = next((entry for entry in settings.exceptions if entry['scope']==identity+'#'+row['rule'] and dt.date.fromisoformat(entry['date']) <= today < dt.date.fromisoformat(entry['expires'])),None)
+        row['exception'] = next((entry for entry in settings.exceptions if entry['scope']==declaration_key(row)[0]+'::'+declaration_key(row)[1]+'#'+row['rule'] and dt.date.fromisoformat(entry['date']) <= today < dt.date.fromisoformat(entry['expires'])),None)
         if row['exception']:
             severity = 'suggest'
         row['severity'] = severity
@@ -163,7 +176,13 @@ def apply_policy(findings, settings, admitted, today):
 
 
 def baseline_proposal(findings, settings, revisions, measurements):
+    counts = Counter(fingerprint(row) for row in findings)
+    entries = {}
+    for row in findings:
+        key = fingerprint(row)
+        entries[key] = dict(fingerprint=key, rule=row['rule'], path=declaration_key(row)[0],
+                            context=list(declaration_key(row)[1:]), count=counts[key],
+                            reason='Inventory proposal; owner review required')
     return dict(version=1, rule_version=RULE_VERSION, config_version=settings.signature,
-                revisions=revisions, findings=[dict(fingerprint=fingerprint(row), rule=row['rule'],
-                path=row['path'], context=row.get('context',row['qualified']), reason='Inventory proposal; owner review required') for row in findings],
+                revisions=revisions, findings=list(entries.values()),
                 order=measurements.get('proposed_order',{}), suffixes=measurements.get('suffixes',{}))
