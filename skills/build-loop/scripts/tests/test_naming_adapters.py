@@ -31,7 +31,7 @@ class AdapterContracts(unittest.TestCase):
     def test_python_references_preserve_shadowed_identity(self):
         self.write('a.py', 'def load_records(value):\n    if value:\n        return value\n    return None\n\ndef other(value):\n    return value\n')
         self.write('a.py', (self.root / 'a.py').read_text() + '\ndef read_failure():\n    try:\n        raise ValueError()\n    except ValueError as failure_info:\n        return str(failure_info)\n\ndef capture_reading(captured):\n    return lambda: captured\n\ncounter = 0\ndef bump_counter():\n    global counter\n    counter += 1\n\ndef collect_counts():\n    aggregate = 0\n    def append_count():\n        nonlocal aggregate\n        aggregate += 1\n    append_count()\n    return aggregate\n')
-        self.write('b.py', 'from a import load_records\n\nload_records(3)\n\nclass Readings:\n    @property\n    def sample_count(self):\n        return 3\n')
+        self.write('b.py', 'from a import load_records\n\nload_records(3)\n\nclass Readings:\n    def __init__(self):\n        pass\n    @property\n    def sample_count(self):\n        return 3\n    @sample_count.setter\n    def sample_count(self, replacement):\n        if replacement < 0:\n            raise ValueError()\n        self._count = replacement\n')
         rows = analyze(self.root, ['a.py', 'b.py'], 'python')
         parameters = [row for row in rows if row['name'] == 'value']
         self.assertEqual(len(parameters), 2)
@@ -56,6 +56,8 @@ class AdapterContracts(unittest.TestCase):
         self.assertEqual(measure(aggregates[0])[0], 2)
         self.assertEqual({ref['path'] for ref in function['references']}, {'b.py'})
         self.assertEqual(next(row for row in rows if row['name'] == 'sample_count')['kind'], 'getter')
+        self.assertEqual(sorted(row['enclosing_complexity'] for row in rows if row['name'] == 'self'), [1, 1, 2])
+        self.assertEqual(next(row for row in rows if row['name'] == '__init__')['visibility'], 'public')
 
     # why: real-name fixtures require resolved fields, locals and constituent names.
     # catches: documentSymbol-only inventories silently omitting locals/parameters.
