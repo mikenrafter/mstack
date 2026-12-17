@@ -72,3 +72,14 @@ instead of skips. Fixtures exercise resolved references, real-name cases,
 comment-stable fingerprints and ambiguous repeated Python/Dart bindings.
 For residual projects select the executable through `--residual-executable` or
 `NAMING_RESIDUAL`; project configuration cannot choose a command or its arguments.
+
+Run the required resolver fixtures after installing both toolchains:
+
+```sh
+NAMING_REQUIRE_LIVE=1 python3 -I -m unittest discover -s skills/build-loop/scripts/tests -p 'test_naming_*.py'
+```
+
+The install-readiness regression run on Boat passed all 42 naming tests with no
+skips. Its Python and Dart fixtures cover comment movement, repeated anonymous
+parameters and shadowed block locals; the real edge diff pass is recorded in
+the research first-run report with its exact source revisions.
