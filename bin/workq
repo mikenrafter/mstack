@@ -13,6 +13,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -20,6 +21,62 @@ import urllib.request
 
 class BadNumber(ValueError):
     pass
+
+
+# The isolated hooks cannot import a Unicode regex package. ZWJ joins only
+# pictographs: https://www.unicode.org/Public/17.0.0/ucd/emoji/emoji-data.txt
+# (Extended_Pictographic); test_invalid_emoji_rejected_before_add_or_edit_writes.
+PICTOGRAPHS = tuple(tuple(int(point, 16) for point in span.split("-")) for span in (
+    "a9 ae 203c 2049 2122 2139 2194-2199 21a9-21aa 231a-231b 2328 23cf 23e9-23f3 "
+    "23f8-23fa 24c2 25aa-25ab 25b6 25c0 25fb-25fe 2600-2604 260e 2611 2614-2615 "
+    "2618 261d 2620 2622-2623 2626 262a 262e-262f 2638-263a 2640 2642 2648-2653 "
+    "265f-2660 2663 2665-2666 2668 267b 267e-267f 2692-2697 2699 269b-269c 26a0-26a1 "
+    "26a7 26aa-26ab 26b0-26b1 26bd-26be 26c4-26c5 26c8 26ce-26cf 26d1 26d3-26d4 "
+    "26e9-26ea 26f0-26f5 26f7-26fa 26fd 2702 2705 2708-270d 270f 2712 2714 2716 "
+    "271d 2721 2728 2733-2734 2744 2747 274c 274e 2753-2755 2757 2763-2764 2795-2797 "
+    "27a1 27b0 27bf 2934-2935 2b05-2b07 2b1b-2b1c 2b50 2b55 3030 303d 3297 3299 "
+    "1f004 1f02c-1f02f 1f094-1f09f 1f0af-1f0b0 1f0c0 1f0cf-1f0d0 1f0f6-1f0ff "
+    "1f170-1f171 1f17e-1f17f 1f18e 1f191-1f19a 1f1ae-1f1e5 1f201-1f20f 1f21a 1f22f "
+    "1f232-1f23a 1f23c-1f23f 1f249-1f25f 1f266-1f321 1f324-1f393 1f396-1f397 "
+    "1f399-1f39b 1f39e-1f3f0 1f3f3-1f3f5 1f3f7-1f3fa 1f400-1f4fd 1f4ff-1f53d "
+    "1f549-1f54e 1f550-1f567 1f56f-1f570 1f573-1f57a 1f587 1f58a-1f58d 1f590 "
+    "1f595-1f596 1f5a4-1f5a5 1f5a8 1f5b1-1f5b2 1f5bc 1f5c2-1f5c4 1f5d1-1f5d3 "
+    "1f5dc-1f5de 1f5e1 1f5e3 1f5e8 1f5ef 1f5f3 1f5fa-1f64f 1f680-1f6c5 "
+    "1f6cb-1f6d2 1f6d5-1f6e5 1f6e9 1f6eb-1f6f0 1f6f3-1f6ff 1f7da-1f7ff "
+    "1f80c-1f80f 1f848-1f84f 1f85a-1f85f 1f888-1f88f 1f8ae-1f8af 1f8bc-1f8bf "
+    "1f8c2-1f8cf 1f8d9-1f8ff 1f90c-1f93a 1f93c-1f945 1f947-1f9ff 1fa58-1fa5f "
+    "1fa6e-1faff 1fc00-1fffd"
+).split())
+
+
+def subject_emoji(value):
+    """Parse one non-ASCII grapheme, including emoji modifiers, flags and ZWJ sequences."""
+    error = "--emoji must be a single non-ASCII grapheme"
+    if not isinstance(value, str) or not value or value.isascii():
+        raise BadNumber(error)
+    if re.fullmatch(r"[\U0001f1e6-\U0001f1ff]{2}|[0-9#*]\ufe0f?\u20e3", value):
+        return value
+    parts = value.split("\u200d")
+    for part in parts:
+        if not part:
+            raise BadNumber(error)
+        base = part[0]
+        category = unicodedata.category(base)
+        if (base.isascii() or not base.isprintable() or base.isspace()
+                or category[0] in "CM"
+                or "\U0001f1e6" <= base <= "\U0001f1ff"
+                or "\U0001f3fb" <= base <= "\U0001f3ff"):
+            raise BadNumber(error)
+        if len(parts) > 1 and not any(span[0] <= ord(base) <= span[-1] for span in PICTOGRAPHS):
+            raise BadNumber(error)
+        tail = part[1:]
+        if re.fullmatch(r"[\U000e0020-\U000e007e]+\U000e007f", tail):
+            continue
+        if any(not unicodedata.combining(char) and not "\ufe00" <= char <= "\ufe0f"
+               and not "\U000e0100" <= char <= "\U000e01ef"
+               and not "\U0001f3fb" <= char <= "\U0001f3ff" for char in tail):
+            raise BadNumber(error)
+    return value
 
 
 def session_id(value):
@@ -152,13 +209,16 @@ class Queue:
                 source = event.get("m")
                 if source is not None:
                     number(source, message=True)
+                emoji = {"emoji": subject_emoji(event["emoji"])} if "emoji" in event else {}
                 self.items[n] = {"n": n, "t": timestamp, "text": event["text"],
-                                 "m": source, "status": "open", "note": None, "why": None}
+                                 "m": source, "status": "open", "note": None, "why": None, **emoji}
                 self.order.append(n)
                 if source:
                     self.filed.add(source)
             elif n in self.items:
-                if op in ("start", "done", "drop", "reopen"):
+                if op == "edit":
+                    self.items[n]["emoji"] = subject_emoji(event["emoji"])
+                elif op in ("start", "done", "drop", "reopen"):
                     item = self.items[n]
                     item["status"] = {"start": "running", "done": "done",
                                       "drop": "dropped", "reopen": "open"}[op]
@@ -379,7 +439,7 @@ def sync_t3(queue):
         for n in queue.order:
             item = queue.items[n]
             if item["status"] in statuses:
-                items.append({"id": f"wq-{n}", "text": one_line(item["text"].strip(T3_TRIM_CHARS), T3_QUEUE_TEXT_LIMIT),
+                items.append({"id": f"wq-{n}", "text": one_line(item_subject(item).strip(T3_TRIM_CHARS), T3_QUEUE_TEXT_LIMIT),
                               "status": statuses[item["status"]]})
         items.extend({"id": f"wq-{message['m']}", "text": one_line(message["text"].strip(T3_TRIM_CHARS), T3_QUEUE_TEXT_LIMIT), "status": "todo"}
                      for message in queue.unfiled())
@@ -476,9 +536,13 @@ def one_line(text, limit=None):
     return text if limit is None or len(text) <= limit else text[:limit - 1] + "…"
 
 
+def item_subject(item):
+    return f"{item['emoji']} {item['text']}" if item.get("emoji") else item["text"]
+
+
 def item_line(item, limit=None):
     source = f" ({item['m']})" if item["m"] else ""
-    return one_line(f"#{item['n']} [{item['status']} {age(item['t'])}] {item['text']}{source}", limit)
+    return one_line(f"#{item['n']} [{item['status']} {age(item['t'])}] {item_subject(item)}{source}", limit)
 
 
 def message_line(message):
@@ -575,7 +639,7 @@ function itemHTML(it,position,comments,tab,generatedAt){
  return `<article class="item" style="--c:${COLOUR[it.status]}" data-n="${it.n}">
   <div class="row spread"><div class="row"><span class="handle" title="drag to reorder" data-drag="${it.n}">⠿</span><b>#${it.n}</b>${chip(it.status)}${it.m?`<span class="chip">from ${esc(it.m)}</span>`:""}<span class="chip">${age}</span>${comments.length?`<span class="chip">💬 ${comments.length}</span>`:""}</div>
    <div class="row"><button data-up="${it.n}" aria-label="move #${it.n} up">↑</button><button data-down="${it.n}" aria-label="move #${it.n} down">↓</button></div></div>
-  <p class="text">${esc(it.text)}</p>
+  <p class="text">${it.emoji?esc(it.emoji)+" ":""}${esc(it.text)}</p>
   <div class="stepper">${STATUSES.map(s=>`<button class="${it.status===s?"on":""}" data-set="${it.n}" data-s="${s}">${s}</button>`).join("")}</div>
   <div class="tabs" role="tablist">${["details","comments","history"].map(t=>`<button role="tab" aria-selected="${tab===t}" data-tab="${it.n}" data-t="${t}">${t[0].toUpperCase()+t.slice(1)}${t==="comments"&&comments.length?` (${comments.length})`:""}</button>`).join("")}</div>
   <div class="pane">${pane}</div>
@@ -677,7 +741,7 @@ new ResizeObserver(send).observe(document.documentElement);document.addEventList
 def snapshot(queue, now):
     """CLAIM(board-snapshot): every item in queue order, closing reasons included [test_workq_board]."""
     items = [{"n": n, "order": position, **{key: queue.items[n][key] for key in
-              ("text", "m", "status", "note", "why", "t")}}
+              ("text", "m", "status", "note", "why", "t", "emoji") if key in queue.items[n]}}
              for position, n in enumerate(queue.order, 1)]
     return {"workq": 1, "generated_at": now, "items": items}
 
@@ -778,7 +842,11 @@ def parser():
         commands.add_parser(command)
     add = commands.add_parser("add")
     add.add_argument("--from", dest="source")
+    add.add_argument("--emoji", help="one subject emoji")
     add.add_argument("text", nargs="+")
+    edit = commands.add_parser("edit", help="change an item's subject emoji")
+    edit.add_argument("number")
+    edit.add_argument("--emoji", required=True, help="one subject emoji")
     listing = commands.add_parser("list")
     listing.add_argument("--all", action="store_true")
     board = commands.add_parser("board", help="read-only snapshot of the queue, optionally as a page")
@@ -802,6 +870,8 @@ def main():
             data()
             return 0
         args = parser().parse_args()
+        if args.command in ("add", "edit") and args.emoji is not None:
+            args.emoji = subject_emoji(args.emoji)
         if args.command == "data":
             if args.version:
                 print(DATA_VERSION)
@@ -836,13 +906,16 @@ def main():
                 n = max(queue.items, default=0)
                 for text in args.text:
                     n += 1
-                    queue.record("add", n=n, text=text, m=source)
+                    fields = {"emoji": args.emoji} if args.emoji is not None else {}
+                    queue.record("add", n=n, text=text, m=source, **fields)
                     print(n)
             elif command == "nothing":
                 queue.record(command, m=queue.message_number(args.number), why=args.why)
             else:
                 n = queue.item_number(args.number)
                 fields = {"n": n}
+                if command == "edit":
+                    fields["emoji"] = args.emoji
                 if command == "move":
                     fields["after"] = 0 if args.after == "0" else queue.item_number(args.after)
                     if fields["after"] == n:
