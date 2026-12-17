@@ -312,3 +312,20 @@ class ReviewHistoryTests(RepositoryFixture):
             results.append([(r['line'],r['baseline_status']) for r in json.loads(output.getvalue())['findings'] if r['rule']=='R9' and r['admitted']])
         self.assertEqual(results[0],results[1])
         self.assertEqual(results[0],[(3,'new')])
+
+    # why: an incompatible baseline needs a safe proposal path before it can be migrated.
+    # catches: rejecting old state before inventory can generate replacement fingerprints.
+    def test_old_baseline_can_generate_migration_proposal(self):
+        import contextlib,io,json
+        from naming_check.cli import main
+        from naming_check.adapters import python_declarations
+        source='data = 1\n';self.commit(source,'2026-12-01T00:00:00Z')
+        old=dict(version=1,rule_version='3',findings=[dict(fingerprint='a'*64,reason='Legacy')],order={})
+        target=self.root/'naming-baseline.json';target.write_text(json.dumps(old));original=target.read_bytes()
+        proposal=Path(self.temporary.name)/'migration.json'
+        for options,expected in [([],2),(['--inventory','--baseline-out',str(proposal)],0)]:
+            with patch('naming_check.cli.inventory',return_value=(python_declarations(source,'a.py'),{'python':1},[])),contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(main(['--repo',str(self.root),'--base','HEAD','--json','--cache-dir',str(self.cache),*options]),expected)
+        self.assertEqual(target.read_bytes(),original)
+        self.assertEqual(json.loads(proposal.read_text())['rule_version'],'4')
+        self.assertTrue(json.loads(proposal.read_text())['findings'])
