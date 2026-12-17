@@ -49,7 +49,8 @@ bill for the current tree.
 `naming-exceptions.yaml` has `version: 1` and an `exceptions` list. Each entry
 requires exact `scope: "path::QualifiedSymbol#R5"`, nonempty `reason`,
 `approved_by`, `date` and `expires`, both ISO dates. Expiry is exclusive and uses the current UTC date, independently of the history
-cutoff. Wildcards
+cutoff. Expiry is capped at 180 days from approval; expired and unmatched
+entries appear in the report. Wildcards
 are rejected. Use quoted scalar values; multiline YAML and arbitrary YAML tags
 are unsupported. Agents request owner decisions and do not approve exceptions.
 An expired exception exposes the finding again.
@@ -128,7 +129,8 @@ unmeasured; configuring R12 does not imply test coverage.
 To refresh, run `--inventory --json --baseline-out /path/outside/repo/proposal.json`
 on a full default-branch checkout. Review findings and sample false positives,
 order counts and high-water fractions, suffix additions/retirements, and
-exception expiry. Replace proposal justifications with the owner's accepted
+exception expiry. Proposals have empty reasons and cannot load as baselines.
+Replace proposal justifications with the owner's accepted
 reasons before copying reviewed state into the tracked baseline. The checker
 refuses every proposal destination inside the repository. It never lowers order bars or changes
 learned direction. A proposed update is evidence for review, not approval.

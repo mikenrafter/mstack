@@ -13,7 +13,7 @@ import tempfile
 
 from .adapters import analyze
 from .rules import ConceptVocabulary, concepts, exposure, tokens
-from .state import Settings, apply_policy, baseline_proposal, digest, declaration_key
+from .state import Settings, apply_policy, baseline_proposal, digest, declaration_key, exception_report
 from .history import HistoryIndex, parse_historical, store, select_tip
 from .lexicon import Lexicon
 from .policy import evaluate
@@ -359,7 +359,8 @@ def main(argv=None):
             if destination.is_relative_to(root):
                 raise ValueError('Checks cannot write proposals inside the repository; choose an output in the research sidecar and review it first')
             store(destination,proposal)
-        report = dict(version=1, revisions=revisions, coverage=coverage,
+        exceptions = exception_report(found,settings,policy_date)
+        report = dict(version=1, revisions=revisions, coverage=coverage, exceptions=exceptions,
                       declarations=len(rows), admitted=len(admitted), findings=found, generated_resolution_inputs=generated_inputs,
                       measurements={'rules': dict(Counter(row['rule'] for row in found)),
                         'visibility': dict(Counter(row['visibility'] for row in rows)),
@@ -374,6 +375,10 @@ def main(argv=None):
         else:
             for row in found:
                 print(f'{row["path"]}:{row["line"]}: readability: {row["rule"]} {row["name"]} {row["message"]}; {row["action"]}')
+        for entry in exceptions:
+            if entry['expired'] or not entry['matched']:
+                statuses = ', '.join(label for label, applies in [('expired',entry['expired']),('unmatched',not entry['matched'])] if applies)
+                print(f'naming-check: exception {statuses}: {entry["scope"]}',file=sys.stderr)
         if coverage.get('incomplete'):
             for entry in coverage['incomplete']:
                 print(f'naming-check: incomplete coverage: {entry["path"]}: {entry["reason"]}',file=sys.stderr)

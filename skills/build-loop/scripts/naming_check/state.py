@@ -80,8 +80,8 @@ def read_exceptions(path):
         if any(char in entry['scope'] for char in '*?[') or '::' not in entry['scope'] or '#R' not in entry['scope']:
             raise ValueError('Exception scope must be an exact path::symbol#rule')
         start, end = (dt.date.fromisoformat(entry[k]) for k in ('date', 'expires'))
-        if end <= start:
-            raise ValueError('Exception expiry must be later than its approval date')
+        if not 0 < (end-start).days <= 180:
+            raise ValueError('Exception expiry must be later than its approval date and at most 180 days after it')
     return data['exceptions']
 
 
@@ -107,7 +107,7 @@ class Settings:
         if not isinstance(self.baseline.get('findings', []), list) or not isinstance(self.baseline.get('order', {}), dict):
             raise ValueError('naming-baseline.json: findings must be a list and order a mapping')
         for entry in self.baseline.get('findings', []):
-            if not isinstance(entry, dict) or not isinstance(entry.get('fingerprint'), str) or len(entry['fingerprint']) != 64 or not entry.get('reason') or type(entry.get('count')) is not int or entry['count'] < 1:
+            if not isinstance(entry, dict) or not isinstance(entry.get('fingerprint'), str) or len(entry['fingerprint']) != 64 or not isinstance(entry.get('reason'),str) or not entry['reason'].strip() or entry['reason'].strip() == 'Inventory proposal; owner review required' or type(entry.get('count')) is not int or entry['count'] < 1:
                 raise ValueError('Baseline findings require a normalized context fingerprint, positive count and justification; migrate the baseline')
         pairs = {'function':'verb', 'type':'head', 'field':'head', 'getter':'head', 'predicate':'predicate'}
         for kind, value in self.order.get('kinds', {}).items():
@@ -182,7 +182,15 @@ def baseline_proposal(findings, settings, revisions, measurements):
         key = fingerprint(row)
         entries[key] = dict(fingerprint=key, rule=row['rule'], path=declaration_key(row)[0],
                             context=list(declaration_key(row)[1:]), count=counts[key],
-                            reason='Inventory proposal; owner review required')
+                            reason='')
     return dict(version=1, rule_version=RULE_VERSION, config_version=settings.signature,
                 revisions=revisions, findings=list(entries.values()),
                 order=measurements.get('proposed_order',{}), suffixes=measurements.get('suffixes',{}))
+
+
+def exception_report(findings, settings, today):
+    """Surface expired and unmatched approvals, independently of active suppression."""
+    today = dt.date.fromisoformat(today)
+    scopes = {declaration_key(row)[0]+'::'+declaration_key(row)[1]+'#'+row['rule'] for row in findings}
+    return [dict(entry, matched=entry['scope'] in scopes,
+                 expired=today >= dt.date.fromisoformat(entry['expires'])) for entry in settings.exceptions]
