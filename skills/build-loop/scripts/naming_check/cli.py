@@ -102,16 +102,19 @@ def inventory(root, revision, includes, excludes, generated=()):
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(json.dumps(original))
         rows = []
+        incomplete = []
         for language, files in sorted(grouped.items()):
             if files:
-                rows.extend(analyze(snapshot, sorted(files), language))
+                declarations = analyze(snapshot, sorted(files), language)
+                rows.extend(declarations)
+                incomplete.extend(getattr(declarations,'incomplete',[]))
         occurrences = Counter()
         for row in rows:
             key = (row['path'], row['qualified'])
             occurrences[key] += 1
             if occurrences[key] > 1:
                 row['qualified'] += '#' + str(occurrences[key])
-        return rows, {**{language: len(files) for language, files in grouped.items() if files}, 'unsupported': unsupported}, generated_inputs
+        return rows, {**{language: len(files) for language, files in grouped.items() if files}, 'unsupported': unsupported, 'incomplete': incomplete}, generated_inputs
 
 
 def measure(row):
@@ -320,7 +323,11 @@ def main(argv=None):
             raise error
         if args.language and {language for language in ('python','dart') if coverage.get(language)} - {args.language}:
             raise RuntimeError(f'Analyzed files conflict with configured language {args.language}')
-        prior = copy.deepcopy(rows) if base == head and not args.working_tree else resolved(base)[0]
+        if base == head and not args.working_tree:
+            prior = copy.deepcopy(rows)
+        else:
+            prior, prior_coverage, _ = resolved(base)
+            coverage.setdefault('incomplete',[]).extend(dict(entry,revision=base) for entry in prior_coverage.get('incomplete',[]))
         default = args.default_branch or settings.config.get('default_branch')
         if not default:
             discovered = subprocess.run(['git','-C',str(root),'symbolic-ref','refs/remotes/origin/HEAD'],capture_output=True,text=True)
@@ -367,6 +374,10 @@ def main(argv=None):
         else:
             for row in found:
                 print(f'{row["path"]}:{row["line"]}: readability: {row["rule"]} {row["name"]} {row["message"]}; {row["action"]}')
+        if coverage.get('incomplete'):
+            for entry in coverage['incomplete']:
+                print(f'naming-check: incomplete coverage: {entry["path"]}: {entry["reason"]}',file=sys.stderr)
+            return 2
         return int(args.gate and any(row['severity']=='block' for row in found))
     except Exception as error:
         if args.json:

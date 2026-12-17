@@ -19,6 +19,16 @@ from urllib.parse import unquote, urlparse
 from .lsp import Client
 
 
+class BindingCoverageError(RuntimeError):
+    """Syntax is valid but this file's binding model is incomplete."""
+
+
+class Declarations(list):
+    def __init__(self):
+        super().__init__()
+        self.incomplete = []
+
+
 def analyze(root, files, language):
     root = Path(root).resolve()
     if language == 'dart':
@@ -38,6 +48,20 @@ def analyze(root, files, language):
         return json.loads(result.stdout)['declarations']
     if language != 'python':
         raise RuntimeError(f'Unsupported naming language: {language}')
+    rows = Declarations()
+    sources = {}
+    for path in files:
+        source = (root / path).read_text()
+        try:
+            declarations = python_declarations(source,path)
+        except BindingCoverageError as error:
+            rows.incomplete.append(dict(path=path,reason=str(error)))
+            continue
+        sources[path] = source
+        rows.extend(declarations)
+    files = list(sources)
+    if not files:
+        return rows
     command = shlex.split(os.environ.get('NAMING_PYRIGHT', 'pyright-langserver'))
     if '--stdio' not in command:
         command.append('--stdio')
@@ -49,12 +73,10 @@ def analyze(root, files, language):
         if not initialized.get('capabilities', {}).get('referencesProvider'):
             raise RuntimeError('Python resolver does not advertise referencesProvider')
         client.notify('initialized', {})
-        rows = []
         for path in files:
-            source = (root / path).read_text()
+            source = sources[path]
             client.notify('textDocument/didOpen', {'textDocument': {'uri': (root / path).as_uri(),
                           'languageId': 'python', 'version': 1, 'text': source}})
-            rows.extend(python_declarations(source, path))
         allowed = set(files)
         syntax = {path: ast.parse((root / path).read_text()) for path in files}
         ownership = {path: python_scope_records(tree, (root / path).read_text()) for path, tree in syntax.items()}
@@ -95,11 +117,11 @@ def python_declarations(source, path):
             ancestor = parents.get(node)
             while ancestor is not None and not isinstance(ancestor, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
                 if isinstance(ancestor, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
-                    raise RuntimeError(f'Python comprehension assignment binding coverage unavailable at {path}:{node.lineno}; extend the resolver-backed binding adapter before measuring it')
+                    raise BindingCoverageError(f'Python comprehension assignment binding coverage unavailable at {path}:{node.lineno}; extend the resolver-backed binding adapter before measuring it')
                 ancestor = parents.get(ancestor)
         capture = ((isinstance(node, getattr(ast, 'MatchAs', ())) or isinstance(node, getattr(ast, 'MatchStar', ()))) and node.name) or (isinstance(node, getattr(ast, 'MatchMapping', ())) and node.rest)
         if isinstance(node, unsupported) or capture:
-            raise RuntimeError(f'Python binding coverage unavailable for {type(node).__name__} at {path}:{node.lineno}; extend the resolver-backed binding adapter before measuring it')
+            raise BindingCoverageError(f'Python binding coverage unavailable for {type(node).__name__} at {path}:{node.lineno}; extend the resolver-backed binding adapter before measuring it')
     lines = source.splitlines()
     lexical = list(tokenize.generate_tokens(io.StringIO(source).readline))
     blocks = python_block_records(tree)
@@ -111,7 +133,7 @@ def python_declarations(source, path):
             try:
                 exported.update(ast.literal_eval(node.value))
             except (ValueError, TypeError):
-                raise RuntimeError(f'Dynamic Python __all__ cannot be resolved: {path}')
+                raise BindingCoverageError(f'Dynamic Python __all__ cannot be resolved: {path}')
 
     def visit(node, scopes, function):
         previous_scopes, previous_function = scopes, function
@@ -135,7 +157,7 @@ def python_declarations(source, path):
             before = (node.body[0].lineno, len(lines[node.body[0].lineno - 1].encode()[:node.body[0].col_offset].decode()))
             token = next((token for token in lexical if token.type == tokenize.NAME and token.string == name and after <= token.start < before), None)
             if token is None:
-                raise RuntimeError(f'Cannot resolve exception binding location: {path}:{node.lineno} {name}')
+                raise BindingCoverageError(f'Cannot resolve exception binding location: {path}:{node.lineno} {name}')
             declaration_line, column = token.start
             column_is_text = True
         elif isinstance(node, ast.arg):
@@ -153,7 +175,7 @@ def python_declarations(source, path):
             controls = scope_controls.get(tuple(scopes), (set(), set()))
             control = 'global' if name in controls[0] else 'nonlocal' if name in controls[1] else None
             if control and kind in ('type', 'function', 'getter', 'setter', 'constructor', 'parameter'):
-                raise RuntimeError(f'Controlled declaration binding coverage unavailable at {path}:{declaration_line} {name}; extend the binding adapter before measuring it')
+                raise BindingCoverageError(f'Controlled declaration binding coverage unavailable at {path}:{declaration_line} {name}; extend the binding adapter before measuring it')
             if not scopes or isinstance(node, ast.Attribute):
                 control = None
             local = kind in ('local', 'parameter') or (kind in ('function', 'getter', 'setter', 'constructor', 'type') and function)
@@ -292,7 +314,7 @@ def python_normalize_bindings(rows, exported):
                     target = candidate
                     break
             if target is None:
-                raise RuntimeError(f'Unresolved nonlocal binding: {row["path"]}:{row["line"]} {row["name"]}')
+                raise BindingCoverageError(f'Unresolved nonlocal binding: {row["path"]}:{row["line"]} {row["name"]}')
             continue
         if control == 'global':
             target = ordinary.get(('', row['name']))
