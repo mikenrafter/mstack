@@ -53,3 +53,15 @@ class NamingRuleTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class ModuleReachTests(unittest.TestCase):
+    # why: Dart parts are separate files in one library, not cross-module consumers.
+    # catches: equating every cross-file reference with a cross-module reference.
+    def test_parts_preserve_library_reach_with_cross_module_control(self):
+        from naming_check.cli import measure
+        row = dict(path='lib/a.dart', module='lib/a.dart', scope='', class_scope='', block=0,
+                   qualified='_counter', references=[dict(path='lib/part.dart', module='lib/a.dart',
+                   scope='readCount', class_scope='', block=0, line=5)])
+        self.assertEqual(measure(row), (2, 0))
+        row['references'][0]['module'] = 'lib/consumer.dart'
+        self.assertEqual(measure(row), (4, 0))
