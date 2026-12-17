@@ -48,6 +48,7 @@ def analyze(root, files, language):
         return json.loads(result.stdout)['declarations']
     if language != 'python':
         raise RuntimeError(f'Unsupported naming language: {language}')
+    # Resolve covered files together so unsupported syntax cannot erase their findings.
     rows = Declarations()
     sources = {}
     for path in files:

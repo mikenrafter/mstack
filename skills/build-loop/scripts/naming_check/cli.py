@@ -201,9 +201,8 @@ def diagnostics(rows, admitted, settings=None, lexicon=None):
 def admitted_declarations(root, base, head, rows, prior, working_tree):
     """Admit actual added name locations, including new shadowed bindings.
 
-    A path newly entering structural scope admits all its declarations. Within
-    existing paths, unchanged occurrence counts retain legacy names even when
-    their initializer/body changes. Ambiguous matches remain advisory.
+    Unchanged occurrence counts retain legacy names despite body edits.
+    Ambiguous matches remain advisory.
     """
     import re
     key = declaration_key
