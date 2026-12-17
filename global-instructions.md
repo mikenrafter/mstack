@@ -117,6 +117,15 @@ that file; a local edit here is overwritten on the next apply.
   elapses with still nothing in flight and no new owner message, follow the going-cold steps above.
   Open questions never keep a session warm beyond the pad: they are answered
   after the compaction, never by waiting warm (owner, 2026-11-29).
+- Just before any compaction (manual, going cold, or a queued `/compact`), rename the thread so its
+  title is accurate (owner, 2026-12-17; T3 `t3_thread_update` rename where available). Style: arrow
+  chain, `<ABC> <purpose>: <medium-term task> → <long-term task>[, <long-term task>]`, e.g.
+  `PLS build loop: B108 nightstand fix → loading stack merge, wake pilot v2`. `<ABC>` is a 3-letter
+  prefix naming the thread's own identity (`PLS` = placeholder loading stack), chosen once and kept
+  across every rename; the purpose is general (usually "build loop"); omit the project name, which the
+  thread metadata already carries. Test: after every compaction the title still starts with the same
+  three letters and names the purpose, one medium-term task and one or two long-term tasks, with no
+  project name.
 - vigil notices are one-time announcements from the owner. Claude Code and
   Codex get them from a hook. In a harness without hooks (Antigravity / Neon),
   call the vigil MCP `notices` tool once at the start of a session.
