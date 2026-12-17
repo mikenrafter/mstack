@@ -198,6 +198,11 @@ class ReviewTests(unittest.TestCase):
             with patch.dict(os.environ,{'NAMING_RESIDUAL':''}),contextlib.redirect_stderr(errors):
                 self.assertEqual(Lexicon.load(root,Settings()).entries,[])
             self.assertEqual(errors.getvalue().count('NAMING_RESIDUAL'),1)
+            import subprocess
+            (root/'residual/lexicon.csv').write_text('term,definition,domain,aliases\nframe,A message,global,\n')
+            response=subprocess.CompletedProcess([],0,'metadata_dir = residual\n','')
+            with patch('naming_check.lexicon.subprocess.run',return_value=response):
+                self.assertEqual(len(Lexicon.load(root,Settings(),'/trusted/residual').entries),1)
 
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
