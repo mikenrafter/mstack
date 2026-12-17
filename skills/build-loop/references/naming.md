@@ -14,8 +14,9 @@ it does not admit old declarations for enforcement.
 
 Dart uses the bundled analyzer package. Run `dart pub get` in
 `scripts/naming_check/dart/` once. Set `NAMING_DART` to the Flutter SDK Dart
-executable for Flutter projects. Python requires `NAMING_PYRIGHT`, an explicit
-`pyright-langserver` executable with optional arguments. Missing resolvers and
+executable for Flutter projects. Python uses `NAMING_PYRIGHT` when set, an explicit
+`pyright-langserver` executable with optional arguments; otherwise it finds
+`pyright-langserver` on PATH. Missing resolvers and
 unsupported configured languages exit 2. There is no regex fallback.
 
 Use `--generated 'lib/l10n/*.dart'` for ignored imports required by resolution.
