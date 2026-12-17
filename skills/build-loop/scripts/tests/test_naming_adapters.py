@@ -11,7 +11,7 @@ import unittest
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 from naming_check.adapters import analyze
-from naming_check.cli import measure
+from naming_check.cli import diagnostics, measure
 
 
 class AdapterContracts(unittest.TestCase):
@@ -29,10 +29,10 @@ class AdapterContracts(unittest.TestCase):
     # catches: name-text matching in place of reference resolution.
     @unittest.skipUnless(os.environ.get('NAMING_PYRIGHT'), 'set NAMING_PYRIGHT for live Pyright contract')
     def test_python_references_preserve_shadowed_identity(self):
-        self.write('a.py', 'def load_records(value):\n    if value:\n        return value\n    return None\n\ndef other(value):\n    return value\n')
-        self.write('a.py', (self.root / 'a.py').read_text() + '\ndef read_failure():\n    try:\n        raise ValueError()\n    except ValueError as failure_info:\n        return str(failure_info)\n\ndef capture_reading(captured):\n    return lambda: captured\n\ncounter = 0\ndef bump_counter():\n    global counter\n    counter += 1\n\ndef collect_counts():\n    aggregate = 0\n    def append_count():\n        nonlocal aggregate\n        aggregate += 1\n    append_count()\n    return aggregate\n')
-        self.write('b.py', 'from a import load_records\n\nload_records(3)\n\nclass Readings:\n    def __init__(self):\n        pass\n    @property\n    def sample_count(self):\n        return 3\n    @sample_count.setter\n    def sample_count(self, replacement):\n        if replacement < 0:\n            raise ValueError()\n        self._count = replacement\n')
-        rows = analyze(self.root, ['a.py', 'b.py'], 'python')
+        self.write('tools/a.py', 'def load_records(value):\n    if value:\n        return value\n    return None\n\ndef other(value):\n    return value\n')
+        self.write('tools/a.py', (self.root / 'tools/a.py').read_text() + '\ndef read_failure():\n    try:\n        raise ValueError()\n    except ValueError as failure_info:\n        return str(failure_info)\n\ndef capture_reading(captured):\n    return lambda: captured\n\ncounter = 0\ndef bump_counter():\n    global counter\n    counter += 1\n\ndef collect_counts():\n    aggregate = 0\n    def append_count():\n        nonlocal aggregate\n        aggregate += 1\n    append_count()\n    return aggregate\n')
+        self.write('tools/b.py', 'from a import load_records\n\nload_records(3)\n\nclass Readings:\n    def __init__(self):\n        pass\n    @property\n    def sample_count(self):\n        return 3\n    @sample_count.setter\n    def sample_count(self, replacement):\n        if replacement < 0:\n            raise ValueError()\n        self._count = replacement\n')
+        rows = analyze(self.root, ['tools/a.py', 'tools/b.py'], 'python')
         parameters = [row for row in rows if row['name'] == 'value']
         self.assertEqual(len(parameters), 2)
         self.assertEqual([len(row['references']) for row in parameters], [2, 1])
@@ -54,7 +54,7 @@ class AdapterContracts(unittest.TestCase):
         self.assertEqual(len(aggregates), 1)
         self.assertEqual(aggregates[0]['scope'], 'collect_counts')
         self.assertEqual(measure(aggregates[0])[0], 2)
-        self.assertEqual({ref['path'] for ref in function['references']}, {'b.py'})
+        self.assertEqual({ref['path'] for ref in function['references']}, {'tools/b.py'})
         self.assertEqual(next(row for row in rows if row['name'] == 'sample_count')['kind'], 'getter')
         self.assertEqual(sorted(row['enclosing_complexity'] for row in rows if row['name'] == 'self'), [1, 1, 2])
         self.assertEqual(next(row for row in rows if row['name'] == '__init__')['visibility'], 'public')
@@ -65,8 +65,8 @@ class AdapterContracts(unittest.TestCase):
     def test_dart_declarations_and_references_include_locals(self):
         self.write('pubspec.yaml', 'name: naming_fixture\nenvironment:\n  sdk: ">=3.9.0 <4.0.0"\n')
         self.write('lib/a.dart', 'class TodayData {\n  int sampleCount = 0;\n  int readCount(int increment) {\n    final nextCount = sampleCount + increment;\n    return nextCount;\n  }\n}\nclass CoachData {}\nclass StressData {}\nclass UpdateInfo {}\nclass BannerInfo {}\nclass _OpenStrapAppState {}\nclass _Gate {}\nclass _Loading {}\nclass Gate {}\nint readConditional(bool ready) { if (ready) return 1; return 0; }\nclass GenericRecord<RecordId> { final RecordId identifier; GenericRecord(this.identifier); }\n')
-        self.write('lib/a.dart', (self.root / 'lib/a.dart').read_text() + "\nString readFailure() { try { throw StateError('x'); } catch (failureInfo) { return failureInfo.toString(); } }\n")
-        self.write('lib/b.dart', "export 'a.dart' show TodayData;\nimport 'a.dart';\nTodayData createToday() => TodayData();\n")
+        self.write('lib/a.dart', (self.root / 'lib/a.dart').read_text() + "\nint sharedCount = 0;\nvoid acceptReading({required int externalCount}) {}\nString readFailure() { try { throw StateError('x'); } catch (failureInfo) { return failureInfo.toString(); } }\n")
+        self.write('lib/b.dart', "export 'a.dart' show TodayData, sharedCount;\nimport 'a.dart';\nTodayData createToday() { final record = GenericRecord<int>(sharedCount); acceptReading(externalCount: record.identifier); return TodayData(); }\n")
         rows = analyze(self.root, ['lib/a.dart', 'lib/b.dart'], 'dart')
         names = {row['name']: row for row in rows}
         evidence = json.loads((SCRIPTS / 'tests/fixtures/naming/real-names.json').read_text())
@@ -79,6 +79,7 @@ class AdapterContracts(unittest.TestCase):
         self.assertEqual(names['increment']['enclosing_complexity'], 1)
         self.assertEqual(names['RecordId']['visibility'], 'local')
         self.assertEqual(names['TodayData']['visibility'], 'exported')
+        self.assertEqual(names['sharedCount']['visibility'], 'exported')
         self.assertEqual(names['CoachData']['visibility'], 'public')
         self.assertEqual(names['_Gate']['visibility'], 'library')
         self.assertEqual(names['Gate']['visibility'], 'public')
@@ -86,7 +87,16 @@ class AdapterContracts(unittest.TestCase):
         self.assertIn('failureInfo', names)
         self.assertEqual(names['failureInfo']['visibility'], 'local')
         self.assertEqual(len(names['failureInfo']['references']), 1)
-        self.assertTrue(any(ref['path'] == 'lib/b.dart' for ref in names['TodayData']['references']))
+        self.assertEqual(len([ref for ref in names['TodayData']['references'] if ref['path'] == 'lib/b.dart']), 3)
+        field = next(row for row in rows if row['name'] == 'identifier' and row['kind'] == 'field')
+        self.assertTrue(any(ref['path'] == 'lib/b.dart' for ref in field['references']))
+        self.assertTrue(any(ref['path'] == 'lib/b.dart' for ref in names['externalCount']['references']))
+        found = diagnostics(rows, {row['path'] + '::' + row['qualified'] for row in rows})
+        vague_names = {row['name'] for row in found if row['rule'] == 'R9'}
+        self.assertTrue({'TodayData', 'CoachData', 'StressData', 'UpdateInfo', 'BannerInfo'} <= vague_names)
+        self.assertNotIn('_Gate', vague_names)
+        self.assertEqual(len(names['_OpenStrapAppState']['concepts']['literal']), 1)
+        self.assertEqual(len(names['_OpenStrapAppState']['concepts']['admission']), 4)
 
     # why: a missing server is tool failure even with syntactically valid input.
     # catches: falling back to unresolved AST reference matching.
