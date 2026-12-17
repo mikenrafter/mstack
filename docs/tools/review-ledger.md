@@ -13,7 +13,7 @@ Comment count is a poor signal for when to stop reviewing: a diff with eighteen 
 3. The reviewer replies with a `SCORE[concern]: n/10` per concern and one line per finding. Each finding says whether it is needed for its bar.
 4. At least one exchange follows, where the orchestrator challenges a finding or its assumption. An exchange counts only if it ends in a change, a defended position with evidence, or a gap it had missed. Rounds reviewed by Fable, a Claude model, need two.
 5. A round passes when every touched concern meets its own bar and nothing blocking is open. `next` says what to do: another round, a checkpoint, a nit cull, a step back or stop.
-6. If round 3 is still below the bar, the orchestrator asks for a step back instead of a fourth round on the same approach. After round 5 in a phase, I decide.
+6. If round 3 is still below the bar, the orchestrator asks for a step back instead of a fourth round on the same approach. After round 5 in a phase, I decide. A fix round may add 200 credited core lines for each critical finding it answers. A bigger one is accepted with a warning, and the review then ends one round early: Fable at round 2, a step back after round 2, and my decision after round 4. A round after a step back has no budget. See the [line-counts reference](../../skills/build-loop/references/line-counts.md).
 7. Findings with no realistic reproduction under the threat model go to a hardening stash, reviewed later at normal bars. A finding that escapes after delivery is recorded as `escaped`, and a class of bug that recurs across recent ledgers raises the bars for the files it touches.
 
 ## Limits and status

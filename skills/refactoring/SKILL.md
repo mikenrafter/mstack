@@ -96,6 +96,8 @@ Positions are zero-based. `scripts/README.md` lists every command.
   until it finds none, then grep for what it cannot see.
 - Reformat only with the project's own pinned toolchain, never a different
   formatter from the dev shell.
+- A refactor-only PR skips pr-size's test ratio only with the owner's signoff
+  (`pr-size check --refactor-only --signoff "<owner's words>"`); the caps still apply.
 
 ## 6. Rules
 

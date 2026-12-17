@@ -1,0 +1,59 @@
+# build-loop reference: line counts
+
+Every line count in mstack goes through one counter, `scripts/core_lines.py` (owner, 2026-12-17,
+SB 2: "these documentation and density credits should apply to all cases where we are counting
+lines"). Its users: `review-ledger` (fix-round budget), pr-stacks `pr-size` (PR and stack-layer
+caps), `comment-density` and `structure-scan`. A new line count imports it; a second counter is a
+finding.
+
+## What it counts
+
+- **Paths**, first match wins: fixture data (never counted), test file (its code lines are test
+  SLOC), generated file or catalogue (never counted), documentation (added + deleted lines), source
+  (line by line), anything else (pr-size counts its non-blank lines as core; the review budget
+  ignores it).
+- **Lines** in a source file: code, comment or blank; a blank line is in a body when it sits inside
+  a method or class. Co-located tests (a Rust `#[cfg(test)]` item, Python doctest lines) are test
+  lines.
+- **Core lines** are added code lines. Comment and blank lines are not core; they earn credits:
+  every 2 added comment lines take 1 off, every 3 added blank lines inside a body take 1 off,
+  never below 0 (owner: "every 2 comment lines count as -1 lines of core code").
+- **The parser is a heuristic.** Brace languages (Dart, Kotlin, TypeScript/JavaScript, Rust, Java,
+  Swift, Go, C family) skip strings and comments and classify each `{` by its header: class-like
+  keyword, a balanced `name(...)` that is not a call or control keyword, or a named arrow function.
+  Python uses `def`/`class` indentation; docstrings are comments. Shell and Nix use `#` comments and
+  have no bodies. Other files count every non-blank line as code.
+
+Test: a fix adding 240 code lines and 100 comment lines counts 190 credited core lines.
+
+## Fix-round budget (review-ledger, schema 2)
+
+A fix round is the change between a round and the one before it in the same phase and approach.
+It may add 200 credited core lines per critical finding it answers: open or fixed findings of
+severity blocker or should that are not `needed for bar: no`. Tests, fixtures and docs are free.
+
+- **Soft cap** (owner, SB 7): an over-budget round is recorded with a warning, never refused. It
+  is **large**, and that review ends one round early ("which then ends that particular set of
+  reviews one around earlier").
+- **Exempt** (owner, SB 3): the first round of a phase and the first round after a step-back
+  (`new-approach`), which is meant to reshape the PR. Pilots keep their schedule; the warning
+  still prints.
+- `next` measures fixes already committed at the repo's HEAD, so it names the shortened schedule's
+  reviewer before the review runs. Each round stores its `fix` counts.
+
+| Schedule | Usual | After a large fix round |
+|---|---|---|
+| Sol, Opus or Neon | rounds 1-2 | round 1 |
+| Fable | round 3 | round 2 (if the large round is round 2; later, round 3 stays) |
+| STEP-BACK | after 3 rounds on an approach | after 2 |
+| After a pivot | rounds 4-5 | rounds 3-4 |
+| STOP-STUCK | after round 5 | after round 4 |
+
+Test: one critical finding and a 250-line fix: round 2 is accepted with a warning, Fable reviews
+it, and a below-bar round 2 goes to STEP-BACK.
+
+## Evaluation
+
+B (counter and budget), C (schedule) and D (`comment-density`) are an adoption on trial, reviewed
+at each Friday practice digest for four weeks (owner, SB 3a). Record what each changed: rounds
+saved, fixes split, density errors and whether they were worth fixing.

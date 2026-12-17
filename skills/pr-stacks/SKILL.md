@@ -77,12 +77,11 @@ research/16 proposed a one-week jj trial; a stack is a good place to run it.
 
 Use [small-change](../small-change/SKILL.md) to classify the diff and choose review depth.
 
-**Limit: 4,000 changed lines per PR without a stack plan (owner, 2026-11-18).**
-The limit is per split section: each stacked PR is measured against the layer below it,
-never the feature's total (owner, 2026-12-16). Bigger features split further, without asking.
-Test: 6,700 screen lines ship as stacked PRs of 3,546 and 3,157 with no size question.
-The limit only goes down. Raising it needs the owner's written reason in
-`limit.json`.
+**Caps per PR without a stack plan: 2,000 credited core lines and 3,500 test SLOC; test SLOC
+at least half the core (owner, 2026-12-17).** Caps apply per split section: each stacked PR is
+measured against the layer below it (owner, 2026-12-16). Bigger features split further, without asking.
+Test: 1,900 core + 400 comment + 150 README lines count 1,600 core; 900 test SLOC passes, 700 fails.
+Caps only go down; raising one needs the owner's reason in `limit.json`.
 
 Before filing any PR run:
 
@@ -90,9 +89,10 @@ Before filing any PR run:
 python3 -I <this skill>/scripts/pr-size check --base origin/main
 ```
 
-It counts changed lines minus generated files and translation catalogs; read [size counting](references/size-counting.md) in full when a count surprises you.
+Read [size counting](references/size-counting.md) in full for what counts.
+Refactor-only PRs skip the ratio only with `--refactor-only --signoff "<owner's words>"`.
 
-Over-limit diffs need a `## Stack` section. Over the limit: split it, or ask the owner.
+Over-cap diffs need a `## Stack` section. Over a cap: split it, or ask the owner.
 If the owner waves it through, record it:
 
 ```sh
@@ -199,7 +199,7 @@ runs, name the exact base and head and give passed, skipped and failed counts.
 Report rollback rehearsal results there too, including any loss or unexercised
 paths. Name remaining device coverage.
 
-Before filing any PR, run build-loop's `scripts/phase-name-scan`; read [phase-name-scan](../build-loop/references/phase-name-scan.md) in full for overrides.
+Before filing any PR, run build-loop's `scripts/phase-name-scan` and `scripts/comment-density`; read [phase-name-scan](../build-loop/references/phase-name-scan.md) in full for overrides.
 
 Before the body goes to the owner or upstream, run `scripts/pr-body-check BODY.md --repo DIR` and fix every finding. Pass `--ui` for UI changes, `--draft` for drafts, and `--provenance` when the repo requires it and CONTRIBUTING does not mention AI.
 
