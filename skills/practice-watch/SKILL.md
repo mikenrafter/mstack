@@ -66,11 +66,12 @@ Never pause a person (`enabled = false`) or drop a source without asking the own
 4. Skip items with no bearing on engineering practice (sponsor reads,
    product news, drama). List them in one line at the end.
 5. Compare each remaining item with earlier digests, the mstack skills and
-   the owner's activity across repositories. Use a dated commit and research
-   index to find relevant projects; inspect the matching evidence and report
-   which repositories were visible. Mark practices already surpassed and
+   the owner's activity across repositories. Find relevant projects with a dated
+   commit and research index, and report which repositories were visible. Mark practices already surpassed and
    explain the current approach beside the source.
    Say what is new relative to both.
+6. Run retro's **Repos tidy** step; end the digest with its owner list
+   (owner, 2026-12-17).
 
 ## Digest
 
@@ -169,11 +170,11 @@ Tag each approved automatic save and highlight with `Automaton`,
 
 For a failed transcript import, follow [Reader imports](references/reader.md).
 
-Add at most one highlight with a note per item read. Check the digest and
-the document's existing highlights first. Do not create a highlight for each
-reference named in an item; the references ledger is one top-level note.
-Select the passage that carries the claim and enough context to understand
-it unaided. Skip fragments that depend on the surrounding thread. The note
+Add at most one highlight with a note per item read, after checking the
+digest and the document's existing highlights. Never one per reference named
+in an item; the references ledger is one top-level note.
+Select the passage that carries the claim with enough context to stand
+alone. The note
 states why the owner would retrieve it and names a relevant decision.
 
 Prefer `readwise reader-create-highlight` with the document ID, exact

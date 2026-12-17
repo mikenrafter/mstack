@@ -142,12 +142,25 @@ Checks first. Prose rules did not survive compaction in the owner's own data
 
 A repo with no check covering a repeated family is itself a finding.
 
+### Repos tidy (owner, 2026-12-17)
+
+Run [`scripts/repos-inventory.py`](scripts/repos-inventory.py) (read-only) over
+`~/Documents/repos`. Misplaced, oddly named and broken worktrees come first.
+Move each into `<project>.worktrees/<branch>` with `git worktree move`, then
+`git worktree repair`; never delete one, and move a dirty one as it is. Prune
+stale worktree records and remove empty sidecars. List the rest for the owner
+without acting: worktrees that will not move, non-git folders, loose files,
+orphan sidecars, and branches on the owner's remotes that are merged or idle
+30 days. T3's own worktrees under `~/.t3/worktrees` stay. Test: afterwards the
+inventory lists no worktree outside a `.worktrees/` folder except broken ones
+named in the list.
+
 ## 5. Output
 
 Write `<project>.research/retro/<date>.md`: families ranked by cost (rounds,
 tokens, owner time), each with evidence (session ids, PR comment links,
 counts), cause, and the proposed fix. Include **The owner's behaviour**, with ranked
-costs and savings, their causes, and proposed changes, and **Outside evidence and easy wins**. Include a **Diagrams** section: every
+costs and savings, their causes, and proposed changes, **Outside evidence and easy wins** and **Repos tidy** (what moved, the list for the owner). Include a **Diagrams** section: every
 diagram and explainer in mstack (the README graphs, `docs/*.svg`, `docs/build-loop/`),
 each marked accurate or naming what has drifted. Rebuild their agent-time rows from
 agentpace that day (owner, 2026-12-04). End with a **Cores** part
