@@ -154,3 +154,13 @@ class ReviewTests(unittest.TestCase):
                 dict(rule=rule,project='fixture',language='python',approved_by='owner',date='2026-12-17',evidence=['fixture'])]}
             with self.assertRaisesRegex(ValueError,'unimplemented'):
                 Settings(config)
+
+    # why: terminal consumers need the same severity that controls the optional gate.
+    # catches: text output hiding warn/block and undocumented adoption-contract changes.
+    def test_text_severity_and_gate_contract(self):
+        from naming_check.cli import finding_text
+        for severity in ('suggest','warn','block'):
+            output=finding_text(dict(path='a.py',line=7,rule='R5',name='packet',message='alias',action='use frame',severity=severity))
+            self.assertIn('readability: '+severity+' R5',output)
+        reference=(Path(__file__).resolve().parents[2]/'references/naming.md').read_text()
+        self.assertIn('deviation from draft-v4 §12',reference)
