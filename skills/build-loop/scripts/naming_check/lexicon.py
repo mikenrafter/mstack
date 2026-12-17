@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 import os
+import sys
 
 from .rules import tokens
 from .state import digest
@@ -103,4 +104,7 @@ class Lexicon:
                     entry['banned']=reviewed['banned']
             return lex
         path=root/'docs/lexicon.md'
-        return cls.from_markdown(path.read_text()) if path.exists() else cls([])
+        lex = cls.from_markdown(path.read_text()) if path.exists() else cls([])
+        if not lex.entries and (residual or (root/'residual').exists() or (root/'.residual').exists()):
+            print('naming-check: residual project loaded zero lexicon entries; set NAMING_RESIDUAL to the trusted residual executable',file=sys.stderr)
+        return lex

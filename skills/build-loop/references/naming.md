@@ -95,7 +95,10 @@ exit 2 even with valid historical proof. Delete the affected history cache to re
 by inventing dates. A local cache is trusted local state, not a signed history
 attestation from another party.
 
-For residual projects, the existing `residual config` and `list terminology`
+For residual projects, set `NAMING_RESIDUAL` to the trusted residual executable,
+or pass `--residual-executable`. Project config cannot select executables. A
+residual-flavoured project with zero loaded entries warns once per check.
+The existing `residual config` and `list terminology`
 interfaces identify the authoritative metadata directory. Read its existing
 lexicon CSV with term, definition, domain and raw aliases. `list stressors`,
 `list purposes`, `list attractors` and `matrix show --csv` supply available
