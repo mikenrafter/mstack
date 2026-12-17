@@ -19,7 +19,7 @@ Slopalytics' cost-per-task figures: "Opus medium is the blend I want in most cas
 through Antigravity. Opus-written code is reviewed by Sol or Fable, never Opus (R2). Move a Sonnet
 role to `claudeAgent`, as Opus medium, when:
 
-- Antigravity's Claude quota is low, exhausted or unknown (`antigravity-budget-*` advisories, or a
+- Antigravity's Claude quota is low, exhausted or unknown (authentication errors are excluded; run the sign-in probe below first) (`antigravity-budget-*` advisories, or a
   rate-limit error on the run; record the reset and fall back, do not wait);
 - the run needs over 64k output tokens in one reply (reported Antigravity cap), or Claude Code
   hooks and plugins.
@@ -46,8 +46,8 @@ Before asking the owner to sign in, run a probe: `delegate_task` with `providerI
 antigravity`, model `gemini-4-neon`, `thought_level: low`, task "Reply with exactly: OK",
 `mode: wait`. Then run `agy --print /usage` and expect exit 0 with tab-separated pool rows.
 Ask the owner to sign in (T3 Settings → Providers → Antigravity) only when the probe itself
-fails, and quote its error. Test: after a "sign-in required" advisory, the next action is the
-probe, not a sign-in request.
+fails, and quote its error. A sign-in or expired-token advisory is not unknown quota. Only a failed probe permits falling back for authentication to `claudeAgent`, as Opus medium. Test: after a "sign-in required" advisory, the next action is the
+probe; a successful probe does not trigger an authentication fallback, and a failed probe permits Opus medium on `claudeAgent`.
 
 ## Neon: at most two at once (owner, 2026-12-16)
 

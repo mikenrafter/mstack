@@ -52,3 +52,9 @@ The README and long docs in `docs/` and `research/` may carry a small marker bes
 | 🛡 | protects quality |
 | 🧠 | keeps the work clear to a reader |
 | 🧭 | sets or keeps direction |
+
+## Sycophancy
+
+Agreement driven by another party's authority rather than evidence. Track three directions: orchestrator → owner (worst), reviewer → author, and implementer → reviewer. The last means implementing reviewer suggestions without judging whether they warrant a change. See [model quirks](model-quirks.md).
+
+Test: finding dispositions cite the concern bar and evidence rather than the reviewer's authority.

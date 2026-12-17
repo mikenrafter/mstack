@@ -2,6 +2,14 @@
 
 Each model I work with has habits that cost time or quality unless something handles them. A habit becomes an entry here once I have seen it twice, or once with a written report from someone I follow. It leaves when two trials in a row no longer show it. Every entry says what the model does, what we do about it (a line in every brief to that model, a check, or a different model for the job), and where we saw it.
 
+## Three kinds of sycophancy
+
+- **Orchestrator → owner (worst):** agrees with the owner's approach without testing its trade-offs. Briefs require an independent judgment before agreement.
+- **Reviewer → author:** softens findings or awards scores without evidence. Findings and scores must cite the behavior checked.
+- **Implementer → reviewer:** treats every suggestion as an instruction, even when it does not meet the concern bar. Judge each finding before changing code; record justified refusals.
+
+Test: a review handoff distinguishes accepted findings from justified refusals; agreement and scores cite evidence.
+
 ## Sol (OpenAI Codex)
 
 Builder and test writer by default; one of three rotating reviewers.
@@ -147,6 +155,18 @@ Reviewer in rounds 1 to 2 and 4 to 5; reads mock-ups for legibility.
 **What we do.** Its analysis is unverified until checked; a blocking finding from it needs a reproduction, a failing test or a line the orchestrator has read.
 
 **Seen.** Reported by others.
+
+</details>
+
+<details><summary><b>Implements every reviewer suggestion</b></summary>
+
+**What happens.** Neon follows another model's suggestions too readily, implementing changes even when the issue does not warrant them (implementer → reviewer sycophancy).
+
+**What we do.** Its brief requires an independent judgment against the concern bar for every finding, with a reason for accepting or refusing it.
+
+**Seen.** Theo Browne, [The Last Model Tier List of 2026](https://www.youtube.com/watch?v=B8VvqTBBnYE), 2026-12-16; practitioner report, not a local measurement.
+
+Test: a Neon fix report gives a bar-based acceptance or refusal for each finding before implementing it.
 
 </details>
 

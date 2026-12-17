@@ -65,3 +65,11 @@ counted-line limit, it reported 3,836. About half the cut was denser formatting:
 - Orchestrator: rerun the formatter, then the count, before relaying a size claim.
 - Evidence: own use, 2026-12-16 (edge #1178 test merge, review `band-battery/lean-review/r1-reply.txt`).
 - Field: E, level 3. I.
+
+**Implements every reviewer suggestion (implementer → reviewer sycophancy).** Another model's list can become a list of changes regardless of importance.
+- Roles: implementer, fixer
+- Brief line: "Judge each finding against the concern bar before changing code; justify acceptance or refusal."
+- Orchestrator: check those judgments before commissioning fixes; reject changes justified only by reviewer authority.
+- Evidence: Theo Browne, [The Last Model Tier List of 2026](https://www.youtube.com/watch?v=B8VvqTBBnYE), 2026-12-16; practitioner report.
+- Field: C, level 3. I.
+- Test: each proposed fix has a bar-based acceptance or refusal before implementation.
