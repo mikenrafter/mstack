@@ -86,6 +86,12 @@ class ReviewTests(unittest.TestCase):
                     code=main(['--repo',directory,'--base','HEAD','--include',selection,'--json'])
                 self.assertEqual(code,2)
                 self.assertIn(message,json.loads(output.getvalue())['error'])
+            (root/'naming-check.json').write_text('{"version":1}')
+            errors=io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(errors):
+                code=main(['--repo',directory,'--base','HEAD','--include','*.js'])
+            self.assertEqual(code,2)
+            self.assertIn('unsupported files: 1',errors.getvalue())
 
     # why: one unsupported binding must not discard diagnostics from covered files.
     # catches: all-or-nothing Python parsing and success exits after partial coverage.
