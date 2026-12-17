@@ -35,6 +35,7 @@ sources = [
   { kind = "youtube", url = "https://www.youtube.com/feeds/videos.xml?channel_id=UCbRP3c757lWg9M-U7TyEkXA", notes = "Main channel; mostly news, filter hard" },
   { kind = "youtube", url = "https://www.youtube.com/feeds/videos.xml?channel_id=UCuJ0a6mGprfuF0CTp04rGjQ", notes = "Theo Throwaways; sporadic" },
   { kind = "github_repo", url = "t3dotgg/tstack" },
+  { kind = "page", url = "https://slopalytics.com/", notes = "added 2026-12-17 by owner: Slopalytics, cost/time/tokens per task (Artificial Analysis data + T3 Code usage); model figures sit in the page bundle, usage in /data/t3-usage.json" },
 ]
 
 [[person]]

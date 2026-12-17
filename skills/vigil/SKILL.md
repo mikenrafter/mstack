@@ -304,7 +304,7 @@ Do not add `usage-budget-probe` or `antigravity-budget-probe` advisories: vigil 
 ## Going cold: the work is done
 
 **Going cold always compacts.** Cancel your watches and holds, compact using the steps for your
-provider, and end the turn. A final message alone is not going cold, whatever a tool's `next` text says.
+provider, and end the turn. A final message alone is not going cold, whatever a tool's `next` text says. Never while a queue item waits on nothing (2026-12-17).
 
 **Bring the panels up to date before any compaction** vigil asks for, going cold or not
 (owner, 2026-12-17): workq items, review-ledger, the agentpace plan and vigil holds. vigil, agentpace

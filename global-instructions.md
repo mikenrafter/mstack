@@ -121,6 +121,11 @@ that file; a local edit here is overwritten on the next apply.
   elapses with still nothing in flight and no new owner message, follow the going-cold steps above.
   Open questions never keep a session warm beyond the pad: they are answered
   after the compaction, never by waiting warm (owner, 2026-11-29).
+  "Nothing in flight" also means nothing left to start (owner, 2026-12-17, after a session went cold
+  after a delivery with approved queue items still open): approved work keeps going after a delivery
+  at the agreed pace, and a slower pace means fewer agents, not stopping. Go cold only when every
+  remaining item waits on the owner. Test: a going-cold handoff lists every open workq item with what
+  it waits on from the owner; if any item waits on nothing, going cold is refused and that item starts.
 - Just before any compaction (manual, going cold, or a queued `/compact`), rename the thread so its
   title is accurate (owner, 2026-12-17; T3 `t3_thread_update` rename where available). Style: arrow
   chain, `<skill emoji> <ABC>: <medium-term task> → <long-term task>[, <long-term task>]`, e.g.
