@@ -14,6 +14,7 @@ def digest(value):
 
 
 def fingerprint(row):
+    """Qualified context survives source-line movement [test_baseline_context_and_schema]."""
     path = str(PurePosixPath(row['path'].replace('\\', '/')))
     if path.startswith('/') or '..' in PurePosixPath(path).parts:
         raise ValueError('Finding paths must be repository relative')

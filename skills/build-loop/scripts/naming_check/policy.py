@@ -104,6 +104,7 @@ def order_profiles(base,settings,previous,lexicon=None):
 
 
 def evaluate(rows,base,settings,lexicon):
+    """Use base-only votes; new peers cannot approve each other [test_presence_votes_and_public_definitions]."""
     classify=roles(base,lexicon,settings)
     base_words={part for row in base for part in tokens(row['name'])}
     profiles=order_profiles(base,settings,settings.baseline.get('order',{}),lexicon)
