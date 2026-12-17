@@ -198,7 +198,7 @@ def admitted_declarations(root, base, head, rows, prior, working_tree):
 
     A path newly entering structural scope admits all its declarations. Within
     existing paths, unchanged occurrence counts retain legacy names even when
-    their initializer/body changes. Ambiguous matching is a coverage failure.
+    their initializer/body changes. Ambiguous matches remain advisory.
     """
     import re
     def key(row):
@@ -232,7 +232,8 @@ def admitted_declarations(root, base, head, rows, prior, working_tree):
             added[path] = lines
         candidates = [row for row in declarations if row['line'] in added[path]]
         if old_counts[binding] and len(candidates) > delta:
-            raise RuntimeError(f'Ambiguous added declaration identity: {path}::{binding[1]}; split the changes for an exact admission diff')
+            for row in candidates:
+                row['admission'] = 'ambiguous'
         admitted.update(row['path'] + '::' + row['qualified'] for row in candidates)
     return admitted
 

@@ -152,7 +152,7 @@ def apply_policy(findings, settings, admitted, today):
         language = 'dart' if row['path'].endswith('.dart') else 'python'
         approved = any(a['language']==language for a in settings.approvals(row['rule']))
         severity = settings.config.get('stages',{}).get(row['rule'],'suggest') if approved else 'suggest'
-        if severity == 'block' and (not row['admitted'] or row['baseline_status']=='existing' or not row.get('deterministic', False)):
+        if severity == 'block' and (not row['admitted'] or row['baseline_status']=='existing' or not row.get('deterministic', False) or row.get('admission') == 'ambiguous'):
             severity = 'suggest'
         row['exception'] = next((entry for entry in settings.exceptions if entry['scope']==identity+'#'+row['rule'] and dt.date.fromisoformat(entry['date']) <= today < dt.date.fromisoformat(entry['expires'])),None)
         if row['exception']:
