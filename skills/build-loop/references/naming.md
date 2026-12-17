@@ -46,7 +46,8 @@ bill for the current tree.
 
 `naming-exceptions.yaml` has `version: 1` and an `exceptions` list. Each entry
 requires exact `scope: "path::QualifiedSymbol#R5"`, nonempty `reason`,
-`approved_by`, `date` and `expires`, both ISO dates. Expiry is exclusive. Wildcards
+`approved_by`, `date` and `expires`, both ISO dates. Expiry is exclusive and uses the current UTC date, independently of the history
+cutoff. Wildcards
 are rejected. Use quoted scalar values; multiline YAML and arbitrary YAML tags
 are unsupported. Agents request owner decisions and do not approve exceptions.
 An expired exception exposes the finding again.

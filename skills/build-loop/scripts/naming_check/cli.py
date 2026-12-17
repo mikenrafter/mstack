@@ -311,8 +311,9 @@ def main(argv=None):
         found = diagnostics(rows,scanned,settings,lexicon)
         additional, policy_measurements = evaluate(rows,prior,settings,lexicon)
         found.extend(finding for finding in additional if args.inventory or finding['rule']=='R5' or finding['path']+'::'+finding['qualified'] in admitted)
-        found = apply_policy(found,settings,admitted,cutoff[:10])
-        revisions = dict(base=base,head=head,working_tree=args.working_tree,default_branch=default,history_tip=history_default,cutoff=cutoff,cutoff_source='explicit --cutoff' if args.cutoff else 'HEAD committer timestamp')
+        policy_date = dt.datetime.now(dt.timezone.utc).date().isoformat()
+        found = apply_policy(found,settings,admitted,policy_date)
+        revisions = dict(policy_date=policy_date,base=base,head=head,working_tree=args.working_tree,default_branch=default,history_tip=history_default,cutoff=cutoff,cutoff_source='explicit --cutoff' if args.cutoff else 'HEAD committer timestamp')
         proposal = baseline_proposal(found,settings,revisions,policy_measurements)
         for kind,value in proposal['order'].items():
             value.update(default_branch_sha=history_default,evidence_cutoff=cutoff)
