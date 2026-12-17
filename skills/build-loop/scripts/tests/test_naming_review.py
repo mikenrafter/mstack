@@ -35,3 +35,15 @@ class ReviewTests(unittest.TestCase):
             dict(rule='R5',project='fixture',language='python',approved_by='owner',date='2026-12-17',evidence=['fixture'])]}
         findings=[dict(r,name='data',kind='local',rule='R5',deterministic=True) for r in rows]
         self.assertEqual({r['severity'] for r in apply_policy(findings,Settings(config),admitted,'2026-12-17')},{'suggest'})
+
+    # why: staged and untracked moves cannot turn legacy aliases into new blockers.
+    # catches: comparing HEAD instead of the working tree and ignoring weak Git renames.
+    def test_working_tree_moves_retain_legacy(self):
+        from naming_check.cli import rename_comparison, admitted_declarations
+        prior=[dict(path='old.py',qualified='old_packet',line=1)]
+        for status in (b'R100\0old.py\0new.py\0', b'D\0old.py\0'):
+            rows=[dict(prior[0],path='new.py')]
+            with patch('naming_check.cli.git',return_value=status) as git:
+                comparison=rename_comparison(Path('.'),'base','head',rows,prior,True)
+            self.assertNotIn('head',git.call_args.args[1:])
+            self.assertEqual(admitted_declarations(Path('.'),'base','head',rows,comparison,True),set())
