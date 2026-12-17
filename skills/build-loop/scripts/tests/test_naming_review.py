@@ -18,3 +18,20 @@ class ReviewTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'residual.command'):
                     Lexicon.load(Path(directory),settings)
                 run.assert_not_called()
+
+    # why: indistinguishable locals are reviewable without authorizing a gate.
+    # catches: aborting all diagnostics or blocking an uncertain admission.
+    def test_ambiguous_admission_is_advisory(self):
+        from naming_check.cli import admitted_declarations
+        from naming_check.state import apply_policy
+        old = dict(path='a.py', qualified='f.<ListComp@2:0>.data', line=2)
+        rows = [dict(old, qualified='f.<ListComp@3:0>.data', line=3),
+                dict(old, qualified='f.<ListComp@4:0>.data', line=4)]
+        with patch('naming_check.cli.git', return_value=b'@@ -2 +3,2 @@\n'):
+            admitted = admitted_declarations(Path('.'),'base','head',rows,[old],False)
+        self.assertEqual(len(admitted),2)
+        self.assertEqual({r.get('admission') for r in rows},{'ambiguous'})
+        config={'version':1,'project':'fixture','stages':{'R5':'block'},'approvals':[
+            dict(rule='R5',project='fixture',language='python',approved_by='owner',date='2026-12-17',evidence=['fixture'])]}
+        findings=[dict(r,name='data',kind='local',rule='R5',deterministic=True) for r in rows]
+        self.assertEqual({r['severity'] for r in apply_policy(findings,Settings(config),admitted,'2026-12-17')},{'suggest'})
