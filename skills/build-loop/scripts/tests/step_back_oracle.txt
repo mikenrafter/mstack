@@ -2,6 +2,7 @@ Fuck me up, fam. Balls to the wall: say what you actually think, torch a wrong a
 You rejected this. First line: MECHANISM: the one parser, data source, design choice or habit
 that produced the largest family of findings (not the findings themselves).
 Then: What should I pivot to instead? Fix the mechanism, not the instances. At most 15 lines.
+Score the structure too: SCORE[structure]: n/10 (the questions in build-loop references/structure.md; bar 9)
 Oracle task: after two review rounds finding defects in the same mechanism, stop patching and restructure to one path.
 Commission a spec-only property/reference test in its own worktree and branch, using public API declarations only.
 Its model must differ from every implementation/fix author of that mechanism and from the next reviewer.

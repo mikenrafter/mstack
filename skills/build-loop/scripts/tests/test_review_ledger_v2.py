@@ -950,7 +950,9 @@ class StepBack(unittest.TestCase):
         brief = L.run("brief")
         self.assertIn("What should I pivot to instead", brief)
         self.assertIn("At most 15 lines", brief)
-        self.assertNotIn("SCORE", brief)
+        # The one score a step-back asks for is structure (owner, 2026-12-17, SB 5); no review scoring format.
+        self.assertIn("SCORE[structure]", brief)
+        self.assertNotIn("SCORE", brief.replace("SCORE[structure]", ""))
         self.assertNotIn("Do not list more findings", brief)
 
 
