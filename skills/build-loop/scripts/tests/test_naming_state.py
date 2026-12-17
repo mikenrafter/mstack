@@ -267,3 +267,16 @@ class CliPolicyTests(RepositoryFixture):
         report=json.loads(stream.getvalue())
         blocking=[finding['name'] for finding in report['findings'] if finding['severity']=='block']
         self.assertEqual(blocking,['new_packet'])
+        (self.root/'naming-exceptions.yaml').write_text('version: 1\nexceptions:\n  - scope: "a.py::new_packet#R5"\n    reason: "Protocol compatibility"\n    approved_by: "owner"\n    date: "2026-12-16"\n    expires: "2026-12-18"\n')
+        class Clock(dt.datetime):
+            current_day=17
+            @classmethod
+            def now(cls,tz=None):return cls(2026,12,cls.current_day,tzinfo=dt.timezone.utc)
+        # why: approval expiry uses current time, independently of history's cutoff.
+        # catches: reviving an expired exception with an older commit/cutoff date.
+        for day,cutoff,expected in [(17,'2026-12-01T00:00:00Z',0),(19,'2026-12-17T00:00:00Z',1)]:
+            Clock.current_day=day
+            output=io.StringIO()
+            with patch('naming_check.cli.dt.datetime',Clock), patch('naming_check.cli.inventory',side_effect=resolver), contextlib.redirect_stdout(output):
+                code=main(['--repo',str(self.root),'--base','main','--gate','--json','--cutoff',cutoff,'--cache-dir',str(self.cache)])
+            self.assertEqual(code,expected)
