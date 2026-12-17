@@ -605,8 +605,7 @@ def pilot_phase(led):
 
 
 def large_fix(led):
-    """The first large fix round of the current phase ({"round": tier-1 number, ...}), or None.
-    Pilot phases keep their schedule (C: "pilot unchanged")."""
+    """The current phase's first large fix round, or None; pilots keep their schedule (C)."""
     large = led.get("large_fix")
     if led.get("schema") != 2 or pilot_phase(led) or not large or large.get("phase", 0) != led.get("phase", 0):
         return None
@@ -629,8 +628,7 @@ def tier1_total_cap(led):
 
 
 def fix_round_base(led):
-    """The round a new round's fixes answer: the phase's last round on the same approach, or None
-    (the first round of a phase or of a new approach after a step-back has no line budget, SB 3)."""
+    """The round a fix answers; None for a phase's first round or after a step-back (SB 3)."""
     rounds = phase_rounds(led)
     if led.get("schema") != 2 or not rounds or rounds[-1].get("approach") != led["approach"]:
         return None
@@ -744,8 +742,7 @@ def next_step(led):
 
 def _gated_step(led):
     step, why = _next_step(led)
-    # CLAIM(pilot-owner): scores and checkpoint flags cannot replace owner evidence
-    # [owner 2026-11-15; test_owner_gate_rejects_checkpoint_and_blocks_stop].
+    # CLAIM(pilot-owner): only owner evidence passes [owner 2026-11-15; test_owner_gate_rejects_checkpoint_and_blocks_stop].
     if led.get("pilot") and not led.get("owner_ok") and step in {"CHECKPOINT", "STOP-AGREED"}:
         return "OWNER-OK", "record the owner's pilot-build thumbs-up with `owner-ok \"<quote>\"`"
     return step, why

@@ -289,6 +289,8 @@ def _scan_brace(lines, lang):
                 header_line = pending[0][0] if pending else i
                 header = " ".join(t for _, t in pending)
                 kind, name, test = classify_header(header)
+                # A block opened inside an unclosed header (a closure argument, Dart named parameters)
+                # hands that header back when it closes, so the outer declaration is still classified.
                 parens = header.count("(") - header.count(")")
                 saved = list(pending) if kind == "other" and parens > 0 else None
                 stack.append([kind, name, header_line, test, saved])
