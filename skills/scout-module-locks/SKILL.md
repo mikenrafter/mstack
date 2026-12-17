@@ -33,9 +33,15 @@ After the user confirms:
    ```sh
    cd ~/Documents/repos/phoe-nix
    nix flake update vigil
-   nix scout update vigil agent-integration
-   git add scout-modules/*/flake.lock
+   nix-scout update vigil agent-integration
+   git add flake.lock scout-modules/*/flake.lock
    ```
+
+   `nix-scout update` copies each module's lock from the phoe-nix `flake.lock`,
+   so update the root input first. To activate, run `nix-scout switch` with the
+   same modules; it installs only those and leaves the others in place
+   (owner, 2026-12-17). The `nix-scout` skill explains each command; read it in
+   full before you switch.
 
 4. Review the lockfile diff. Other `flake.lock` changes already in the phoe-nix
    working tree go in too (owner, 2026-11-28): stage and push them with yours,

@@ -10,8 +10,10 @@ and [related projects](../related.md) supply deeper guidance.
 mstack is the source for the helpers below. The owner's deployment uses
 the private `phoe-nix` repository (`scout-modules/agent-integration`)
 and other scout modules. Exact packages and pins live in those modules and
-locks. Inspect `nix-scout status` first. A switch replaces the whole profile:
-name **every active module**, not just the one being changed. Follow
+locks. Install with `nix-scout update <module>` then `nix-scout switch <module>`:
+`update` copies the module's lock from the phoe-nix `flake.lock`, and `switch`
+installs only the modules it names, leaving the others in place (the `nix-scout`
+skill, shipped with nix-scout, has the details). Follow
 [the installation rules](../global-instructions.md) for publishing, lock updates
 and activation. Reading a skill does not install its executable or MCP server.
 

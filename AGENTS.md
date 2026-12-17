@@ -17,7 +17,7 @@ The human overview is [README.md](README.md). This file is for an agent or a per
 
 - Edit skills here, never an installed copy (`~/.claude/skills`, `~/.codex/skills`); the next install overwrites those.
 - phoe-nix consumes a locked `mstack` input and installs these files through its agent-integration scout module. There is no second editable copy there.
-- To try an unpublished change, build the consumer with `--override-input mstack path:/absolute/path/to/mstack`. After publishing, update the `mstack` lock and run `nix-scout switch agent-integration` without the override.
+- To try an unpublished change, follow `iterating-with-nix` ("Iterating on another repo you also control"). After publishing, run `nix flake update mstack` in the phoe-nix checkout, then `nix-scout update agent-integration` and `nix-scout switch agent-integration`. Never pass `--override-input` to nix-scout.
 - A skill that documents a tool and must change in step with it lives in that tool's repository: `qex` (qex), `babeltele` (babeltele).
 - `file-pr`, `babysit-pr` and `leaving-pr-comments` come from Theo Browne's [tstack](https://github.com/t3dotgg/tstack); install them from there. To change how one behaves, write the change into an mstack skill, not a copy of theirs. `practice-watch` follows tstack for changes.
 

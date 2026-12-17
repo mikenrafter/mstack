@@ -33,12 +33,14 @@ that file; a local edit here is overwritten on the next apply.
   visual card (`legible-cores` skill).
 - When the owner asks any agent to update mstack, phoe-nix or a skill, do it
   globally and finish the job (owner, 2026-11-21): edit in mstack, commit there,
-  then install through nix-scout: build `agent-integration` with
-  `--override-input mstack path:/home/mini/Documents/repos/mstack`, then
-  `nix-scout switch agent-integration <other active modules> -- --override-input mstack path:/home/mini/Documents/repos/mstack`.
-  A switch replaces the whole scout profile, so name every module `nix-scout status` lists as active,
-  or the rest drop off PATH (owner, 2026-12-03, after testquest and `tq` were dropped). Check the
-  installed copy under `~/.claude/skills` matches the commit, and that `which tq` still resolves. "Install" (or
+  publish (below), then install through nix-scout from the phoe-nix checkout
+  (owner, 2026-12-17): `nix flake update mstack`, then `nix-scout update agent-integration`,
+  then `nix-scout switch agent-integration`. `update` copies the module's lock from the
+  phoe-nix `flake.lock`; `switch` builds and installs only the modules it names and leaves
+  every other installed module in place, so name just the modules you changed. Never pass
+  `--override-input` to nix-scout; to try an unpublished change, follow `iterating-with-nix`.
+  The `nix-scout` skill, shipped with nix-scout itself, explains each command.
+  Check the installed copy under `~/.claude/skills` matches the commit. "Install" (or
   "update", "apply") includes publishing (owner, 2026-11-26): run `publish-scan`
   and scrub, push mstack, then update the published scout locks
   (`update-scout-module-locks`) without a separate go-ahead. Only when the owner
@@ -48,8 +50,8 @@ that file; a local edit here is overwritten on the next apply.
   anything phoe-nix deploys (scout module, flakelet service, host module) means finishing the
   whole chain without a separate go-ahead, unless told to skip a step: commit the source →
   `publish-scan` and scrub → push → update the phoe-nix locks (`update-scout-module-locks`) →
-  commit and push phoe-nix → activate (`nix-scout switch` naming every active module,
-  `flakelet update`, or `nixos-rebuild`) → verify the running thing is that commit → report.
+  commit and push phoe-nix → activate (`nix-scout update` then `nix-scout switch` for the changed
+  modules, `flakelet update`, or `nixos-rebuild`) → verify the running thing is that commit → report.
   Test: a reply that says "installed" names the running store path or process and shows it
   contains the pushed commit.
 - Skills live in mstack (`mstack/skills/`). Create and edit them there, never

@@ -80,9 +80,11 @@ the same software at a different path and removes the old one.
 So when `which <tool>` resolves to `/run/current-system`, it is not a
 blocker and needs no system rebuild. It means the tool's scout module is not
 active. Sudo is sometimes still needed: a module that declares a flakelet
-service may need it to activate that service (owner, 2026-12-16). Look for it under `phoe-nix/scout-modules/<tool>` and add it to
-the `nix-scout switch` module list, along with every module `nix-scout status`
-lists. A package inside another module's closure, such as the vigil binary
+service may need it to activate that service (owner, 2026-12-16). Look for it under `phoe-nix/scout-modules/<tool>`,
+then run `nix-scout update <tool>` and `nix-scout switch <tool>`. A switch
+installs only the modules it names and leaves the rest installed, so name only
+the ones you need (owner, 2026-12-17). The `nix-scout` skill, which ships
+with nix-scout, explains each command; read it before your first switch. A package inside another module's closure, such as the vigil binary
 the agent-integration hooks call by store path, is not on PATH by itself.
 Verify with `readlink -f $(which <tool>)` after the switch.
 
