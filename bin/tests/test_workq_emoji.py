@@ -35,11 +35,11 @@ class WorkqEmoji(unittest.TestCase):
     def test_add_persists_single_graphemes(self):
         # why: emoji can contain several code points but must survive event replay verbatim.
         # catches: validating emoji with len(value) == 1, or discarding add's emoji.
-        emojis = ["🌙", "🛠️", "👍🏽", "🇺🇸", "👩🏽‍💻", "👨‍👩‍👧‍👦", "1️⃣"]
+        emojis = ["🌙", "🛠️", "👍🏽", "🇺🇸", "👩🏽‍💻", "👨‍👩‍👧‍👦", "1️⃣", "👩‍⚕️"]
         for emoji in emojis:
             self.cli("add", "--emoji", emoji, "subject")
         self.assertEqual([item["emoji"] for item in self.board()["items"]], emojis)
-        self.assertEqual([item["text"] for item in self.board()["items"]], ["subject"] * 7)
+        self.assertEqual([item["text"] for item in self.board()["items"]], ["subject"] * 8)
 
     def test_edit_replaces_emoji_without_changing_other_fields(self):
         # why: edits must replay and preserve the item's identity, text and status.
@@ -82,7 +82,8 @@ class WorkqEmoji(unittest.TestCase):
         self.cli("add", "--emoji", "🌙", "valid")
         events = self.root / "workq/emoji-test/events.jsonl"
         before = events.read_bytes()
-        invalid = ["", "abc", "🌙📦", "🌙 x", " 🌙", "🌙\n", "\u200d", "️", "🌙‍x", "🌙‍"]
+        invalid = ["", "abc", "🌙📦", "🌙 x", " 🌙", "🌙\n", "\u200d", "️", "🌙‍x", "🌙‍",
+                   "⌘‍⌘", "♜‍♜", "🌙\u102b"]
         for emoji in invalid:
             with self.subTest(emoji=repr(emoji)):
                 for command in (("add", "subject"), ("edit", "1")):
