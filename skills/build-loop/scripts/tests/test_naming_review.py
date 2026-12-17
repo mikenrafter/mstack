@@ -107,3 +107,13 @@ class ReviewTests(unittest.TestCase):
             self.assertEqual(code,2)
             self.assertTrue(any(r['name']=='data' for r in report['findings']))
             self.assertEqual([entry['path'] for entry in report['coverage']['incomplete']],['bad.py'])
+
+    # why: a report-only hook cannot strand delivery on an unprovisioned resolver.
+    # catches: setup docs contradicting PATH lookup or treating missing tools as a gate.
+    def test_resolver_setup_and_handback_contract(self):
+        skill=Path(__file__).resolve().parents[2]
+        reference=(skill/'references/naming.md').read_text()
+        phases=(skill/'references/phases.md').read_text()
+        self.assertIn('PATH',reference)
+        self.assertIn('missing-resolver exit 2',phases)
+        self.assertIn('does not block hand-back',phases)
