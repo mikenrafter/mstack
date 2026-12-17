@@ -217,9 +217,6 @@ def admitted_declarations(root, base, head, rows, prior, working_tree):
     for binding, declarations in current.items():
         path = binding[0]
         if path not in old_paths:
-            if len(declarations) > 1:
-                for row in declarations:
-                    row['admission'] = 'ambiguous'
             admitted.update(row['path'] + '::' + row['qualified'] for row in declarations)
             continue
         delta = len(declarations) - old_counts[binding]
