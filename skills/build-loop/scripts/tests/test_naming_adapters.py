@@ -46,19 +46,22 @@ class AdapterContracts(unittest.TestCase):
     @unittest.skipUnless(os.environ.get('NAMING_DART'), 'set NAMING_DART and run adapter dart pub get for live contract')
     def test_dart_declarations_and_references_include_locals(self):
         self.write('pubspec.yaml', 'name: naming_fixture\nenvironment:\n  sdk: ">=3.9.0 <4.0.0"\n')
-        self.write('lib/a.dart', 'class TodayData {\n  int sampleCount = 0;\n  int readCount(int increment) {\n    final nextCount = sampleCount + increment;\n    return nextCount;\n  }\n}\nclass CoachData {}\nclass StressData {}\nclass UpdateInfo {}\nclass BannerInfo {}\n')
+        self.write('lib/a.dart', 'class TodayData {\n  int sampleCount = 0;\n  int readCount(int increment) {\n    final nextCount = sampleCount + increment;\n    return nextCount;\n  }\n}\nclass CoachData {}\nclass StressData {}\nclass UpdateInfo {}\nclass BannerInfo {}\nclass _OpenStrapAppState {}\nclass _Gate {}\nclass _Loading {}\nclass Gate {}\nint readConditional(bool ready) { if (ready) return 1; return 0; }\n')
         self.write('lib/b.dart', "export 'a.dart' show TodayData;\nimport 'a.dart';\nTodayData createToday() => TodayData();\n")
         rows = analyze(self.root, ['lib/a.dart', 'lib/b.dart'], 'dart')
         names = {row['name']: row for row in rows}
         evidence = json.loads((SCRIPTS / 'tests/fixtures/naming/real-names.json').read_text())
         fixture_names = {entry['name'] for entry in evidence}
-        self.assertEqual(fixture_names, {'TodayData', 'CoachData', 'StressData', 'UpdateInfo', 'BannerInfo'})
+        self.assertEqual(fixture_names, {'TodayData', 'CoachData', 'StressData', 'UpdateInfo', 'BannerInfo', '_OpenStrapAppState', '_Gate', '_Loading'})
         self.assertTrue(fixture_names <= names.keys())
         self.assertEqual(names['nextCount']['visibility'], 'local')
         self.assertEqual(len(names['nextCount']['references']), 1)
         self.assertEqual(names['increment']['visibility'], 'local')
         self.assertEqual(names['TodayData']['visibility'], 'exported')
         self.assertEqual(names['CoachData']['visibility'], 'public')
+        self.assertEqual(names['_Gate']['visibility'], 'library')
+        self.assertEqual(names['Gate']['visibility'], 'public')
+        self.assertEqual(names['readConditional']['complexity'], 2)
         self.assertTrue(any(ref['path'] == 'lib/b.dart' for ref in names['TodayData']['references']))
 
     # why: a missing server is tool failure even with syntactically valid input.
@@ -107,3 +110,25 @@ class AdapterContracts(unittest.TestCase):
         self.assertEqual(supplemental.returncode, 0, supplemental.stderr)
         self.assertEqual(json.loads(supplemental.stdout)['generated_resolution_inputs'],
                          [{'path': 'generated.py', 'sha256': hashlib.sha256(b'generated_count = 7\n').hexdigest()}])
+
+class DuplicateAdmissionContract(unittest.TestCase):
+    # why: adding a shadowed local must report its new occurrence, not an older sibling.
+    # catches: assigning admission solely by declaration-name occurrence ordinal.
+    @unittest.skipUnless(os.environ.get('NAMING_DART'), 'set NAMING_DART for live Dart admission contract')
+    def test_shadowed_local_admission_uses_added_declaration_line(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            def git(*args):
+                subprocess.run(['git', '-C', temporary, *args], check=True, capture_output=True)
+            git('init', '-q', '-b', 'main')
+            (root / 'pubspec.yaml').write_text('name: naming_fixture\nenvironment:\n  sdk: ">=3.9.0 <4.0.0"\n')
+            source = 'void loadRecords() {\n  if (true) { final data = 1; print(data); }\n  if (false) { final data = 2; print(data); }\n}\n'
+            (root / 'a.dart').write_text(source)
+            git('add', 'a.dart', 'pubspec.yaml'); git('commit', '-qm', 'base'); git('tag', 'base')
+            (root / 'a.dart').write_text(source.replace('void loadRecords() {\n', 'void loadRecords() {\n  if (true) { final data = 3; print(data); }\n'))
+            git('add', 'a.dart'); git('commit', '-qm', 'new shadowed local')
+            result = subprocess.run([sys.executable, '-I', str(SCRIPTS / 'naming-check'), '--repo', temporary,
+                                     '--base', 'base', '--json'], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            findings = [row for row in json.loads(result.stdout)['findings'] if row['rule'] == 'R9']
+            self.assertEqual([(row['name'], row['line']) for row in findings], [('data', 2)])
