@@ -43,6 +43,7 @@ def inventory(root, revision, includes, excludes, generated=()):
     def content_at(path):
         return git(root, 'show', f'{revision}:{path}') if revision else (root / path).read_bytes()
     grouped = defaultdict(list)
+    unsupported = 0
     with tempfile.TemporaryDirectory(prefix='naming-snapshot-') as temporary:
         snapshot = Path(temporary)
         for path in sorted(set(paths)):
@@ -54,14 +55,15 @@ def inventory(root, revision, includes, excludes, generated=()):
             if path.endswith(('pubspec.yaml', 'analysis_options.yaml', 'pyrightconfig.json')):
                 target = snapshot / path; target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content_at(path))
-            if not (path.endswith(('.dart', '.py')) or not Path(path).suffix):
-                continue
-            content = content_at(path)
+            selected = any(fnmatch.fnmatch(path, pattern) for pattern in includes) and not any(fnmatch.fnmatch(path, pattern) for pattern in excludes)
+            content = content_at(path) if path.endswith(('.dart', '.py')) or not Path(path).suffix else b''
             language = source_language(path, content)
+            if selected and not language:
+                unsupported += 1
             if language:
                 target = snapshot / path; target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content)
-                if any(fnmatch.fnmatch(path, pattern) for pattern in includes) and not any(fnmatch.fnmatch(path, pattern) for pattern in excludes):
+                if selected:
                     grouped[language].append(path)
         generated_inputs = []
         for pattern in generated:
@@ -109,7 +111,7 @@ def inventory(root, revision, includes, excludes, generated=()):
             occurrences[key] += 1
             if occurrences[key] > 1:
                 row['qualified'] += '#' + str(occurrences[key])
-        return rows, {language: len(files) for language, files in grouped.items() if files}, generated_inputs
+        return rows, {**{language: len(files) for language, files in grouped.items() if files}, 'unsupported': unsupported}, generated_inputs
 
 
 def measure(row):
@@ -310,7 +312,13 @@ def main(argv=None):
             # Reference reach requires live coverage, even when history is cached.
             return inventory(root,revision,includes,excludes,generated)
         rows, coverage, generated_inputs = resolved(None if args.working_tree else head)
-        if args.language and set(coverage) - {args.language}:
+        required = [args.language] if args.language else settings.config.get('languages', [])
+        missing = [language for language in required if not coverage.get(language)]
+        if missing or not any(coverage.get(language) for language in ('python','dart')):
+            error = RuntimeError('Configured language has zero files: '+', '.join(missing) if missing else 'Includes match no supported files')
+            error.coverage = coverage
+            raise error
+        if args.language and {language for language in ('python','dart') if coverage.get(language)} - {args.language}:
             raise RuntimeError(f'Analyzed files conflict with configured language {args.language}')
         prior = copy.deepcopy(rows) if base == head and not args.working_tree else resolved(base)[0]
         default = args.default_branch or settings.config.get('default_branch')
@@ -362,6 +370,6 @@ def main(argv=None):
         return int(args.gate and any(row['severity']=='block' for row in found))
     except Exception as error:
         if args.json:
-            print(json.dumps({'version': 1, 'error': str(error), 'coverage': 'incomplete', 'findings': []}))
+            print(json.dumps({'version': 1, 'error': str(error), 'coverage': getattr(error,'coverage','incomplete'), 'findings': []}))
         print(f'naming-check: {error}', file=sys.stderr)
         return 2
