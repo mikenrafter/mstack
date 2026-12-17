@@ -64,3 +64,25 @@ class ReviewTests(unittest.TestCase):
         found=apply_policy([first,moved,third],settings,set(),'2026-12-17')
         self.assertEqual([r['baseline_status'] for r in found],['existing','existing','new'])
         self.assertTrue(all(r['exception'] for r in found))
+
+    # why: a successful check must cover actual supported source, not an empty selection.
+    # catches: unsupported-only includes and absent configured languages reported clean.
+    def test_empty_and_unsupported_coverage_is_explicit(self):
+        import contextlib, io, json, subprocess
+        from naming_check.cli import inventory, main
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            subprocess.run(['git','init','-qb','main',directory],check=True,capture_output=True)
+            (root/'only.js').write_text('const data = 1;')
+            subprocess.run(['git','-C',directory,'add','.'],check=True)
+            subprocess.run(['git','-C',directory,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','fixture'],check=True)
+            rows,coverage,_=inventory(root,'HEAD',['*.js'],[])
+            self.assertEqual(coverage['unsupported'],1)
+            self.assertEqual(rows,[])
+            for config, selection, message in [({},'*.js','no supported'),({'languages':['dart']},'*.py','dart')]:
+                (root/'naming-check.json').write_text(json.dumps(dict(version=1,**config)))
+                output=io.StringIO()
+                with contextlib.redirect_stdout(output),contextlib.redirect_stderr(io.StringIO()):
+                    code=main(['--repo',directory,'--base','HEAD','--include',selection,'--json'])
+                self.assertEqual(code,2)
+                self.assertIn(message,json.loads(output.getvalue())['error'])
