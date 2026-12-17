@@ -86,3 +86,24 @@ class ReviewTests(unittest.TestCase):
                     code=main(['--repo',directory,'--base','HEAD','--include',selection,'--json'])
                 self.assertEqual(code,2)
                 self.assertIn(message,json.loads(output.getvalue())['error'])
+
+    # why: one unsupported binding must not discard diagnostics from covered files.
+    # catches: all-or-nothing Python parsing and success exits after partial coverage.
+    def test_unmodelled_binding_preserves_other_findings(self):
+        import contextlib, io, json, subprocess
+        from naming_check.cli import main
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            subprocess.run(['git','init','-qb','main',directory],check=True,capture_output=True)
+            (root/'good.py').write_text('data = 1\n')
+            (root/'bad.py').write_text('values = [saved := item for item in range(2)]\n')
+            subprocess.run(['git','-C',directory,'add','.'],check=True)
+            subprocess.run(['git','-C',directory,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','fixture'],check=True)
+            output=io.StringIO()
+            with patch('naming_check.adapters.Client') as client,contextlib.redirect_stdout(output),contextlib.redirect_stderr(io.StringIO()):
+                client.return_value.request.side_effect=lambda method,params: {'capabilities':{'referencesProvider':True}} if method=='initialize' else []
+                code=main(['--repo',directory,'--base','HEAD','--inventory','--json','--cache-dir',directory+'/cache'])
+            report=json.loads(output.getvalue())
+            self.assertEqual(code,2)
+            self.assertTrue(any(r['name']=='data' for r in report['findings']))
+            self.assertEqual([entry['path'] for entry in report['coverage']['incomplete']],['bad.py'])
