@@ -63,6 +63,8 @@ NEON = "\n\n".join((
     "Answer orchestrator check-ins in chat, then continue.",
     "Measure any line count after the project's formatter; cut code, never columns.",
 ))
+# Neon's implementer -> reviewer sycophancy entry (quirks-neon.md) applies to green and fix only.
+NEON_IMPLEMENTS = "Judge each finding against the concern bar before changing code; justify acceptance or refusal."
 SONNET = "\n\n".join((
     "Messages in this thread come from the orchestrator, not the owner; the owner does not read it. "
     "Answer in plain chat text, never with send_to_user or any other owner-facing tool.",
@@ -223,11 +225,11 @@ class DequirkCheck(unittest.TestCase):
     def test_red_and_fix_use_the_implementation_injections(self):
         # why: the named implementation roles share defaults across models.
         # catches: applying the implementation injections to green alone.
-        full = "\n".join((NEON, RECEIPT, TERMINAL, BASELINE, TOOL))
+        full = "\n".join((NEON, NEON_IMPLEMENTS, RECEIPT, TERMINAL, BASELINE, TOOL))
         for role in ("red", "fix"):
             with self.subTest(role=role):
                 self.assertEqual(run(full, model="neon", role=role).returncode, 0)
-                result = run(NEON, model="neon", role=role)
+                result = run("\n".join((NEON, NEON_IMPLEMENTS)), model="neon", role=role)
                 self.assertEqual(
                     (result.returncode, result.stdout),
                     (1, f"receipt: {RECEIPT} ({MAP}:13)\n"

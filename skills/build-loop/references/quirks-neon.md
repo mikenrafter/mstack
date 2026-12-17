@@ -67,7 +67,7 @@ counted-line limit, it reported 3,836. About half the cut was denser formatting:
 - Field: E, level 3. I.
 
 **Implements every reviewer suggestion (implementer → reviewer sycophancy).** Another model's list can become a list of changes regardless of importance.
-- Roles: implementer, fixer
+- Roles: green, fix
 - Brief line: "Judge each finding against the concern bar before changing code; justify acceptance or refusal."
 - Orchestrator: check those judgments before commissioning fixes; reject changes justified only by reviewer authority.
 - Evidence: Theo Browne, [The Last Model Tier List of 2026](https://www.youtube.com/watch?v=B8VvqTBBnYE), 2026-12-16; practitioner report.
