@@ -70,6 +70,10 @@ class Lexicon:
         residual=settings.config.get('residual')
         if isinstance(residual,dict) and 'command' in residual:
             raise ValueError('residual.command is forbidden in project config; use --residual-executable or NAMING_RESIDUAL')
+        def checked(lex):
+            if not lex.entries and (residual or (root/'residual').exists() or (root/'.residual').exists()):
+                print('naming-check: residual project loaded zero lexicon entries; set NAMING_RESIDUAL to the trusted residual executable',file=sys.stderr)
+            return lex
         executable=executable or os.environ.get('NAMING_RESIDUAL')
         if residual is None and executable:
             probe=subprocess.run([executable,'config'],cwd=root,capture_output=True,text=True,timeout=30)
@@ -102,9 +106,7 @@ class Lexicon:
                     if not reviewed.get('approved_by') or not reviewed.get('evidence') or not isinstance(reviewed.get('banned'),list):
                         raise ValueError('Reviewed residual aliases need owner approval, evidence and explicit banned spellings')
                     entry['banned']=reviewed['banned']
-            return lex
+            return checked(lex)
         path=root/'docs/lexicon.md'
         lex = cls.from_markdown(path.read_text()) if path.exists() else cls([])
-        if not lex.entries and (residual or (root/'residual').exists() or (root/'.residual').exists()):
-            print('naming-check: residual project loaded zero lexicon entries; set NAMING_RESIDUAL to the trusted residual executable',file=sys.stderr)
-        return lex
+        return checked(lex)
