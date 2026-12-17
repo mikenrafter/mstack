@@ -102,11 +102,11 @@ class HistoryIndex:
                         declarations=parsed.get(language+':'+blob,[]) if blob else []
                         counts={}
                         for row in declarations:
-                            key='::'.join(declaration_key(row)[1:])
+                            key='::'.join(declaration_key(dict(row,path=path))[1:])
                             counts[key]=counts.get(key,0)+1
                         current={}
                         for row in declarations:
-                            key='::'.join(declaration_key(row)[1:])
+                            key='::'.join(declaration_key(dict(row,path=path))[1:])
                             if counts[key]!=1 or row.get('binding_alias'):continue
                             current[key]=active.get(key,dict(integration_commit=commit,first_seen=time,blob=blob))
                         active=current
