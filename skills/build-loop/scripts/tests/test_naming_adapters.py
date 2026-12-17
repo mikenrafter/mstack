@@ -30,6 +30,7 @@ class AdapterContracts(unittest.TestCase):
     @unittest.skipUnless(os.environ.get('NAMING_PYRIGHT'), 'set NAMING_PYRIGHT for live Pyright contract')
     def test_python_references_preserve_shadowed_identity(self):
         self.write('a.py', 'def load_records(value):\n    if value:\n        return value\n    return None\n\ndef other(value):\n    return value\n')
+        self.write('a.py', (self.root / 'a.py').read_text() + '\ndef read_failure():\n    try:\n        raise ValueError()\n    except ValueError as failure_info:\n        return str(failure_info)\n')
         self.write('b.py', 'from a import load_records\n\nload_records(3)\n\nclass Readings:\n    @property\n    def sample_count(self):\n        return 3\n')
         rows = analyze(self.root, ['a.py', 'b.py'], 'python')
         parameters = [row for row in rows if row['name'] == 'value']
@@ -39,6 +40,10 @@ class AdapterContracts(unittest.TestCase):
         self.assertEqual(measure(parameters[0]), (1, 0))
         function = next(row for row in rows if row['name'] == 'load_records')
         self.assertEqual(function['complexity'], 2)
+        self.assertIn('failure_info', {row['name'] for row in rows})
+        caught = next(row for row in rows if row['name'] == 'failure_info')
+        self.assertEqual(caught['visibility'], 'local')
+        self.assertEqual(len(caught['references']), 1)
         self.assertEqual({ref['path'] for ref in function['references']}, {'b.py'})
         self.assertEqual(next(row for row in rows if row['name'] == 'sample_count')['kind'], 'getter')
 
@@ -48,6 +53,7 @@ class AdapterContracts(unittest.TestCase):
     def test_dart_declarations_and_references_include_locals(self):
         self.write('pubspec.yaml', 'name: naming_fixture\nenvironment:\n  sdk: ">=3.9.0 <4.0.0"\n')
         self.write('lib/a.dart', 'class TodayData {\n  int sampleCount = 0;\n  int readCount(int increment) {\n    final nextCount = sampleCount + increment;\n    return nextCount;\n  }\n}\nclass CoachData {}\nclass StressData {}\nclass UpdateInfo {}\nclass BannerInfo {}\nclass _OpenStrapAppState {}\nclass _Gate {}\nclass _Loading {}\nclass Gate {}\nint readConditional(bool ready) { if (ready) return 1; return 0; }\n')
+        self.write('lib/a.dart', (self.root / 'lib/a.dart').read_text() + "\nString readFailure() { try { throw StateError('x'); } catch (failureInfo) { return failureInfo.toString(); } }\n")
         self.write('lib/b.dart', "export 'a.dart' show TodayData;\nimport 'a.dart';\nTodayData createToday() => TodayData();\n")
         rows = analyze(self.root, ['lib/a.dart', 'lib/b.dart'], 'dart')
         names = {row['name']: row for row in rows}
@@ -63,6 +69,9 @@ class AdapterContracts(unittest.TestCase):
         self.assertEqual(names['_Gate']['visibility'], 'library')
         self.assertEqual(names['Gate']['visibility'], 'public')
         self.assertEqual(names['readConditional']['complexity'], 2)
+        self.assertIn('failureInfo', names)
+        self.assertEqual(names['failureInfo']['visibility'], 'local')
+        self.assertEqual(len(names['failureInfo']['references']), 1)
         self.assertTrue(any(ref['path'] == 'lib/b.dart' for ref in names['TodayData']['references']))
 
     # why: a missing server is tool failure even with syntactically valid input.
