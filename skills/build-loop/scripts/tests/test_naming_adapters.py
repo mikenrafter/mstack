@@ -27,7 +27,7 @@ class AdapterContracts(unittest.TestCase):
 
     # why: same-spelled parameters must not acquire one another's resolved uses.
     # catches: name-text matching in place of reference resolution.
-    @unittest.skipUnless(os.environ.get('NAMING_PYRIGHT'), 'set NAMING_PYRIGHT for live Pyright contract')
+    @unittest.skipUnless(os.environ.get('NAMING_PYRIGHT') or os.environ.get('NAMING_REQUIRE_LIVE'), 'set NAMING_PYRIGHT for live Pyright contract')
     def test_python_references_preserve_shadowed_identity(self):
         self.write('tools/a.py', 'def load_records(value):\n    if value:\n        return value\n    return None\n\ndef other(value):\n    return value\n')
         self.write('tools/a.py', (self.root / 'tools/a.py').read_text() + '\ndef read_failure():\n    try:\n        raise ValueError()\n    except ValueError as failure_info:\n        return str(failure_info)\n\ndef capture_reading(captured):\n    return lambda: captured\n\ncounter = 0\ndef bump_counter():\n    global counter\n    counter += 1\n\ndef collect_counts():\n    aggregate = 0\n    def append_count():\n        nonlocal aggregate\n        aggregate += 1\n    append_count()\n    return aggregate\n')
@@ -61,7 +61,7 @@ class AdapterContracts(unittest.TestCase):
 
     # why: real-name fixtures require resolved fields, locals and constituent names.
     # catches: documentSymbol-only inventories silently omitting locals/parameters.
-    @unittest.skipUnless(os.environ.get('NAMING_DART'), 'set NAMING_DART and run adapter dart pub get for live contract')
+    @unittest.skipUnless(os.environ.get('NAMING_DART') or os.environ.get('NAMING_REQUIRE_LIVE'), 'set NAMING_DART and run adapter dart pub get for live contract')
     def test_dart_declarations_and_references_include_locals(self):
         self.write('pubspec.yaml', 'name: naming_fixture\nenvironment:\n  sdk: ">=3.9.0 <4.0.0"\n')
         self.write('lib/a.dart', 'class TodayData {\n  int sampleCount = 0;\n  int readCount(int increment) {\n    final nextCount = sampleCount + increment;\n    return nextCount;\n  }\n}\nclass CoachData {}\nclass StressData {}\nclass UpdateInfo {}\nclass BannerInfo {}\nclass _OpenStrapAppState {}\nclass _Gate {}\nclass _Loading {}\nclass Gate {}\nint readConditional(bool ready) { if (ready) return 1; return 0; }\nclass GenericRecord<RecordId> { final RecordId identifier; GenericRecord(this.identifier); }\n')
@@ -118,7 +118,7 @@ class AdapterContracts(unittest.TestCase):
 
     # why: body changes cannot force legacy renames; declaration renames are admitted.
     # catches: treating all touched method spans as admitted naming declarations.
-    @unittest.skipUnless(os.environ.get('NAMING_PYRIGHT'), 'set NAMING_PYRIGHT for live CLI contract')
+    @unittest.skipUnless(os.environ.get('NAMING_PYRIGHT') or os.environ.get('NAMING_REQUIRE_LIVE'), 'set NAMING_PYRIGHT for live CLI contract')
     def test_cli_body_only_and_renamed_declaration_ratchet(self):
         def git(*args):
             subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True)
@@ -149,10 +149,51 @@ class AdapterContracts(unittest.TestCase):
         self.assertEqual(json.loads(supplemental.stdout)['generated_resolution_inputs'],
                          [{'path': 'generated.py', 'sha256': hashlib.sha256(b'generated_count = 7\n').hexdigest()}])
 
+    # why: resolved anonymous bindings retain policy scope across comment and occurrence shifts.
+    # catches: adapter-only positional keys leaking into fingerprints and ambiguous admission errors.
+    @unittest.skipUnless(os.environ.get('NAMING_PYRIGHT') or os.environ.get('NAMING_REQUIRE_LIVE'), 'set NAMING_PYRIGHT for live stability contract')
+    def test_python_anonymous_identity_and_ambiguous_admission(self):
+        from unittest.mock import patch
+        from naming_check.cli import admitted_declarations
+        from naming_check.state import fingerprint
+        source='def collect():\n    first = [data for data in range(1)]\n    callback = lambda data: data\n    return first, callback\n'
+        self.write('a.py',source)
+        before=analyze(self.root,['a.py'],'python')
+        self.write('a.py','# inserted comment\n'+source.replace('range(1)','range(2)').replace('    return first, callback','    second = [data for data in range(3)]\n    other = lambda data: data\n    return first, callback'))
+        after=analyze(self.root,['a.py'],'python')
+        with patch('naming_check.cli.git',return_value=b'@@ -1,4 +1,7 @@\n'):
+            admitted=admitted_declarations(self.root,'base','head',after,before,False)
+        self.assertTrue(admitted)
+        repeated=[r for r in after if r['name']=='data']
+        self.assertEqual({r.get('admission') for r in repeated},{'ambiguous'})
+        self.assertEqual({fingerprint(dict(r,rule='R9')) for r in before if r['name']=='data'},
+                         {fingerprint(dict(r,rule='R9')) for r in repeated})
+
+    # why: Dart callback offsets and repeated block locals cannot become policy identities.
+    # catches: comment-sensitive callbacks and duplicate-local crashes in live Dart output.
+    @unittest.skipUnless(os.environ.get('NAMING_DART') or os.environ.get('NAMING_REQUIRE_LIVE'), 'set NAMING_DART for live stability contract')
+    def test_dart_callback_identity_and_ambiguous_admission(self):
+        from unittest.mock import patch
+        from naming_check.cli import admitted_declarations
+        from naming_check.state import fingerprint
+        self.write('pubspec.yaml','name: naming_fixture\nenvironment:\n  sdk: ">=3.9.0 <4.0.0"\n')
+        source='void collect() {\n  if (true) { final data = 1; print(data); }\n  [1].map((data) => data + 1).toList();\n}\n'
+        self.write('a.dart',source)
+        before=analyze(self.root,['a.dart'],'dart')
+        self.write('a.dart','// inserted comment\n'+source.replace('data = 1','data = 2').replace('\n}', '\n  if (false) { final data = 3; print(data); }\n  [2].map((data) => data + 2).toList();\n}'))
+        after=analyze(self.root,['a.dart'],'dart')
+        with patch('naming_check.cli.git',return_value=b'@@ -1,4 +1,7 @@\n'):
+            admitted=admitted_declarations(self.root,'base','head',after,before,False)
+        self.assertTrue(admitted)
+        repeated=[r for r in after if r['name']=='data']
+        self.assertEqual({r.get('admission') for r in repeated},{'ambiguous'})
+        self.assertEqual({fingerprint(dict(r,rule='R9')) for r in before if r['name']=='data'},
+                         {fingerprint(dict(r,rule='R9')) for r in repeated})
+
 class DuplicateAdmissionContract(unittest.TestCase):
     # why: adding a shadowed local must report its new occurrence, not an older sibling.
     # catches: assigning admission solely by declaration-name occurrence ordinal.
-    @unittest.skipUnless(os.environ.get('NAMING_DART'), 'set NAMING_DART for live Dart admission contract')
+    @unittest.skipUnless(os.environ.get('NAMING_DART') or os.environ.get('NAMING_REQUIRE_LIVE'), 'set NAMING_DART for live Dart admission contract')
     def test_shadowed_local_admission_uses_added_declaration_line(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
