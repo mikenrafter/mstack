@@ -257,3 +257,15 @@ class ReviewHistoryTests(RepositoryFixture):
         self.assertEqual(report['admitted'],1)
         self.assertEqual([r['name'] for r in report['findings'] if r['severity']=='block'],['send_packet'])
         self.assertFalse(next(r for r in report['findings'] if r['name']=='old_packet')['admitted'])
+
+    # why: unrelated deletion is no evidence that a new file is a move.
+    # catches: downgrading a zero-overlap new declaration to ambiguous.
+    def test_unrelated_deletion_keeps_new_admission(self):
+        from naming_check.cli import rename_comparison, admitted_declarations
+        prior=[dict(path='old.py',qualified='read_frame',kind='function',line=1)]
+        rows=[dict(path='new.py',qualified='send_packet',kind='function',line=1)]
+        with patch('naming_check.cli.git',return_value=b'D\0old.py\0'):
+            comparison=rename_comparison(self.root,'base','head',rows,prior,True)
+            admitted=admitted_declarations(self.root,'base','head',rows,comparison,True)
+        self.assertEqual(admitted,{'new.py::send_packet'})
+        self.assertNotEqual(rows[0].get('admission'),'ambiguous')
