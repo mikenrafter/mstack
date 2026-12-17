@@ -123,6 +123,7 @@ class AdapterContracts(unittest.TestCase):
         def git(*args):
             subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True)
         git('init', '-q', '-b', 'main')
+        git('config', 'user.name', 'Fixture'); git('config', 'user.email', 'fixture@example.invalid')
         self.write('a.py', 'def load_data():\n    return 1\n')
         git('add', 'a.py'); git('commit', '-qm', 'fixture base'); git('tag', 'base')
         self.write('a.py', 'def load_data():\n    return 2\n')
@@ -158,6 +159,7 @@ class DuplicateAdmissionContract(unittest.TestCase):
             def git(*args):
                 subprocess.run(['git', '-C', temporary, *args], check=True, capture_output=True)
             git('init', '-q', '-b', 'main')
+            git('config', 'user.name', 'Fixture'); git('config', 'user.email', 'fixture@example.invalid')
             (root / 'pubspec.yaml').write_text('name: naming_fixture\nenvironment:\n  sdk: ">=3.9.0 <4.0.0"\n')
             source = 'void loadRecords() {\n  if (true) { final data = 1; print(data); }\n  if (false) { final data = 2; print(data); }\n}\n'
             (root / 'a.dart').write_text(source)
