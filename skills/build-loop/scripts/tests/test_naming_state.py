@@ -118,6 +118,18 @@ class StateTests(unittest.TestCase):
         self.assertIsNone(orientation(row('SampleBatch','type'),settings))
 
 
+    # why: a justified canonical vague word exempts its scoped constituent use only.
+    # catches: exempting all domains or requiring the full identifier to equal the term.
+    def test_vague_constituent_escape_keeps_domain_control(self):
+        from naming_check.cli import diagnostics
+        lex=Lexicon.from_markdown('| Term | Definition | Domain |\n|---|---|---|\n| data | Device payload bytes | ble |\n')
+        term=lex.entries[0]['id']
+        settings=Settings({'version':1,'domains':{'ble/*':'ble','network/*':'network'},'annotations':{term:{'vague_rationale':'Protocol vocabulary names the received payload'}}})
+        rows=[row('TodayData','type','ble/a.py'),row('CoachData','type','network/a.py')]
+        found=diagnostics(rows,{'ble/a.py::TodayData','network/a.py::CoachData'},settings,lex)
+        self.assertEqual([f['name'] for f in found if f['rule']=='R9'],['CoachData'])
+
+
 class RepositoryFixture(unittest.TestCase):
     def setUp(self):
         self.temporary=tempfile.TemporaryDirectory(); self.addCleanup(self.temporary.cleanup)
