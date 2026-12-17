@@ -250,7 +250,7 @@ class ReviewHistoryTests(RepositoryFixture):
         import contextlib, io, json
         from naming_check.adapters import python_declarations
         from naming_check.cli import main
-        source='def old_packet():\n    pass\ndef read_frame():\n    pass\ndef save_frame():\n    pass\n'
+        source='def old_packet():\n    pass\n'
         self.commit(source,'2026-12-01T00:00:00Z')
         (self.root/'a.py').rename(self.root/'new.py')
         (self.root/'new.py').write_text(source+'def send_packet():\n    pass\n')
