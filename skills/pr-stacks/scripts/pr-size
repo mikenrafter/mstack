@@ -1,14 +1,16 @@
 #!/usr/bin/env -S python3 -I
-"""PR size limit with a stack-plan exception and an override log.
+"""PR size caps with a stack-plan exception and an override log.
 
-CLAIM(size-count): the size is added + deleted lines from `git diff --numstat
- <base>...HEAD`, skipping binary files, the EXCLUDED patterns and test
- fixture data or mutant patches [test_pr_size]. Exit codes: 0 within limit or stacked, 1 over limit, 2 usage
- or git error.
+CLAIM(size-count): two caps per PR and per stack layer, counted by build-loop's core_lines over
+`git diff <merge-base>..HEAD` (owner, 2026-12-17, SB 8): credited core lines (added code in source
+files, minus 1 per 2 comment lines, 1 per 3 blank lines in a body, and up to 100 changed doc lines;
+data, config and patch lines outside tests count in full) and test SLOC (test files and co-located
+test regions, no credits). Fixtures, generated files and catalogues are not counted. Test SLOC must
+be at least half the credited core, unless there is no core [test_pr_size]. Exit codes: 0 within
+the caps or stacked, 1 over a cap or under the ratio, 2 usage or git error.
 """
 import argparse
 from datetime import datetime, timedelta, timezone
-import fnmatch
 import json
 import os
 from pathlib import Path
@@ -16,50 +18,27 @@ import subprocess
 import sys
 
 SKILL = Path(__file__).resolve().parent.parent
+# The one line counter lives with build-loop's scripts (installed beside this skill).
+sys.path.insert(0, str(SKILL.parent / "build-loop" / "scripts"))
+import core_lines  # noqa: E402
+
 LOG = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state")) / "pr-stacks" / "overrides.jsonl"
-EXCLUDED = ["*.lock", "*-lock.json", "*-lock.yaml", "flake.lock", "Cargo.lock", "go.sum",
-            "*.snap", "*.min.js", "*.generated.*", "*/generated/*", "*.pb.go", "*_pb2.py",
-            "*.arb", "*.po", "*.pot", "*.xcstrings", "*.strings", "*.stringsdict",
-            "res/values*/strings.xml", "*/res/values*/strings.xml"]
-# JSON/YAML are catalogs only in named localization directories. Executable
-# adapters in those directories and unrelated data files still count.
-EXCLUDED += [pattern
-             for directory in ("locale", "locales", "l10n", "i18n", "translations")
-             for extension in ("json", "yaml", "yml")
-             for pattern in (f"{directory}/*.{extension}", f"*/{directory}/*.{extension}")]
-# Test fixture data and mutant patches are not reviewed code (owner, 2026-12-16):
-# data files under a test directory, and patch files under a test or mutant
-# directory. Test code itself, and data outside test directories, still count.
-TEST_DIRS = {"test", "tests", "__tests__", "spec", "testdata", "test_data", "fixtures"}
-MUTANT_DIRS = {"mutants", "mutations", "mutation"}
-FIXTURE_EXTENSIONS = (".json", ".jsonl", ".ndjson", ".yaml", ".yml", ".csv", ".tsv", ".txt", ".xml")
-PATCH_EXTENSIONS = (".patch", ".diff")
 
 
-def is_test_data(path):
-    parts = set(path.split("/")[:-1])
-    in_tests, in_mutants = bool(parts & TEST_DIRS), bool(parts & MUTANT_DIRS)
-    return ((in_tests and path.endswith(FIXTURE_EXTENSIONS))
-            or ((in_tests or in_mutants) and path.endswith(PATCH_EXTENSIONS)))
+def limits():
+    return json.loads((SKILL / "limit.json").read_text())
 
 
-def limit():
-    return json.loads((SKILL / "limit.json").read_text())["limit"]
-
-
-def changed_lines(base):
-    out = subprocess.run(["git", "diff", "--numstat", f"{base}...HEAD"],
-                         capture_output=True, text=True)
-    if out.returncode != 0:
-        sys.exit(f"pr-size: {out.stderr.strip()}")
-    total = 0
-    for row in out.stdout.splitlines():
-        added, deleted, path = row.split("\t", 2)
-        if (added == "-" or is_test_data(path)
-                or any(fnmatch.fnmatch(path, pattern) for pattern in EXCLUDED)):
-            continue
-        total += int(added) + int(deleted)
-    return total
+def measure(base):
+    """(credited core, test SLOC, raw Count) for merge-base(base, HEAD)..HEAD."""
+    try:
+        merge_base = core_lines._git(".", "merge-base", base, "HEAD").strip()
+        total = core_lines.total(core_lines.diff_counts(".", merge_base, "HEAD"))
+    except RuntimeError as error:
+        print(f"pr-size: {error}", file=sys.stderr)
+        sys.exit(2)
+    core = total.credited_core(limits()["doc_credit"]) + total.other
+    return core, total.tests, total
 
 
 def has_stack_plan(paths):
@@ -67,11 +46,18 @@ def has_stack_plan(paths):
 
 
 def check(args):
-    size, cap = changed_lines(args.base), limit()
+    caps = limits()
+    core, tests, total = measure(args.base)
     stacked = has_stack_plan(args.plan or [])
-    verdict = "ok" if size <= cap else ("stacked" if stacked else "over")
-    print(f"{size} changed lines, limit {cap}: {verdict}")
-    return 1 if verdict == "over" else 0
+    over = [name for name, size in (("core", core), ("tests", tests)) if size > caps[name]]
+    short = core > 0 and tests < caps["test_ratio"] * core
+    print(f"core {core}/{caps['core']} (code {total.code}, comments {total.comments}, in-body blanks "
+          f"{total.body_blanks}, docs {total.docs}, other {total.other}), tests {tests}/{caps['tests']}")
+    if short:
+        print(f"ratio: test SLOC {tests} is under {caps['test_ratio']:g} x credited core {core}")
+    verdict = "ratio" if short else ("ok" if not over else ("stacked" if stacked else "over: " + ", ".join(over)))
+    print(f"verdict: {verdict}")
+    return 0 if verdict in ("ok", "stacked") else 1
 
 
 def override(args):
@@ -94,7 +80,8 @@ def report(args):
             entry = json.loads(line)
             if datetime.fromisoformat(entry["at"]) >= cutoff:
                 rows.append(entry)
-    print(f"PR size limit {limit()}; {len(rows)} override(s) in the last {args.days} days")
+    caps = limits()
+    print(f"PR size caps: core {caps['core']}, tests {caps['tests']}; {len(rows)} override(s) in the last {args.days} days")
     for entry in rows:
         print(f"  {entry['at'][:10]} {Path(entry['repo']).name} {entry['branch']}: {entry['reason']}")
     return 0
