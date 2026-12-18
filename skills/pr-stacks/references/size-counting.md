@@ -5,7 +5,7 @@ rules in build-loop `references/line-counts.md`), from the merge base to HEAD. T
 per stack layer (owner, 2026-12-17; numbers and words in `limit.json`):
 
 - **Core: 2,000 credited lines.** Added code lines in source files, minus 1 per 2 added comment
-  lines, 1 per 3 added blank lines inside a method or class body, and up to 100 changed
+  lines, 1 per 3 added blank lines inside a method or class body, and up to 100 added
   documentation lines (README, `docs/`, `*.md`) 1:1. Data, config and patch files outside test
   directories count in full, without credits (the 2026-12-16 boundary). Deleted lines do not count.
 - **Tests: 3,500 SLOC.** Code lines in test files and in co-located test regions (a Rust
