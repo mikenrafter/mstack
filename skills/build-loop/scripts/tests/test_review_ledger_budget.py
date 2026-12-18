@@ -109,6 +109,21 @@ class Budget(NoPanel):
         self.ledger.rnd_ok(self.grow(240, comments=100), BELOW, "opus", "sonnet")
         self.assertEqual((self.fix()["credited"], self.fix()["large"]), (190, False))
 
+    def test_docs_and_config_use_the_shared_fix_budget(self):
+        # why: the fix budget formerly ignored both doc credit and config additions.
+        # catches: review-ledger uses source-only credited or omits raw docs and other.
+        self.ledger.rnd_ok(self.sha1, CHANGES, "sol", "sonnet")
+        self.grow(240, comments=100)
+        (self.repo / "README.md").write_text("doc\n" * 50)
+        (self.repo / "settings.json").write_text("entry\n" * 20)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "docs and config")
+        self.ledger.rnd_ok(self.git("rev-parse", "HEAD"), BELOW, "opus", "sonnet")
+        fix = self.fix()
+        # 240 - 100/2 - 50 + 20 = 160, within the one-finding allowance.
+        self.assertEqual((fix["credited"], fix["large"]), (160, False))
+        self.assertEqual((fix["docs"], fix["other"]), (50, 20))
+
     def test_large_review_ends_one_round_early(self):
         # why: C: step-back after 2 rounds on an approach, post-pivot rounds 3-4, STOP-STUCK after 4.
         self.ledger.rnd_ok(self.sha1, CHANGES, "sol", "sonnet")

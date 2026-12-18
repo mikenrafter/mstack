@@ -4,6 +4,7 @@ Core lines are added code lines in source files that are not tests, fixtures or 
 added comment lines take 1 off; every 3 added blank lines inside a method or class body take 1 off.
 Run: python3 -I -m unittest discover -s scripts/tests
 """
+import json
 import subprocess
 import sys
 import tempfile
@@ -107,6 +108,15 @@ class Credit(unittest.TestCase):
     def test_credited_never_negative(self):
         self.assertEqual(cl.Count(code=1, comments=10).credited, 0)
 
+    def test_total_credits_docs_and_preserves_other_after_floor(self):
+        # why: every budget uses the same total; docs cannot cancel config additions.
+        # catches: source-only totals, missing other lines, or flooring after adding other.
+        for count, expected in [(cl.Count(code=240, comments=100, docs=50, other=20), 160),
+                                (cl.Count(code=10, docs=150, other=20), 20),
+                                (cl.Count(code=240, docs=150, other=20), 160)]:
+            with self.subTest(count=count):
+                self.assertEqual(count.credited_core(), expected)
+
     def test_count_added_only_counts_added_lines(self):
         added = {6, 9, 10, 11}  # comment, blank in body, code, code
         count = cl.count_added(DART, added, "lib/a.dart")
@@ -172,6 +182,27 @@ class Diff(unittest.TestCase):
         total = cl.total(counts)
         self.assertEqual(total.credited, 2)  # 3 code - 1 comment credit
         self.assertEqual(total.tests, 3)     # every added test line, no credits
+
+    def test_json_and_pr_size_share_the_credited_total(self):
+        # why: the JSON report must expose the same credited total as the PR budget.
+        # catches: source-only JSON totals or pr-size counting other twice.
+        Path(self.repo, "lib/a.dart").write_text("x();\n" * 240 + "// note\n" * 100)
+        Path(self.repo, "README.md").write_text("doc\n" * 50)
+        Path(self.repo, "settings.json").write_text("entry\n" * 20)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "mixed additions")
+        scripts = Path(__file__).resolve().parent.parent
+        report = subprocess.run([sys.executable, "-I", str(scripts / "core-lines"),
+                                 "--repo", self.repo, "--base", self.base],
+                                capture_output=True, text=True)
+        self.assertEqual(report.returncode, 0, report.stderr)
+        self.assertEqual(json.loads(report.stdout)["total"],
+                         {"code": 240, "comments": 100, "body_blanks": 0, "tests": 0,
+                          "docs": 50, "other": 20, "credited": 160})
+        sized = subprocess.run([sys.executable, "-I", str(scripts.parents[1] / "pr-stacks/scripts/pr-size"),
+                                "check", "--base", self.base], cwd=self.repo,
+                               capture_output=True, text=True)
+        self.assertIn("core 160/2000", sized.stdout)
 
     def test_docs_and_fixtures(self):
         # why: doc lines are tallied for pr-size's doc credit; fixtures are not counted at all (SB 8).
