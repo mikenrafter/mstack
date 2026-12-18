@@ -24,7 +24,7 @@ Terms used across mstack whose meaning an agent cannot guess from the word. When
 
 **Concern bar.** The quality bar for one concern (durability, security, UX and so on) in a feature, an integer from 6 to 10, usually 7 or 8 (`skills/build-loop/references/bars.md`). At 9 or above the orchestrator steps in on every slice and holdouts are never shown during implementation.
 
-**Core lines.** Added code lines in source files that are not tests, fixtures or generated (owner, 2026-12-17). Every 2 added comment lines take 1 off and every 3 added blank lines inside a method or class body take 1 off. One counter, `core_lines.py`, makes every line count (`skills/build-loop/references/line-counts.md`).
+**Core lines.** Added code lines in source files that are not tests, fixtures or generated (owner, 2026-12-17). Every 2 added comment lines take 1 off and every 3 added blank lines inside a method or class body take 1 off. One counter in checkset, `scripts/core_lines.py`, makes every line count (`skills/build-loop/references/line-counts.md`).
 
 **Large fix round.** A review fix round whose credited core lines exceed 200 per critical finding it answers. It is accepted with a warning, and the review ends one round early; a round after a step-back is never large.
 

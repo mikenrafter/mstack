@@ -1,5 +1,9 @@
 # Tool inventory
 
+Portable line, density, structure, size, phase and naming checks live in
+[checkset](https://github.com/mikenrafter/checkset). Install it on PATH; mstack keeps
+the existing script paths as wrappers for one release.
+
 Start here to find a tool's purpose, source, installation route and first check.
 This is an inventory for people and agents, not a statement that every tool is
 installed on every host. Existing [tool explanations](tools/), [skills](../skills/)
@@ -45,7 +49,7 @@ The main deployment is Linux/NixOS. Other platforms need dependency checks.
 | [phase-name-scan](../skills/build-loop/scripts/phase-name-scan), [guide](../skills/build-loop/references/phase-name-scan.md) | Scan a git range for leaked build-process words, spec ids and agent names | `python3 -I skills/build-loop/scripts/phase-name-scan --help`; Git history required. |
 | [comment-density](../skills/build-loop/scripts/comment-density), [guide](../skills/build-loop/references/line-counts.md) | Readability errors for touched methods and classes whose comment density is outside the owner's band | `python3 -I skills/build-loop/scripts/comment-density --help`; Git history required. |
 | [structure-scan](../skills/build-loop/scripts/structure-scan), [guide](../skills/build-loop/references/structure.md) | Caller knowledge p80, repeated call chains and re-declared state as evidence for the structure concern | `python3 -I skills/build-loop/scripts/structure-scan --help` |
-| [core_lines.py](../skills/build-loop/scripts/core_lines.py), [guide](../skills/build-loop/references/line-counts.md) | The one line counter: core lines, credits and test SLOC for review-ledger, pr-size and the checks above | imported, not run |
+| [checkset core-lines](https://github.com/mikenrafter/checkset), [guide](../skills/build-loop/references/line-counts.md) | Shared line counts, credits and test SLOC; compatibility scripts forward to checkset for one release | CLI, JSON |
 | [review-maintenance](../skills/adaptive-hardening/scripts/review-maintenance) | Track periodic audit eligibility and completion | `python3 skills/adaptive-hardening/scripts/review-maintenance --help`; reminder integration needs vigil. |
 | [publish-scan](../bin/publish-scan) | Check material before public pushes | `publish-scan --help`; follow [publishing-scrub](../skills/publishing-scrub/SKILL.md) for findings. |
 | [copy-lint](../bin/copy-lint) | Check prose bounds and route findings | `copy-lint --help`; Python and Vale with bundled assets. |

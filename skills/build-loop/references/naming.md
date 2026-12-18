@@ -1,5 +1,8 @@
 # Naming checks
 
+The check lives in [checkset](https://github.com/mikenrafter/checkset). mstack retains
+`scripts/naming-check` as a wrapper for one release; install checkset on PATH.
+
 Run `scripts/naming-check --base <base>` beside `comment-density` at implementation
 hand-back. Findings are review suggestions by default. The checker never renames
 code. Use analyzer or language-server rename operations for a chosen correction.
@@ -13,8 +16,9 @@ changes. `--inventory` reports the whole selected tree, including legacy aliases
 it does not admit old declarations for enforcement.
 
 Dart uses the bundled analyzer package. Run `dart pub get` in
-`scripts/naming_check/dart/` once. Set `NAMING_DART` to the Flutter SDK Dart
-executable for Flutter projects. Python uses `NAMING_PYRIGHT` when set, an explicit
+checkset's `scripts/naming_check/dart/` once. See its
+[resolver setup](https://github.com/mikenrafter/checkset/blob/main/scripts/naming_check/ADAPTERS.md).
+Set `NAMING_DART` to the Flutter SDK Dart executable for Flutter projects. Python uses `NAMING_PYRIGHT` when set, an explicit
 `pyright-langserver` executable with optional arguments; otherwise it finds
 `pyright-langserver` on PATH. Missing resolvers and
 unsupported configured languages exit 2. There is no regex fallback.

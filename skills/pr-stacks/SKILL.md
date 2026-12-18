@@ -81,7 +81,7 @@ Use [small-change](../small-change/SKILL.md) to classify the diff and choose rev
 at least half the core (owner, 2026-12-17).** Caps apply per split section: each stacked PR is
 measured against the layer below it (owner, 2026-12-16). Bigger features split further, without asking.
 Test: 1,900 core + 400 comment + 150 README lines count 1,600 core; 900 test SLOC passes, 700 fails.
-Caps only go down; raising one needs the owner's reason in `limit.json`.
+Caps only decrease; increases need the owner's reason in checkset's `scripts/pr_size_limits.json`.
 
 Before filing any PR run:
 

@@ -1,6 +1,9 @@
 # build-loop reference: phase-name-scan
 
-`scripts/phase-name-scan` checks a git range for build-process words, rollout state, spec ids and agent names that leaked into project text (Sol quirk "Writes process words into the project", `quirks-sol.md`; all models are subject to the rollout-state rule). Run it on every implementation hand-back and before filing any PR.
+`scripts/phase-name-scan` forwards to `checkset phase-name-scan` for one compatibility release.
+Install checkset on PATH. The wrapper supplies this mstack tree with `--mstack` so vocabulary stays live.
+
+The check scans a git range for build-process words, rollout state, spec ids and agent names that leaked into project text (Sol quirk "Writes process words into the project", `quirks-sol.md`; all models are subject to the rollout-state rule). Run it on every implementation hand-back and before filing any PR.
 
 ```sh
 python3 -I skills/build-loop/scripts/phase-name-scan --base origin/main

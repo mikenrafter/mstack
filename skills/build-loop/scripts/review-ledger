@@ -107,7 +107,6 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import core_lines  # noqa: E402  (the one line counter, references/line-counts.md)
 
 TIER1_CAP = 3          # rounds per approach before a step-back
 TIER1_TOTAL_CAP = 5    # tier-1 rounds over the whole change
@@ -647,8 +646,13 @@ def measure_fix(led, sha):
     if base is None or not sha or not (repo / ".git").exists():
         return None
     try:
-        total = core_lines.total(core_lines.diff_counts(repo, base["sha"], sha))
-    except RuntimeError as error:
+        result = subprocess.run(["checkset", "core-lines", "--repo", str(repo),
+                                 "--base", base["sha"], "--head", sha, "--json"],
+                                capture_output=True, text=True)
+        if result.returncode:
+            raise RuntimeError(result.stderr.strip() or f"checkset exited {result.returncode}")
+        total = json.loads(result.stdout)["total"]
+    except (OSError, RuntimeError, ValueError, KeyError) as error:
         print(f"warning: fix-round line budget not measured: {error}")
         return None
     # Only findings this fix answers: still open, or marked fixed since the base round. A finding
@@ -658,9 +662,9 @@ def measure_fix(led, sha):
                    and (f["status"] == "open"
                         or (f["status"] == "fixed" and f.get("fixed_round", base["n"]) >= base["n"])))
     allowance = FIX_LINES_PER_FINDING * critical
-    credited = total.credited_core()
-    return {"since": base["sha"], "code": total.code, "comments": total.comments,
-            "body_blanks": total.body_blanks, "docs": total.docs, "other": total.other,
+    credited = total["credited"]
+    return {"since": base["sha"], "code": total["code"], "comments": total["comments"],
+            "body_blanks": total["body_blanks"], "docs": total["docs"], "other": total["other"],
             "credited": credited, "critical": critical,
             "allowance": allowance, "large": credited > allowance}
 

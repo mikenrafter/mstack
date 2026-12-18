@@ -1,10 +1,10 @@
 # build-loop reference: line counts
 
-Every line count in mstack goes through one counter, `scripts/core_lines.py` (owner, 2026-12-17,
-SB 2: "these documentation and density credits should apply to all cases where we are counting
-lines"). Its users: `review-ledger` (fix-round budget), pr-stacks `pr-size` (PR and stack-layer
-caps), `comment-density` and `structure-scan`. A new line count imports it; a second counter is a
-finding.
+Every line count uses [checkset](https://github.com/mikenrafter/checkset), which owns
+`scripts/core_lines.py`. mstack keeps compatibility wrappers for one release; install
+`checkset` on PATH. `review-ledger` calls `checkset core-lines --base A --head B --json`
+for an exact fix interval. PR size, comment density and structure use the same counter.
+A second counter is a finding.
 
 ## What it counts
 
@@ -25,7 +25,8 @@ finding.
 
 All budgets and JSON reports use `Count.credited_core()`. After source credits, subtract up to
 the configured `doc_credit` added documentation lines, floor at zero, then add non-source lines.
-Mstack reads the credit and PR caps from `skills/pr-stacks/limit.json`.
+The credit and PR caps live in [checkset/scripts/pr_size_limits.json](https://github.com/mikenrafter/checkset/blob/main/scripts/pr_size_limits.json).
+Raw counts and credits are reported separately.
 
 Test: 240 code lines, 100 comment lines, 50 added doc lines and 20 config lines count
 160 credited core lines: 240 - 50 - 50 + 20. Documentation cannot offset config lines.

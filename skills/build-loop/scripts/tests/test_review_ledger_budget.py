@@ -63,6 +63,26 @@ class Budget(NoPanel):
     def fix(self):
         return self.ledger.data()["rounds"][-1].get("fix")
 
+    def test_fix_budget_compares_exact_shas_with_head_elsewhere(self):
+        # why: the reviewed SHA may be on another branch; merge-base or HEAD changes its fix budget.
+        # catches: passing only --base to checkset, or resolving a merge-base for the fix interval.
+        self.git("checkout", "-qb", "side")
+        previous = self.grow(5)
+        self.ledger.rnd_ok(previous, CHANGES, "sol", "sonnet")
+        self.git("checkout", "-q", self.sha1)
+        target = self.grow(9, comments=4)
+        (self.repo / "README.md").write_text("doc\n" * 2)
+        (self.repo / "config.json").write_text("row\n" * 3)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "docs and config")
+        target = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", self.sha1)
+        self.ledger.rnd_ok(target, BELOW, "opus", "sonnet")
+        # Previous has 15 code, target 19: four added code - two comment - two doc + three config = 3.
+        self.assertEqual(self.fix(), {"since": previous, "code": 4, "comments": 4,
+                                    "body_blanks": 0, "docs": 2, "other": 3, "credited": 3,
+                                    "critical": 1, "allowance": 200, "large": False})
+
     def test_over_budget_fix_round_is_accepted_and_marked_large(self):
         # why: SB 7 soft cap: an over-budget fix round is recorded with a warning, never refused.
         # catches: a refusal, or a budget that ignores the critical-finding count.

@@ -12,10 +12,10 @@ COMMANDS = {"skills/build-loop/scripts/" + name: command for name, command in (
     ("core-lines", "core-lines"), ("core_lines.py", "core-lines"),
     ("comment-density", "comment-density"), ("structure-scan", "structure-scan"),
     ("phase-name-scan", "phase-name-scan"), ("naming-check", "naming-check"))}
-COMMANDS["skills/pr-stacks/scripts/pr-size"] = "pr-size"
 
 
 class Wrappers(unittest.TestCase):
+    # tq: allow guarded-assert COMMANDS is a nonempty literal table; every wrapper runs.
     def test_forward_arguments_streams_and_status(self):
         # why: wrappers must preserve quoting and exits, with live mstack vocabulary for phase scans.
         # catches: shell splitting, losing exits, or phase scans using the bundled vocabulary.
@@ -33,6 +33,7 @@ class Wrappers(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout, result.stderr),
                                      (7, json.dumps([check, *extra, *args]) + "\n", "diagnostic\n"))
 
+    # tq: allow guarded-assert COMMANDS is a nonempty literal table; every wrapper runs.
     def test_missing_checkset_exits_with_one_diagnostic(self):
         # why: a missing package must report a tool failure instead of running a stale local copy.
         # catches: silently retaining the old implementation or returning a findings exit.

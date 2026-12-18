@@ -1,8 +1,9 @@
 # What pr-size counts
 
-pr-size counts added lines with build-loop's shared line counter (`build-loop/scripts/core_lines.py`;
-rules in build-loop `references/line-counts.md`), from the merge base to HEAD. Two caps, per PR and
-per stack layer (owner, 2026-12-17; numbers and words in `limit.json`):
+pr-size is a compatibility wrapper for `checkset pr-size`, using checkset's shared
+`scripts/core_lines.py` counter. See build-loop `references/line-counts.md` for the rules.
+It measures additions from the merge base to HEAD, with two caps per PR and stack layer.
+The caps live in [checkset/scripts/pr_size_limits.json](https://github.com/mikenrafter/checkset/blob/main/scripts/pr_size_limits.json).
 
 - **Core: 2,000 credited lines.** Added code lines in source files, minus 1 per 2 added comment
   lines, 1 per 3 added blank lines inside a method or class body, and up to 100 added

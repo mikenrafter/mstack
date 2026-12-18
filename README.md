@@ -4,6 +4,10 @@ The skills, helper scripts and research I use to work with coding agents.
 
 mstack is the source for my agent skills and global instructions. The skills are written for my own tools, hosts and habits, so adapt them before you use them. The research keeps dated observations and grades every claim from A (a controlled study) to D (opinion); start with a skill you need, or with the *[research index](research/00-index.md)* for the evidence and its limits. The original 2026-11-12 snapshot is the v0.1.0 release. Agents working in this repository should read *[AGENTS.md](AGENTS.md)* instead of this page.
 
+Portable code checks live in [checkset](https://github.com/mikenrafter/checkset). Install
+checkset on PATH for size, line, density, structure, phase and naming checks. The existing
+mstack script paths forward to it for one compatibility release.
+
 Find executables, installation routes, platform limits and health checks in the [tool inventory](docs/tools.md).
 
 ## How I work with agents
