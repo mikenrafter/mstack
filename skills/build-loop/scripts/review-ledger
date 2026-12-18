@@ -1088,7 +1088,8 @@ def declaration_hotspots(repo, ledger_path=None, current=None):
         return []
     repo = repository_root(repo)
     candidates = set()
-    roots = [repo, default_research(repo)]
+    # Ledgers live in research folders; walking the repository itself took 16 s on edge and found none.
+    roots = [default_research(repo)]
     if current and current.get("research"):
         roots.append(Path(current["research"]))
     for root in filter(None, roots):
