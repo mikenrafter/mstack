@@ -188,7 +188,8 @@ class ReviewLedgerPanels(unittest.TestCase):
         self.server(stall=True)
         start = time.monotonic()
         result = self.record(FIRST)
-        self.assertLess(time.monotonic() - start, 1)
+        # Under 1.5 s still proves the CLI did not wait for the 2 s worker timeout; 1 s failed on a loaded host.
+        self.assertLess(time.monotonic() - start, 1.5)
         self.assertIn("NEXT:", result.stdout)
         self.assertEqual(self.put()[2]["data"]["rounds"][0]["name"], "R1")
         try:
