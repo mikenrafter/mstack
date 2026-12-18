@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import tempfile
+from unittest import mock
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -26,6 +27,9 @@ class Ledger:
     """Drives the CLI against a temp ledger, as an agent would."""
 
     def __init__(self, test, bar=8, extra=(), schema=None):
+        # why: inside a T3 session these variables are set, and each round would start a real
+        # background panel publisher that writes into this temp dir while it is being removed.
+        test.enterContext(mock.patch.dict(os.environ, {k: "" for k in ("T3_PANEL_URL", "T3_THREAD_ID", "T3_PANEL_TOKEN")}))
         self.dir = tempfile.TemporaryDirectory()
         test.addCleanup(self.dir.cleanup)
         self.path = str(Path(self.dir.name) / "ledger.json")
