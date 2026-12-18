@@ -299,7 +299,7 @@ Your [technical-excellence](../skills/technical-excellence/SKILL.md) connects cl
 
 Your [test-quality](../skills/test-quality/SKILL.md) requires independent expectations and mutation checks. That addresses a weakness of exploratory examples: assertions can accidentally bless observed behavior. Preserve your standard when adding inspectable outputs. A generated view and its extractor cannot serve as each other's only oracle.
 
-Your [rg-implement](../skills/rg-implement/SKILL.md) and [build-loop](../skills/build-loop/SKILL.md) specify red tests and verification gates. Example-driven exploration can precede a settled assertion; that differs from the prescribed red-first sequence. Keep exploration explicitly marked as discovery, then run your existing gates once the claim is defined. Views can support reviewers between phases, but they do not establish that those gates are unnecessary.
+Your [build-loop](../skills/build-loop/SKILL.md) specifies red tests and verification gates. Example-driven exploration can precede a settled assertion; that differs from the prescribed red-first sequence. Keep exploration explicitly marked as discovery, then run your existing gates once the claim is defined. Views can support reviewers between phases, but they do not establish that those gates are unnecessary.
 
 Your tea (private source; not included) already preserves otherwise-lost pipeline input. A moldable wrapper could link a command, captured bytes, parsed records, and the question that caused the analysis. Reuse that capture instead of rerunning an expensive operation. Your host rules (private evidence; not included) also favor bounded segments: Nix views must respect host-specific evaluation and resource limits.
 

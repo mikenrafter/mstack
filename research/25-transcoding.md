@@ -9,7 +9,7 @@ Legibility is transcoding. Take something that is costly for an intelligence, a 
 to read, and move it into a form it reads cheaply. Good transcoding uses as many of the reader's
 abilities as help, without overwhelming any of them.
 
-The *[legible core](../README.md#a0)*, a clock, a ledger or a test, is
+The *[legible core](../README.md#ethos)*, a clock, a ledger or a test, is
 the software case. The general case is older. [David Eagleman](https://www.eagleman.com/) calls the slice of the world an
 animal's senses give it its *umwelt*, and people are the animal that widens its umwelt with tools.
 The Cosmos Institute's [Science Needs Scientists](https://blog.cosmos-institute.org/p/science-needs-scientists)

@@ -16,7 +16,7 @@ People call agent work more art than science. I read that as science nobody has 
 
 > Works of art exist as specific examples from a definable probability space which is dependent on the medium! [...] because it's "artistic", it's unfashionable to make a well-defined workspace for stuff like this.
 
-Four ideas run through everything here. **Polymathy**: I read widely, in education technology, psychology, system design, complexity theory, dynamical systems and systems thinking, because the useful idea often comes from another field. **Combinatorial, dialectical understanding**: ideas from those fields get combined and argued against each other until they fit, or one gives way. **Legibility** ([A0](#a0)): make the state of things visible, to agents and to me. **Mastery** ([A0.3](#a0), [A1.2](#a1), [A6](#a6)): own the code I write and the code agents write for me, and keep seeking it in everything else I do. The reading behind all four is in *[Influences](docs/influences.md)*.
+Four ideas run through everything here. **Polymathy**: I read widely, in education technology, psychology, system design, complexity theory, dynamical systems and systems thinking, because the useful idea often comes from another field. **Combinatorial, dialectical understanding**: ideas from those fields get combined and argued against each other until they fit, or one gives way. **Legibility** ([Ethos](#ethos)): make the state of things visible, to agents and to me. **Mastery** ([Mastery](#mastery-from-a-hunch-to-a-mechanism), [A1.2](#a1), [A6](#a6)): own the code I write and the code agents write for me, and keep seeking it in everything else I do. The reading behind all four is in *[Influences](docs/influences.md)*.
 
 <details><summary><h2 id="ethos">Ethos: the ideas under the loop</h2></summary>
 
@@ -30,7 +30,7 @@ Everything in the loop rests on one idea: give agents, and me, a solid core that
 | Judgement: the agent, or me | Reads the core and decides. This is where inference earns its cost. |
 | Reality: users, hardware, other people | Surprises us, and each surprise feeds back into a better core. |
 
-In the diagrams, the cores sit in the Tools lane: agentpace for time, vigil for waiting and budget, the review log for scores, and Test Quest for whether a test proves anything. Each started as something agents kept guessing at; [A9](#a9) lists them all with their write-ups. When a guess is big enough to build a company on, the **[legible-cores](skills/legible-cores/SKILL.md)** skill has the agent raise it with me as one card.
+In the diagrams, the cores sit in the Tools lane: agentpace for time, vigil for waiting and budget, the review log for scores, and Test Quest for whether a test proves anything. Each started as something agents kept guessing at; [Tools](docs/tools.md) lists them all with their write-ups. When a guess is big enough to build a company on, the **[legible-cores](skills/legible-cores/SKILL.md)** skill has the agent raise it with me as one card.
 
 #### Where the picture comes from
 
@@ -458,7 +458,7 @@ Two repo-level overrides keep project vocabulary clean: any word defined in the 
 
 Two budgets bound this work, and one measure says whether it was worth it. Money is tokens, counted against each provider's usage windows by *[vigil](docs/tools/vigil.md)*, plus cloud sandbox hours. Attention is the turns and minutes a feature takes from me. Quality is what the scored review rounds in review-ledger report. [agentpace](https://github.com/mikenrafter/agentpace) times every agent run, which is where the agent-time dots in the build loop come from, and each slice records its size and review rounds so its size limits can be tuned from evidence. Two regular runs turn all of this into something I can read.
 
-A **[retro](skills/retro/SKILL.md)** reads my recent agent sessions and review ledgers, and estimates what each decision cost. The first one covered ten days and about a dozen projects, and its costliest finding was my own habit: adding acceptance criteria after a build had started. Why I put myself through it is in [A0.5](#a0). Each retro also checks every diagram and explainer here against what really happens, and rebuilds the agent times. The **[practice watch](skills/practice-watch/SKILL.md)** runs every Friday. It collects what the engineers I learn from have published, compares it with these skills, and says what, if anything, I should change.
+A **[retro](skills/retro/SKILL.md)** reads my recent agent sessions and review ledgers, and estimates what each decision cost. The first one covered ten days and about a dozen projects, and its costliest finding was my own habit: adding acceptance criteria after a build had started. Why I put myself through it is in [Friction on purpose](#friction-on-purpose-retros-and-friction-bots). Each retro also checks every diagram and explainer here against what really happens, and rebuilds the agent times. The **[practice watch](skills/practice-watch/SKILL.md)** runs every Friday. It collects what the engineers I learn from have published, compares it with these skills, and says what, if anything, I should change.
 
 <details><summary><b>What I have measured so far</b></summary>
 
