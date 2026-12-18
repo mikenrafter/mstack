@@ -30,6 +30,13 @@ Sunday, 09:00-21:00 in America/Denver, the review reminder's timezone. Each id
 has its own done state in vigil; no audit probe is needed. Check headroom with
 `adaptive-hardening` before starting. The reminder authorizes at most lean work.
 
+Before a PR is marked ready, audit the comments it adds or changes (owner,
+2026-12-17). Fix findings in those comments in the PR itself; report findings
+in older comments. Record the run under `comment-audit/` like a weekly one.
+Run `review-maintenance ensure` for each repository you start working in.
+Test: every repository with commits in the last 14 days has a
+`comment-audit-<key>` reminder and an audit report at most 8 days old.
+
 ## 2. Classify every comment
 
 | Class | Action |

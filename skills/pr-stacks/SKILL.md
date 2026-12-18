@@ -185,10 +185,9 @@ required sections, their order and drafting prompts. Copy it when the project
 has no template.
 
 Keep the user outcome, why, journey summary, door explanation and known limits
-open. Give the header lines a plain gloss. Remove the first-line draft reason
-when marking the PR ready. Use compact impact rows when they help review. For a change with meaningful
-rollback risk, name the shared paths affected, the symptom that triggers
-rollback, and the steps to roll back or recover.
+open. Give the header lines a plain gloss. Before marking the PR ready, run
+`comment-audit` on its comments and remove the first-line draft reason. Add compact impact rows if they help review. For a risky
+change, name the shared paths affected, what triggers rollback, and how to roll back or recover.
 
 Put captioned screenshots or GIFs under Media for UI changes. Identify the
 build, capture method and synthetic data where relevant. When missing and zero
