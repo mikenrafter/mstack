@@ -10,8 +10,7 @@ finding.
 
 - **Paths**, first match wins: fixture data (never counted), test file (its code lines are test
   SLOC), generated file or catalogue (never counted), documentation (added lines; deleted lines earn nothing), source
-  (line by line), anything else (pr-size counts its non-blank lines as core; the review budget
-  ignores it).
+  (line by line), anything else (non-blank added lines count in every budget).
 - **Lines** in a source file: code, comment or blank; a blank line is in a body when it sits inside
   a method or class. Co-located tests (a Rust `#[cfg(test)]` item, Python doctest lines) are test
   lines.
@@ -24,13 +23,19 @@ finding.
   Python uses `def`/`class` indentation; docstrings are comments. Shell and Nix use `#` comments and
   have no bodies. Other files count every non-blank line as code.
 
-Test: a fix adding 240 code lines and 100 comment lines counts 190 credited core lines.
+All budgets and JSON reports use `Count.credited_core()`. After source credits, subtract up to
+the configured `doc_credit` added documentation lines, floor at zero, then add non-source lines.
+Mstack reads the credit and PR caps from `skills/pr-stacks/limit.json`.
+
+Test: 240 code lines, 100 comment lines, 50 added doc lines and 20 config lines count
+160 credited core lines: 240 - 50 - 50 + 20. Documentation cannot offset config lines.
 
 ## Fix-round budget (review-ledger, schema 2)
 
 A fix round is the change between a round and the one before it in the same phase and approach.
 It may add 200 credited core lines per critical finding it answers: open or fixed findings of
-severity blocker or should that are not `needed for bar: no`. Tests, fixtures and docs are free.
+severity blocker or should that are not `needed for bar: no`. Tests, fixtures and generated files add no core lines. Added docs earn the shared capped credit;
+non-source additions count in full.
 
 - **Soft cap** (owner, SB 7): an over-budget round is recorded with a warning, never refused. It
   is **large**, and that review ends one round early ("which then ends that particular set of

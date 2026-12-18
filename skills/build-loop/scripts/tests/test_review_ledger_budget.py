@@ -124,6 +124,18 @@ class Budget(NoPanel):
         self.assertEqual((fix["credited"], fix["large"]), (160, False))
         self.assertEqual((fix["docs"], fix["other"]), (50, 20))
 
+    def test_config_additions_can_make_a_fix_large(self):
+        # why: counting config must also affect the warning and shortened review schedule.
+        # catches: credited includes config but large still compares the source-only total.
+        self.ledger.rnd_ok(self.sha1, CHANGES, "sol", "sonnet")
+        self.grow(190)
+        (self.repo / "settings.json").write_text("entry\n" * 20)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "config")
+        self.assertIn("fable", self.ledger.nxt())
+        self.ledger.rnd_ok(self.git("rev-parse", "HEAD"), BELOW, "fable", "sonnet")
+        self.assertEqual((self.fix()["credited"], self.fix()["large"]), (210, True))
+
     def test_large_review_ends_one_round_early(self):
         # why: C: step-back after 2 rounds on an approach, post-pivot rounds 3-4, STOP-STUCK after 4.
         self.ledger.rnd_ok(self.sha1, CHANGES, "sol", "sonnet")

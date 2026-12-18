@@ -658,9 +658,11 @@ def measure_fix(led, sha):
                    and (f["status"] == "open"
                         or (f["status"] == "fixed" and f.get("fixed_round", base["n"]) >= base["n"])))
     allowance = FIX_LINES_PER_FINDING * critical
+    credited = total.credited_core()
     return {"since": base["sha"], "code": total.code, "comments": total.comments,
-            "body_blanks": total.body_blanks, "credited": total.credited, "critical": critical,
-            "allowance": allowance, "large": total.credited > allowance}
+            "body_blanks": total.body_blanks, "docs": total.docs, "other": total.other,
+            "credited": credited, "critical": critical,
+            "allowance": allowance, "large": credited > allowance}
 
 
 def fix_note(fix):
