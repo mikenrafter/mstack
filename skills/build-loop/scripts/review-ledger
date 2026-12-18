@@ -1078,6 +1078,22 @@ def repository_root(repo):
     return path
 
 
+LEDGER_SKIP_DIRS = {".git", "node_modules", ".dart_tool", "build", "nix", "result", "__pycache__", ".venv"}
+LEDGER_MAX_DEPTH = 6
+
+
+def find_ledgers(root):
+    """Ledger files under a research folder, without walking build trees or vendored stores."""
+    root = Path(root)
+    found = set()
+    for here, dirs, files in os.walk(root):
+        depth = len(Path(here).relative_to(root).parts)
+        dirs[:] = [] if depth >= LEDGER_MAX_DEPTH else [d for d in dirs if d not in LEDGER_SKIP_DIRS]
+        found.update(Path(here, name).resolve() for name in files
+                     if "ledger" in name and name.endswith(".json"))
+    return found
+
+
 def declaration_hotspots(repo, ledger_path=None, current=None):
     """Rank changed declarations across all discovered ledgers for one repo.
 
@@ -1094,7 +1110,7 @@ def declaration_hotspots(repo, ledger_path=None, current=None):
         roots.append(Path(current["research"]))
     for root in filter(None, roots):
         if root.is_dir():
-            candidates.update(path.resolve() for path in root.rglob("*ledger*.json"))
+            candidates.update(find_ledgers(root))
     selected = Path(ledger_path).resolve() if ledger_path else None
     if selected:
         candidates.add(selected)
