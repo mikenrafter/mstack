@@ -14,9 +14,7 @@ description: >-
 
 Use Codex for every role on owner request or when Vigil reports **2% or less** of Claude’s weekly budget. Send a defaulted confirmation; keep working. Read `references/codex-only.md` fully to switch, review and clear this mode.
 
-**After compaction:** reread this skill, `vigil` and the current phase reference. Rearm the hold and background keepalive for work in flight (§10).
-
-Section numbers are stable.
+**After compaction:** reread this skill, `vigil` and the phase reference. Rearm the hold and background keepalive for work in flight (§10).
 
 **Companions**
 
@@ -148,6 +146,8 @@ bots get triaged (§6e). **Read `references/review.md` and
 `scripts/review-ledger`.
 
 Stages: pilot → structural → hardening. Pilots use agreed bars, round-2 Fable and owner approval; see `scoping.md`, `stages.md`. Integration branches the owner runs need structural review; upstream PRs and project releases need hardening.
+
+Hotspots: `review-ledger hotspots --repo DIR`; briefs include three.
 
 After two rounds finding defects in one mechanism, follow `review-v2.md` Step-back for the independent oracle.
 

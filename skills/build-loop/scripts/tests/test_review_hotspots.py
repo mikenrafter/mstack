@@ -38,8 +38,8 @@ class Hotspots(unittest.TestCase):
 
     def test_repo_ranking_counts_rounds_not_duplicate_rows_and_filters_repo(self):
         # why: brittle code repeats across ledgers; duplicate rows must not inflate round counts.
-        # catches: scanning only the selected ledger, counting rows, or mixing repositories.
-        self.ledger('early.ledger.json', [{'n': 1, 'date': '2026-12-01', 'changed_decls': [DECL, DECL]},
+        # catches: missing conventional ledger filenames. [patch: skills/build-loop/scripts/tests/mutations/hotspots-names.patch]
+        self.ledger('early-review-ledger.json', [{'n': 1, 'date': '2026-12-01', 'changed_decls': [DECL, DECL]},
                                          {'n': 2, 'date': '2026-12-02'}])
         selected = self.ledger('later.ledger.json', [
             {'n': 3, 'date': '2026-12-03', 'changed_decls': [dict(DECL, added=4, deleted=0),
@@ -106,3 +106,29 @@ class Hotspots(unittest.TestCase):
         self.assertEqual(output.getvalue().count('warning:'), 1)
         path = self.ledger('old.ledger.json', [{'n': 1}])
         self.assertEqual(self.call('hotspots', '--ledger', path, '--json'), '[]\n')
+
+    def test_malformed_optional_history_is_skipped_without_hiding_valid_rows(self):
+        # why: one corrupt optional row must not make repo history or briefs unreadable.
+        # catches: accepting arbitrary JSON shapes as declaration records or round lists.
+        self.ledger('valid.ledger.json', [{'n': 1, 'changed_decls': [DECL,
+            dict(DECL, kind=[]), dict(DECL, added=True), dict(DECL, deleted=-1)]}])
+        self.ledger('bad.ledger.json', None)
+        rows = json.loads(self.call('hotspots', '--repo', self.repo, '--json'))
+        self.assertEqual(rows, [dict(path='lib/a.py', kind='method', name='A.read',
+                                     rounds=1, lines=3, last='1')])
+
+    def test_linked_worktree_ledger_belongs_to_the_main_repository(self):
+        # why: review rounds from separate worktrees must contribute to the project's history.
+        # catches: comparing checkout paths rather than shared repository identity.
+        import subprocess
+        subprocess.run(['git', '-C', str(self.repo), 'init', '-q'], check=True, capture_output=True)
+        subprocess.run(['git', '-C', str(self.repo), '-c', 'user.name=Fixture',
+                        '-c', 'user.email=fixture@example.invalid', 'commit', '--allow-empty',
+                        '-qm', 'base'], check=True, capture_output=True)
+        worktree = self.root / 'repo.worktrees' / 'review'
+        subprocess.run(['git', '-C', str(self.repo), 'worktree', 'add', '-qb', 'review', str(worktree)],
+                       check=True, capture_output=True)
+        self.ledger('worktree-review-ledger.json', [{'n': 4, 'changed_decls': [DECL]}], worktree)
+        rows = json.loads(self.call('hotspots', '--repo', self.repo, '--json'))
+        self.assertEqual(rows, [dict(path='lib/a.py', kind='method', name='A.read',
+                                     rounds=1, lines=3, last='4')])

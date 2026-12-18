@@ -663,7 +663,20 @@ def measure_fix(led, sha):
                         or (f["status"] == "fixed" and f.get("fixed_round", base["n"]) >= base["n"])))
     allowance = FIX_LINES_PER_FINDING * critical
     credited = total["credited"]
-    return {"since": base["sha"], "code": total["code"], "comments": total["comments"],
+    declarations = None
+    try:
+        result = subprocess.run(["checkset", "changed-decls", "--repo", str(repo),
+                                 "--base", base["sha"], "--head", sha, "--json"],
+                                capture_output=True, text=True)
+        if result.returncode:
+            raise RuntimeError(result.stderr.strip() or f"checkset exited {result.returncode}")
+        declarations = json.loads(result.stdout)
+        if not isinstance(declarations, list) or not all(valid_declaration(d) for d in declarations):
+            raise ValueError("changed-decls returned invalid declarations")
+    except (OSError, RuntimeError, ValueError) as error:
+        print(f"warning: fix-round declarations not measured: {error}")
+    return {**({"changed_decls": declarations} if declarations is not None else {}),
+            "since": base["sha"], "code": total["code"], "comments": total["comments"],
             "body_blanks": total["body_blanks"], "docs": total["docs"], "other": total["other"],
             "credited": credited, "critical": critical,
             "allowance": allowance, "large": credited > allowance}
@@ -915,7 +928,7 @@ def ledger_lines(led):
 FABLE_BOLD = ("Fuck me up, fam. Balls to the wall: say what you actually think, torch a wrong approach, and say ship it when it is good enough. No hedging, no asking permission.")
 
 
-def brief(led):
+def brief(led, ledger_path=None):
     """The brief for the next step. Briefs that go to Fable start with FABLE_BOLD (owner, 2026-11-13)."""
     step, why = next_step(led)
     text = _brief(led, step, why)
@@ -925,12 +938,16 @@ def brief(led):
     if contracts and step == "ROUND":
         text += ("\nContracts outside the diff (the change relies on these; check them):\n"
                  + "\n".join(f"- {c}" for c in contracts))
+    hotspots = declaration_hotspots(led.get("repo"), ledger_path=ledger_path, current=led)
     if context:
         text += "\nReview focus (weighting; report serious concerns even outside these priorities):\n" + "\n".join(
             f"{k}: " + ("; ".join(context[k]) or "none") for k in CONTEXT_FIELDS)
     if step == "ARGUE":
         text = (f"Discuss round {pending['n']} with {pending['reviewer']}. Record distinct "
                 "Orchestrator: and Reviewer: sections with the question and answer.\n" + text)
+    if hotspots:
+        text += "\nReview hotspots (changed review rounds):\n" + "\n".join(
+            hotspot_line(row) for row in hotspots[:3])
     to_fable = (step == "NIT-CULL"
                 or (step == "ROUND" and "reviewer: fable" in why)
                 or (step == "STEP-BACK" and phase_rounds(led)[-1]["reviewer"].lower() == "fable"))
@@ -1038,6 +1055,116 @@ def default_research(repo):
     r = Path(repo).resolve()
     side = r.parent / (r.name + ".research")
     return side if side.is_dir() else None
+
+
+def valid_declaration(row):
+    return (isinstance(row, dict) and row.get("kind") in ("class", "method")
+            and all(isinstance(row.get(key), str) and row[key] for key in ("path", "name"))
+            and all(type(row.get(key)) is int and row[key] >= 0 for key in ("added", "deleted")))
+
+
+def repository_root(repo):
+    """Identify linked checkouts by their shared Git directory, including retired worktrees."""
+    path = Path(repo).resolve()
+    if (path / ".git").exists():
+        common = git_lines(str(path), "rev-parse", "--path-format=absolute", "--git-common-dir")
+        if common and Path(common[0]).name == ".git":
+            return Path(common[0]).parent
+    for parent in path.parents:
+        if parent.name.endswith(".worktrees"):
+            main = parent.with_name(parent.name.removesuffix(".worktrees"))
+            if (main / ".git").is_dir():
+                return main
+    return path
+
+
+def declaration_hotspots(repo, ledger_path=None, current=None):
+    """Rank changed declarations across all discovered ledgers for one repo.
+
+    Historical rounds without changed_decls contribute nothing. Each declaration
+    counts once per round. Classes and methods retain their overlapping spans.
+    """
+    if not repo:
+        return []
+    repo = repository_root(repo)
+    candidates = set()
+    roots = [repo, default_research(repo)]
+    if current and current.get("research"):
+        roots.append(Path(current["research"]))
+    for root in filter(None, roots):
+        if root.is_dir():
+            candidates.update(path.resolve() for path in root.rglob("*ledger*.json"))
+    selected = Path(ledger_path).resolve() if ledger_path else None
+    if selected:
+        candidates.add(selected)
+        candidates.update(path.resolve() for path in selected.parent.glob("*ledger*.json"))
+    histories = []
+    for path in sorted(candidates):
+        try:
+            led = current if path == selected and current is not None else json.loads(path.read_text())
+            if not isinstance(led, dict) or not led.get("repo") or repository_root(led["repo"]) != repo:
+                continue
+            histories.append((path, led))
+        except (OSError, ValueError, TypeError):
+            continue
+    if current is not None and selected is None and not any(led == current for _, led in histories):
+        # Direct brief callers supply the in-memory ledger, which may not have a path.
+        histories.append((Path(""), current))
+    totals, latest = {}, {}
+    for path, led in histories:
+        rounds = led.get("rounds", [])
+        if not isinstance(rounds, list):
+            continue
+        for index, review in enumerate(rounds):
+            if not isinstance(review, dict):
+                continue
+            unique = {}
+            declarations = review.get("changed_decls")
+            if not isinstance(declarations, list):
+                continue
+            for declaration in declarations:
+                if valid_declaration(declaration):
+                    key = tuple(declaration[k] for k in ("path", "kind", "name"))
+                    unique[key] = declaration
+            for key, declaration in unique.items():
+                row = totals.setdefault(key, {k: declaration[k] for k in ("path", "kind", "name")})
+                row["rounds"] = row.get("rounds", 0) + 1
+                row["lines"] = row.get("lines", 0) + declaration["added"] + declaration["deleted"]
+                date = review.get("date") or datetime.datetime.fromtimestamp(
+                    path.stat().st_mtime if path.is_file() else 0, datetime.timezone.utc).isoformat()
+                order = (date, str(path), index)
+                if key not in latest or order > latest[key]:
+                    latest[key] = order
+                    row["last"] = str(review.get("n", index + 1))
+    return sorted(totals.values(), key=lambda row: (-row["rounds"], -row["lines"],
+                                                   row["path"], row["name"], row["kind"]))
+
+
+def hotspot_line(row):
+    return (f"{row['path']}:{row['name']}  rounds={row['rounds']}  "
+            f"lines={row['lines']}  last={row['last']}")
+
+
+def positive_count(value):
+    count = int(value)
+    if count < 1:
+        raise argparse.ArgumentTypeError("--top must be positive")
+    return count
+
+
+def cmd_hotspots(a):
+    path = a.hotspot_ledger or a.ledger
+    if a.repo and path:
+        sys.exit(_refuse("choose --ledger or --repo for hotspots"))
+    if not a.repo and not path:
+        sys.exit(_refuse("hotspots needs --ledger PATH or --repo DIR"))
+    led = load(path) if path else None
+    rows = declaration_hotspots(a.repo or led["repo"], ledger_path=path, current=led)[:a.top]
+    if a.json:
+        print(json.dumps(rows, sort_keys=True))
+    else:
+        for row in rows:
+            print(hotspot_line(row))
 
 
 def recent_ledgers(research, skip):
@@ -1423,7 +1550,7 @@ def cmd_init(a):
     if capped:
         print(f"warning: --bar 10 applies to {', '.join(c for c in touched if c not in capped)} only; "
               f"{', '.join(capped)} capped at 9 (10 needs a peak, an owner floor or --bar-reason)")
-    led = {"schema": 2, "repo": a.repo, "base": a.base, "bar": bar, "bar_suggested": suggested, "bar_reasons": reasons,
+    led = {"schema": 2, "repo": a.repo, "research": str(research) if research else None, "base": a.base, "bar": bar, "bar_suggested": suggested, "bar_reasons": reasons,
            "categories": a.category or [], "intent": a.intent, "out_of_scope": a.out_of_scope,
            "checks": a.checks, "threat_model": tm["text"], "threat_model_status": tm["status"],
            "threat_facts": facts, "threat_model_path": str(tm["path"]) if tm["path"] else None,
@@ -1807,6 +1934,7 @@ def cmd_round(a):
         if pilot_phase(led) and a.tier == 2:
             sys.exit(_refuse("pilot reviews use tier 1, with Fable at round 2; no tier-2 bypass"))
     fix = measure_fix(led, a.sha)
+    declarations = fix.pop("changed_decls", None) if fix else None
     number = sum(r["tier"] == 1 for r in phase_rounds(led)) + 1
     if fix and a.tier == 1:
         mark_large(led, fix, number)  # before the reviewer check: a large fix moves Fable to round 2
@@ -1860,7 +1988,10 @@ def cmd_round(a):
                           **({"scores": scores} if scores else {}),
                           **({"author": authors} if authors else {}),
                           **({"comment_fixups": fixups} if fixups else {}),
-                          **({"fix": fix} if fix else {})})
+                          **({"fix": fix} if fix else {}),
+                          **({"changed_decls": declarations,
+                              "date": datetime.datetime.now(datetime.timezone.utc).isoformat()}
+                             if declarations is not None else {})})
     if led.get("schema") == 2:
         led["authors"] = sorted({author for r in led["rounds"] for author in authors_of(r)})
     for fid, st, why in resolutions:
@@ -2042,7 +2173,8 @@ def cmd_owner_ok(a):
 
 
 def cmd_brief(a):
-    text = brief(load(a.ledger))
+    led = load(a.ledger)
+    text = brief(led, ledger_path=a.ledger)
     if a.model:
         command = [sys.executable, str(Path(__file__).with_name("review-profile")), a.model, "--role", "reviewer", "--mask-only"]
         if a.family:
@@ -2186,8 +2318,14 @@ def cmd_threat_model(a):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("-l", "--ledger", required=True)
+    p.add_argument("-l", "--ledger")
     sub = p.add_subparsers(dest="cmd", required=True)
+    h = sub.add_parser("hotspots")
+    scope = h.add_mutually_exclusive_group()
+    scope.add_argument("--ledger", dest="hotspot_ledger")
+    scope.add_argument("--repo")
+    h.add_argument("--top", type=positive_count, default=5)
+    h.add_argument("--json", action="store_true")
     i = sub.add_parser("init")
     i.add_argument("--repo", required=True)
     i.add_argument("--base", required=True)
@@ -2260,7 +2398,9 @@ def main(argv=None):
     sub.add_parser("threat-model").add_argument("--confirm", action="store_true",
                                                 help="the owner confirmed an inferred model")
     a = p.parse_args(argv)
-    {"context": cmd_context, "implementation-check": cmd_implementation_check,
+    if a.cmd != "hotspots" and not a.ledger:
+        p.error("-l/--ledger is required")
+    {"hotspots": cmd_hotspots, "context": cmd_context, "implementation-check": cmd_implementation_check,
      "plan": cmd_plan, "plan-answer": cmd_plan_answer,
      "plan-status": cmd_plan_status, "init": cmd_init, "round": cmd_round, "html": cmd_html, "outcome": cmd_outcome, "checkpoint": cmd_flag,
      "new-approach": cmd_flag, "next": cmd_next, "brief": cmd_brief, "status": cmd_status,

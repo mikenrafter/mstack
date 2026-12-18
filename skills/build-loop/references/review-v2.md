@@ -1,8 +1,7 @@
 # build-loop reference: review schedule v2 (§6)
 
-Applies to ledgers with `"schema": 2` (every new `init`). `review.md` has the
-shared rules (score and bar, stashes, briefs, checkpoint, answering); this file
-has who reviews which round and the commands that enforce it.
+Schema-2 schedules; `review.md` covers shared rules for scores, bars, stashes,
+briefs, checkpoints and answering.
 
 ## Schema 2 and legacy ledgers
 
@@ -169,3 +168,6 @@ $RL -l $LED cull --reply reply.txt
 $RL -l $LED outcome N1 fixed|declined --evidence "..."
 $RL -l $LED next    # ROUND | ARGUE | STEP-BACK | CHECKPOINT | NIT-CULL | FIX-KEPT: <ids> | STOP-AGREED | STOP-STUCK
 ```
+
+
+Read [Declaration hotspots](hotspots.md) in full for changed-declaration history, repository ranking and brief context.

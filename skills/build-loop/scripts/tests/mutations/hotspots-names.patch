@@ -1,0 +1,11 @@
+--- a/skills/build-loop/scripts/review-ledger
++++ b/skills/build-loop/scripts/review-ledger
+@@ -1078,7 +1078,7 @@
+         roots.append(Path(current["research"]))
+     for root in filter(None, roots):
+         if root.is_dir():
+-            candidates.update(path.resolve() for path in root.rglob("*ledger*.json"))
++            candidates.update(path.resolve() for path in root.rglob("*.ledger.json"))
+     selected = Path(ledger_path).resolve() if ledger_path else None
+     if selected:
+         candidates.add(selected)
