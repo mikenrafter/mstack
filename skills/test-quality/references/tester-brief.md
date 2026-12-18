@@ -30,12 +30,14 @@ techniques?", 2026). The steers push against those defaults. The references hold
 1. Map risk before the first test. Use code mechanics (byte layout, ordering, time and zones,
    concurrency, state machines, parsing, boundaries), fix history, and ownership that crosses a module or
    process boundary. History alone misses things: a queue lock with no fix commits had no real test.
+   For a bug fix, first ask which existing test should have caught it, and extend that one.
 2. Launch with few tests. Spend most of the budget on the top risk areas and little elsewhere. Every test
    past the budget says why it is worth its cost (SKILL.md, launch budget).
 3. Each risk-focused test records four things: the production entry point, the plausible fault, the input
    that exposes it, and an oracle independent of the code.
 4. Test through the seam the user hits, with shipped defaults. A pure helper with zero production
-   callers proves nothing about the product.
+   callers proves nothing about the product. A test that needs production code written only for it is
+   aimed at the wrong seam.
 5. Spend tests on essential complexity, the complexity the problem demands. Flag accidental complexity,
    which comes from our own design, for removal instead of testing around it.
 

@@ -36,3 +36,11 @@ places; check these first:
 
 Fix history is a useful prior, not a sufficient one: the queue lock had no fix commits. Ownership crossing a
 module or process boundary was the stronger risk signal.
+
+## Deleting a test
+
+A deletion (not a rewrite) shows four things in the change: why the test is redundant or wrong, the
+test that still holds its claim (file:line), that no mutant it killed survives without it, and a green
+run after removal. Never delete a test that guards a written invariant or a public contract; rewrite
+it instead. When the evidence is thin, keep the test: a kept useless test costs run time, a deleted
+only guard costs a production bug. Adapted from AsyrafHussin/agent-skills test-slop (MIT).
