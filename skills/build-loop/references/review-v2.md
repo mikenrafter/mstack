@@ -38,7 +38,7 @@ In [Codex-only mode](../SKILL.md#codex-only-mode), fill these reviewer slots wit
 | 3 | Fable (`--reviewer fable`) | CHECKPOINT, NIT-CULL, FIX-KEPT, STOP-AGREED | ARGUE, then STEP-BACK |
 | 4-5 (after a pivot) | Sol, Opus or Neon | same as round 3 | ARGUE (round 4), then next round; STOP-STUCK after round 5 (the owner decides) |
 
-Fix rounds use PR-size credits and additions. Large fixes shorten reviews one round; read
+Fixes use PR-size credits and additions. Large fixes shorten reviews one round; read
 [line-counts](line-counts.md) in full.
 
 **Budget-routed Codex.** Before dispatching rounds 4–5, check Claude's
