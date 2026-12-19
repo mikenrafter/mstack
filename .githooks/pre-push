@@ -19,6 +19,18 @@ if git -C "$root" rev-parse -q --verify origin/main >/dev/null; then
   checkset ref-pointers --repo "$root" --base origin/main ||
     { echo "pre-push: reference pointers above need fixing; push blocked" >&2; exit 1; }
 fi
+# A check that could not run reports inconclusive, never pass or fail (owner, 2026-12-18).
+if git -C "$root" rev-parse -q --verify HEAD >/dev/null; then
+  scan=$(pattern-core scan "$root" --rev HEAD --lang python --format json 2>/dev/null) ||
+    { echo "pre-push: inconclusive: pattern-core scan failed, so broad handlers were not checked. Push blocked" >&2; exit 1; }
+  verdicts=$(printf '%s' "$scan" | python3 -I -c 'import json, sys
+for m in json.load(sys.stdin)["matches"]:
+    if m["pattern_id"] == "failure.unknown-as-verdict":
+        print(m["path"], m["line"], sep=":")') ||
+    { echo "pre-push: inconclusive: could not read the pattern-core scan. Push blocked" >&2; exit 1; }
+  [ -z "$verdicts" ] || { printf '%s\n' "$verdicts" >&2
+    echo "pre-push: a broad error handler returns pass or fail; report inconclusive with the reason. Push blocked" >&2; exit 1; }
+fi
 dirs=${MSTACK_PREPUSH_TEST_DIRS:-"skills/build-loop/scripts/tests skills/pr-stacks/scripts/tests skills/capable-hosts/scripts/tests bin/tests"}
 for d in $dirs; do
   if ! (cd "$root" && python3 -I -m unittest discover -s "$d" >/tmp/mstack-prepush.$$ 2>&1); then

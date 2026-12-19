@@ -72,6 +72,22 @@ class PrePush(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn("references/rules.md", done.stdout)
 
+    def test_a_verdict_from_a_broad_handler_blocks_the_push(self):
+        # WHY: owner, 2026-12-18: a check that could not run reports inconclusive, never pass or fail.
+        # catches: a hook that skips pattern-core's failure.unknown-as-verdict
+        with tempfile.TemporaryDirectory() as d:
+            git = lambda *a: subprocess.run(["git", "-C", d, *a], check=True, capture_output=True)
+            git("init", "-q")
+            (Path(d) / "t").mkdir()
+            (Path(d) / "t" / "test_x.py").write_text("import unittest\nclass T(unittest.TestCase):\n    def test_x(self): pass\n")
+            (Path(d) / "check.py").write_text("def ok():\n    try:\n        probe()\n    except OSError:\n        return True\n")
+            git("add", "-A")
+            git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "c")
+            env = dict(os.environ, MSTACK_PREPUSH_TEST_DIRS="t")
+            done = subprocess.run([str(HOOK)], cwd=d, env=env, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("check.py:4", done.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

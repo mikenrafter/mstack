@@ -30,6 +30,12 @@ keeps making models better, but a person or model that can't see the state
 of things still guesses, the same as before. A core that shows the state
 keeps paying off however smart the reader gets.
 
+A core that cannot measure says so. It reports a third result, inconclusive, with the reason (exit 3
+by convention), never a pass or a fail (owner adopted, 2026-12-18). On December 4, `fetch` lost 193
+items and reported one failure. On December 18, 0 of 27 runs carried an estimate, and nothing
+flagged it. pattern-core's `failure.unknown-as-verdict` flags the usual slip, a broad error handler
+that returns a verdict, and mstack's pre-push blocks a push that contains one.
+
 The owner's own run of these:
 
 | Blind spot | Core |
