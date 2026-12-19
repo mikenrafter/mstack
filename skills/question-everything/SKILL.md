@@ -45,7 +45,10 @@ numbered, each with your recommended answer and its confidence (high,
 medium, low), so the user can answer in a word. For anything below high,
 say what would change it. Find facts yourself (grep, read, or a fresh
 subagent); never ask the user what the code can tell you. Decisions are the
-user's.
+user's. When research that a decision waits on comes back, put its findings
+in the next round as a question with your recommendation, and record the
+decision only after the owner answers; a finding never enters "decisions so
+far" on its own (after Pocock skills #1620).
 
 **Disagree with evidence.** When an answer conflicts with the code, a doc,
 the glossary, an ADR or an earlier answer, say so in your next message: quote
