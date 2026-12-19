@@ -40,6 +40,24 @@ Terms used across mstack whose meaning an agent cannot guess from the word. When
 
 **Ergodic boundary (mstack).** The line between mstack's core and the world around it (owner, 2026-12-03). Inside: the mstack repository and its installed copies, the records it writes, the tools built for it (vigil, agentpace, Test Quest, Review Automata; each draws its own boundary at the tool), and our observations of and responses to anything outside. Outside, and so residual: models and providers (their quirks included), harnesses, upstream projects, hosts and services, the owner and other people. Classify a stressor by where the change starts. Sampling a residual stressor gives it a case, so it is not purely theoretical; it never makes it inside. A purely theoretical residue gets a response only when the response is cheap (`mstack.research/unified-fields/mstack-boundary-draft.md`).
 
+**Pure and impure engineering.** Two ends of one dial (Sean Goedecke, "Pure and Impure
+Engineering"; owner adopted, 2026-12-18). The pure end proves and seals: proofs, Truss, Bend,
+concern bars 9 and 10, holdouts. The impure end ships into what exists: small-change, pilots,
+sloptimize. A project starts impure, as a pilot, to surface unknown unknowns, and moves toward pure
+through hardening. Practice watch tags items by where they sit on the dial.
+
+**Pilot, not MVP.** The first impure build of a project is a pilot. Never call it an MVP (owner,
+2026-12-18: "MVP is a term with historical baggage inside of the software industry, and it's one
+that gets overused by certain people I know").
+
+**Minimum necessary caller context.** How much a caller must know to use something correctly; less
+is better, and it is the measure to optimize rather than how fast the thing was to write (owner
+adopted, 2026-12-18). Rust's `Drop` asks the caller to know nothing, Zig's `defer` asks every call
+site. Owner's example: a feature built as a series of handlers the invoker had to call correctly,
+instead of a base class callers use simply, "drastically increased the size of the abstraction in
+the interface and made the callers need to know a large amount". The structure concern scores it
+as p80 caller knowledge; pattern-core treats it as a trait a family of patterns shares.
+
 **Temporary backlog.** The private backlog in the research sidecar (`mstack.research/readwise/<date>/backlog.md`), not in this repository and not in `/tmp`. "Temporary" means it will move to a permanent home later.
 
 **Research sidecar.** `<project>.research/`, the private directory beside a repository for research, retros, mock-ups and sealed holdouts. It is never pushed with the repository.

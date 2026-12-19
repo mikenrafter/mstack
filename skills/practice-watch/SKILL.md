@@ -87,7 +87,7 @@ plain prose, a URL and date per claim, an evidence grade A to D, and
   list each unread or partially read item and give the portion read
   (timestamps, chunks out of the total, or sections);
 - the verdict: **adopt**, **try** (name the experiment and what to measure),
-  **watch**, or **skip**;
+  **watch**, or **skip**, and where it sits on the pure–impure dial;
 - for adopt and try, the mstack skill or file it changes and the edit in one
   line;
 - where it conflicts with an existing skill, say which rule and who has the
@@ -127,9 +127,9 @@ lists only the rows that moved, are new, or gained evidence:
   - **Hold:** evidence against widening it, with what would reopen the question.
 - **Cited enthusiasm alone earns only Assess.** A blip's source quality (grade A to D) and
   local confidence stay separate.
-- **First blips:** a Joshi-style recovery DSL (Assess), the Sol receipt check (Assess), and
-  the hedge trial (Trial). Their sources are in
-  `~/Documents/repos/mstack.research/unified-fields/`.
+
+Add a **Cut** part: propose deleting skill text nobody needed; read
+[Cut pass](references/cut-pass.md) first.
 
 Then end with a ranked list of at most five proposed changes. Open nothing
 upstream (`no-unsolicited-upstream`). The owner approves each change before

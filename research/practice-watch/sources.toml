@@ -41,7 +41,7 @@ sources = [
 [[person]]
 name = "Lauren Tan (poteto)"
 slug = "poteto"
-why = "pstack / poteto-mode at Cursor: comment-sicko, verification skills, decision trail"
+why = "pstack / poteto-mode (cursor/plugins): comment-sicko, verification skills, decision trail; Poteto Pyramid (constraints over prose). Listed at SpaceXSI and working on Grok Bot as of 2026-12 (updated 2026-12-18 by owner approval; role unverified)"
 sources = [
   { kind = "github_repo", url = "cursor/plugins", path = "pstack" },
   { kind = "github_repo", url = "poteto/verification-skill-example" },
@@ -203,6 +203,7 @@ slug = "obra"
 why = "Industry pulse on agent skills; read for awareness only, not its testing advice (owner trusts Dan Luu's evidence there)"
 sources = [
   { kind = "github_repo", url = "obra/superpowers", notes = "added 2026-12-02 by owner request: pulse only" },
+  { kind = "feed", url = "https://blog.fsck.com/feed/feed.xml", notes = "added 2026-12-18 by owner approval: Jesse Vincent's blog (caught The Mentor, 2026-12-16); pulse only" },
 ]
 
 [[person]]
@@ -227,4 +228,21 @@ sources = [
   { kind = "page", url = "https://www.warp.dev/blog", notes = "Company, product and engineering posts" },
   { kind = "page", url = "https://www.warp.dev/events", notes = "Webinars and technical demonstrations" },
   { kind = "page", url = "https://docs.warp.dev/changelog/2026/", notes = "2026 release notes; check the year path at rollover" },
+  { kind = "github_repo", url = "warpdotdev/open-factory-spec", notes = "added 2026-12-18 by owner approval: Open Factory Spec, declarative spec for software factories (created 2026-12-09)" },
+]
+
+[[person]]
+name = "Sean Goedecke"
+slug = "goedecke"
+why = "Pure and impure engineering as one dial; shipping inside big-company codebases (owner adopted the dial and the source, 2026-12-18)"
+sources = [
+  { kind = "feed", url = "https://www.seangoedecke.com/rss.xml", notes = "added 2026-12-19 by owner approval (Dec 18 review: adopt, add as a watched source)" },
+]
+
+[[person]]
+name = "Ethan Mollick"
+slug = "mollick"
+why = "How organizations adopt agents; read partly to disagree with (owner added him as a watched source, 2026-12-18)"
+sources = [
+  { kind = "feed", url = "https://www.oneusefulthing.org/feed", notes = "added 2026-12-19 by owner approval (Dec 18 review: add as a watched source)" },
 ]
