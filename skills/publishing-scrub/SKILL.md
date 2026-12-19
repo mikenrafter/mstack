@@ -33,9 +33,11 @@ home paths by design; there only secrets and denylist lines marked `!`
 
 ## How
 
-1. Before every push to a public remote: `publish-scan [--tier toolbox] --base <remote>/<branch> <ref>`.
-   It checks the tree at `<ref>` and every new commit (added lines, messages,
-   author emails). Exit 0 is clean; any hit blocks the push until fixed.
+1. Before every push to a public remote: `publish-scan [--tier toolbox]`.
+   It checks every commit the branch's upstream lacks (added lines, messages,
+   author emails); pass `--base <remote>/<branch>` when there is no upstream.
+   Before a repository's first public push, add `--all` to scan the whole tree.
+   Exit 0 is clean; any hit blocks the push until fixed.
 2. Replace, don't delete meaning: hosts → `laptop`, `desktop`, `remote`;
    sandbox products → "remote sandbox"; private project → "project"; home
    paths → `~` or `/repo`. Keep examples realistic.

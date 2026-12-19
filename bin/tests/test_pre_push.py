@@ -1,5 +1,6 @@
 """The pre-push gate blocks a push when a test is red (owner, 2026-12-02 retro)."""
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -38,6 +39,19 @@ class PrePush(unittest.TestCase):
         # into the pushing repository when a linked worktree's push exported GIT_DIR (2026-12-17).
         # catches: a hook that passes git's hook environment through to the test suites
         self.assertEqual(run("self.assertNotIn('GIT_DIR', os.environ)", git_env=True), 0)
+
+    def test_a_missing_checker_tool_is_named(self):
+        # WHY: after checks moved to checkset (1bd6b44), a host without it failed deep in a traceback
+        # and the push stayed blocked until someone traced it (retro 2026-12-18).
+        # catches: a hook that runs the suites without checking the tools they call
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as bin_dir:
+            subprocess.run(["git", "init", "-q", d], check=True)
+            for tool in ("bash", "git", "python3", "tail", "rm"):
+                os.symlink(shutil.which(tool), Path(bin_dir) / tool)
+            env = dict(os.environ, PATH=bin_dir, MSTACK_PREPUSH_TEST_DIRS="t")
+            done = subprocess.run(["bash", str(HOOK)], cwd=d, env=env, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("checkset is not on PATH", done.stderr)
 
 
 if __name__ == "__main__":

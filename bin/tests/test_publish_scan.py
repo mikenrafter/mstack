@@ -42,6 +42,29 @@ class PublishScan(unittest.TestCase):
         return subprocess.run([str(SCAN), "--repo", str(self.repo), "--base", base],
                               env=self.env, text=True, capture_output=True)
 
+    def test_default_scans_only_what_the_upstream_lacks(self):
+        # WHY: a whole-tree scan of mstack repeated the same long-public hits on every push, and agents
+        # learned to wave them through by hand (owner, 2026-12-19).
+        # catches: dropping the upstream default, or a default that hides hits the push adds
+        (self.repo / "old.txt").write_text("fixture-private-name\n")
+        self.git("add", "old.txt")
+        self.git("commit", "--quiet", "-m", "Old public hit")
+        self.git("remote", "add", "origin", str(self.repo))
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("branch", "--set-upstream-to", "origin/main")
+        run = lambda *a: subprocess.run([str(SCAN), "--repo", str(self.repo), *a], env=self.env,
+                                        text=True, capture_output=True)
+        self.assertEqual(run().returncode, 0)
+        self.assertIn("scanning @{upstream}..HEAD", run().stderr)
+        self.assertIn("old.txt", run("--all").stdout)
+        (self.repo / "new.txt").write_text("fixture-private-name\n")
+        self.git("add", "new.txt")
+        self.git("commit", "--quiet", "-m", "New hit")
+        changed = run()
+        self.assertEqual(changed.returncode, 1)
+        self.assertIn("diff", changed.stdout)
+        self.assertNotIn("old.txt", changed.stdout)
+
     def test_reports_historical_hit_after_deletion_in_scan_order(self):
         # WHY: CLAIM(history-without-additions); newest-first traversal sees the deletion
         # before the only hit, which is gone from the tip's tree.

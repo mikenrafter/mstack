@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Scan what a push would publish for the owner's private identifiers.
-# Usage: publish-scan [--repo DIR] [--tier generic|toolbox] [--base REF] [REF]
-#   REF (default HEAD): its whole tree is scanned.
-#   --base REF: also every commit in BASE..REF (added lines, messages, author and committer emails),
+# Usage: publish-scan [--repo DIR] [--tier generic|toolbox] [--base REF | --all] [REF]
+#   REF (default HEAD) is scanned against a base: by default the current branch's upstream, else
+#     origin/HEAD, so only what the push adds is reported (owner, 2026-12-19). With no base, or
+#     --all, its whole tree is scanned instead.
+#   --base REF: every commit in BASE..REF (added lines, messages, author and committer emails),
 #     plus AI attribution (a Co-Authored-By trailer naming a model or lab, a "Generated with" line) and
 #     any author or committer other than ${PUBLISH_IDENTITY:-the global git user.name <user.email>}.
 #   --tier generic (default): every pattern; for forks and tools others use.
@@ -12,11 +14,17 @@
 # from ${PUBLISH_DENYLIST:-~/.config/mstack/publish-denylist}; `#` starts a comment.
 # Exit 0 clean, 1 hits found (printed as where: match), 2 usage error.
 set -euo pipefail
-repo=. base='' ref=HEAD tier=generic
+repo=. base='' ref=HEAD tier=generic all=
 while [ $# -gt 0 ]; do case "$1" in
-  --repo) repo=$2; shift 2;; --tier) tier=$2; shift 2;; --base) base=$2; shift 2;;
-  -h|--help) sed -n '2,12p' "$0"; exit 0;; -*) echo "unknown option $1" >&2; exit 2;; *) ref=$1; shift;; esac; done
+  --repo) repo=$2; shift 2;; --tier) tier=$2; shift 2;; --base) base=$2; shift 2;; --all) all=1; shift;;
+  -h|--help) sed -n '2,14p' "$0"; exit 0;; -*) echo "unknown option $1" >&2; exit 2;; *) ref=$1; shift;; esac; done
 cd "$repo"; git rev-parse -q --verify "$ref^{commit}" >/dev/null || { echo "no such ref $ref" >&2; exit 2; }
+if [ -z "$base" ] && [ -z "$all" ]; then
+  for b in '@{upstream}' origin/HEAD; do
+    git rev-parse -q --verify "$b^{commit}" >/dev/null 2>&1 && { base=$b; break; }
+  done
+  [ -n "$base" ] && echo "publish-scan: scanning $base..$ref (use --all for the whole tree)" >&2
+fi
 list=${PUBLISH_DENYLIST:-$HOME/.config/mstack/publish-denylist}
 pats=$(mktemp); flag=$(mktemp); trap 'rm -f "$pats" "$flag"' EXIT
 case "$tier" in generic|toolbox) ;; *) echo "unknown tier $tier" >&2; exit 2;; esac
@@ -34,10 +42,12 @@ fi
 scan() { # label, then text on stdin
   local out; out=$(grep -noiEf "$pats" || true)
   [ -n "$out" ] && { printf '%s\n' "$out" | sed "s|^|$1:|"; echo 1 > "$flag"; }; return 0; }
-while IFS= read -r -d '' f; do
-  git show "$ref:$f" 2>/dev/null | grep -Iq . || continue  # skip binary and empty files
-  git show "$ref:$f" | scan "$ref:$f"
-done < <(git ls-tree -r -z --name-only "$ref")
+if [ -z "$base" ] || [ -n "$all" ]; then
+  while IFS= read -r -d '' f; do
+    git show "$ref:$f" 2>/dev/null | grep -Iq . || continue  # skip binary and empty files
+    git show "$ref:$f" | scan "$ref:$f"
+  done < <(git ls-tree -r -z --name-only "$ref")
+fi
 if [ -n "$base" ]; then
   # Owner, 2026-12-02: one identity, no AI attribution. Unset global identity: identity check skipped.
   ident=${PUBLISH_IDENTITY:-}

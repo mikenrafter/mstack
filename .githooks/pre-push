@@ -8,6 +8,11 @@ root=$(git rev-parse --show-toplevel)
 # repositories then write into this one (core.bare, a fixture identity, commits on the pushed branch).
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY \
   GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+# The suites call these tools; without them they fail deep in a traceback (retro 2026-12-18, after 1bd6b44).
+for tool in checkset pattern-core; do
+  command -v "$tool" >/dev/null || {
+    echo "pre-push: $tool is not on PATH; run 'nix-scout switch checkset pattern-core'. Push blocked." >&2; exit 1; }
+done
 dirs=${MSTACK_PREPUSH_TEST_DIRS:-"skills/build-loop/scripts/tests skills/pr-stacks/scripts/tests skills/capable-hosts/scripts/tests bin/tests"}
 for d in $dirs; do
   if ! (cd "$root" && python3 -I -m unittest discover -s "$d" >/tmp/mstack-prepush.$$ 2>&1); then
