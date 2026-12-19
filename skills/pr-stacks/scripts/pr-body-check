@@ -23,6 +23,25 @@ LINK = re.compile(
 )
 MEDIA_SUFFIXES = {".png", ".gif", ".jpg", ".jpeg", ".webp", ".mp4", ".webm"}
 
+# Provenance lists rounds, not a sentence about "AI assistance" (owner, 2026-12-19: six PRs shipped
+# that sentence and this check passed them). A round names the vendor, a versioned model and the effort;
+# a review round also names its verdict. "not recorded" is an honest effort; a role word is not a model.
+VENDORS = r"(?:Anthropic|OpenAI|Google(?:\s+DeepMind)?|xAI|Meta|Mistral|DeepSeek|Alibaba|Moonshot|Zhipu|Cohere|Microsoft)"
+MODEL = re.compile(rf"\b{VENDORS}(?:\s+[A-Z][\w.-]*){{0,3}}?\s+[A-Za-z]*-?\d[\w.-]*")
+LEVELS = r"(?:minimal|low|medium|high|xhigh|max)"
+EFFORT = re.compile(rf"\beffort\b[\s:]*(?:{LEVELS}|not\s+(?:set|recorded|exposed))\b"
+                    rf"|\b{LEVELS}[\s-]+(?:reasoning|effort)\b", re.IGNORECASE)
+VERDICT = re.compile(r"(?i:\bverdicts?\b)|\b(?:APPROVED?|CHANGES|REJECT(?:ED)?|BLOCK(?:ED)?)\b")
+IMPLEMENTATION = re.compile(r"\b(?:implement\w*|wrote|written|built|authored|fix(?:ed|es)?|fix\s+round)\b", re.IGNORECASE)
+REVIEW = re.compile(r"\b(?:review\w*|recheck\w*|re-check\w*|verif\w+)\b", re.IGNORECASE)
+# A line labelled as a round ("Review round 2:", "Fix round 1:", "Implemented by ...") is held to its
+# own fields; "Review round 2, findings that predate it:" is a note about a round, not a round.
+ROUND_NUMBER = r"\s*\d+(?:\s*\([^()]*\))?"
+LABELLED_IMPLEMENTATION = re.compile(rf"implemented\s+by\b.*|fix\s+round{ROUND_NUMBER}", re.IGNORECASE)
+LABELLED_REVIEW = re.compile(rf"(?:review\s+round|recheck|re-check){ROUND_NUMBER}", re.IGNORECASE)
+ROW = re.compile(r"^\s*\|(.*)\|?\s*$")
+ITEM = re.compile(r"^ {0,3}(?:[-+*]|\d+[.)])[ \t]+")
+
 
 def name(label):
     return " ".join(label.strip().strip("*_").rstrip(".:").strip("*_").casefold().split())
@@ -126,6 +145,75 @@ def has_media(markdown):
     return False
 
 
+def provenance_entries(markdown):
+    """Split a Provenance block into entries: list items, paragraphs and table rows.
+
+    A table row carries its header so a "Verdict" or "Model" column counts for the row.
+    """
+    markdown = re.sub(r"<summary\b[^>]*>.*?</summary\s*>|</?details\b[^>]*>", "\n", markdown,
+                      flags=re.IGNORECASE | re.DOTALL)
+    entries, current, header = [], [], None
+
+    def flush():
+        if current:
+            entries.append(" ".join(" ".join(current).split()))
+            current.clear()
+
+    for line in markdown.splitlines():
+        row = ROW.match(line)
+        if row:
+            flush()
+            cells = [cell.strip() for cell in row[1].split("|")]
+            if all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells if cell):
+                continue
+            if header is None:
+                header = cells
+                continue
+            # The first cell names the round; later cells keep their column name ("Verdict: ...").
+            entries.append(" | ".join([cells[0], *(f"{label}: {cell}" for label, cell
+                                                    in zip(header[1:], cells[1:]) if cell)]))
+            continue
+        header = None
+        if not line.strip() or ITEM.match(line):
+            flush()
+        if line.strip():
+            current.append(ITEM.sub("", line).strip())
+    flush()
+    return entries
+
+
+def provenance_label(entry):
+    return re.split(r"[:|]", entry, maxsplit=1)[0].strip().strip("*_ ")
+
+
+def check_provenance(markdown):
+    entries = provenance_entries(markdown)
+    rounds = [entry for entry in entries if MODEL.search(entry) and EFFORT.search(entry)]
+    built = {index for index, entry in enumerate(rounds) if IMPLEMENTATION.search(entry)}
+    reviewed = {index for index, entry in enumerate(rounds) if REVIEW.search(entry) and VERDICT.search(entry)}
+    if not built:
+        yield ("Provenance needs an implementation round naming vendor, model and effort"
+               " (e.g. Implemented by OpenAI GPT-6.1 Sol (reasoning effort high)).")
+    # Two rounds, not one line claiming both ("Implemented and reviewed by ...").
+    if not reviewed or (built and len(built | reviewed) < 2):
+        yield ("Provenance needs a review round naming vendor, model, effort and verdict"
+               " (e.g. Review round 1: Anthropic Claude Opus 5.5 (effort high). Verdict CHANGES).")
+    for entry in entries:
+        label = provenance_label(entry)
+        review = LABELLED_REVIEW.fullmatch(label)
+        if not (review or LABELLED_IMPLEMENTATION.fullmatch(label)):
+            continue
+        # Every labelled round names its model. A fix by the coordinating session may lack an effort,
+        # so only review rounds must carry one each (the implementation round above already does).
+        missing = [part for part, ok in (
+            ("vendor and model", MODEL.search(entry)),
+            ("effort (or effort not recorded)", EFFORT.search(entry) or not review),
+            ("verdict", VERDICT.search(entry) or not review),
+        ) if not ok]
+        if missing:
+            yield f"Provenance round {label!r} needs {' and '.join(missing)}."
+
+
 def check_body(body, *, ui, draft, provenance):
     markdown = "".join(visible(body))
     details, summaries = read_details(markdown)
@@ -193,8 +281,16 @@ def check_body(body, *, ui, draft, provenance):
             yield "Change size needs a table with a total row."
         elif label == "Media" and not any(has_media(markdown[item.start:item.end]) for item in matches):
             yield "Media needs an image or video link."
+        elif label == "Provenance":
+            yield from check_provenance(markdown[matches[0].start:matches[0].end])
     if positions != sorted(positions):
         yield "Collapsed sections are out of order."
+    if not provenance:
+        # A Provenance written where none is required still has to list its rounds.
+        for section in details:
+            if collapsed(section) and section_name(section.label) == "provenance":
+                yield from check_provenance(markdown[section.start:section.end])
+                break
 
 
 def template_items(markdown):

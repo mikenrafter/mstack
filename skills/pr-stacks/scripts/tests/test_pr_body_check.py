@@ -18,7 +18,17 @@ SIZE = """<details><summary>Change size</summary>
 </details>
 """
 TESTS = "<details><summary>Tests</summary>\nRan two tests.\n</details>\n"
-PROVENANCE = "<details><summary>Provenance</summary>\nWritten with AI.\n</details>\n"
+PROVENANCE = """<details><summary>Provenance</summary>
+
+- Implemented by OpenAI GPT-6.1 Sol (reasoning effort high): the parser and its tests.
+- Review round 1: Anthropic Claude Opus 5.5 (effort high). Verdict APPROVE; scores correctness 9.
+</details>
+"""
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "provenance"
+IMPLEMENTATION_MISSING = ("Provenance needs an implementation round naming vendor, model and effort"
+                          " (e.g. Implemented by OpenAI GPT-6.1 Sol (reasoning effort high)).\n")
+REVIEW_MISSING = ("Provenance needs a review round naming vendor, model, effort and verdict"
+                  " (e.g. Review round 1: Anthropic Claude Opus 5.5 (effort high). Verdict CHANGES).\n")
 MEDIA = "<details><summary>Media</summary>\n![Preview](preview.png)\n</details>\n"
 BODY = """Door: two-way (revert the script)
 Blast radius: build (checks PR text)
@@ -106,6 +116,55 @@ class PrBodyCheckTests(unittest.TestCase):
         self.assert_check(BODY, message, flags=("--provenance",))
         self.assert_check(BODY, message, files={"CONTRIBUTING.md": "Disclose AI assistance."})
         self.assert_check(BODY, files={"CONTRIBUTING.md": "Explain your changes."})
+
+    def test_landed_provenance_lists_rounds(self):
+        # why: owner, 2026-12-19: the one-sentence Provenance on #1211-#1216 passed this check; #754 is the model.
+        # catches: accepting "AI assistance" with no rounds, or rejecting the round lists the owner landed
+        # (#754's list, #657's table, the rebuilt #1211-#1216 blocks).
+        passing = sorted((FIXTURES / "pass").glob("*.md"))
+        failing = sorted((FIXTURES / "fail").glob("*.md"))
+        self.assertEqual((len(passing), len(failing)), (8, 6))
+        for fixture in passing:
+            with self.subTest(fixture=fixture.name):
+                self.assert_check(BODY + fixture.read_text(), flags=("--provenance",))
+        for fixture in failing:
+            with self.subTest(fixture=fixture.name):
+                self.assert_check(BODY + fixture.read_text(), IMPLEMENTATION_MISSING + REVIEW_MISSING,
+                                  flags=("--provenance",))
+                # Written where no Provenance is required, it is still checked.
+                self.assert_check(BODY + fixture.read_text(), IMPLEMENTATION_MISSING + REVIEW_MISSING)
+
+    def test_provenance_round_fields(self):
+        # why: each round names a vendor and versioned model, an effort (or "effort not recorded"),
+        # and each review round its verdict; a role word ("Sol") is not a model.
+        # catches: a bare role name passing as a model, a review round with no verdict or effort,
+        # an unrecorded effort refused, or a note that mentions a round held to a round's fields.
+        implemented = "- Implemented by OpenAI GPT-6.1 Sol (reasoning effort high): the parser and its tests."
+        reviewed = "- Review round 1: Anthropic Claude Opus 5.5 (effort high). Verdict APPROVE; scores correctness 9."
+        cases = [
+            (implemented, "- Implemented by Sol (reasoning effort high): the parser and its tests.",
+             IMPLEMENTATION_MISSING + "Provenance round 'Implemented by Sol (reasoning effort high)' needs vendor and model.\n"),
+            (implemented, "- Implemented by OpenAI GPT-6.1 Sol: the parser and its tests.", IMPLEMENTATION_MISSING),
+            (reviewed, "- Review round 1: Anthropic Claude Opus 5.5 (effort high). Scores correctness 9.",
+             REVIEW_MISSING + "Provenance round 'Review round 1' needs verdict.\n"),
+            (reviewed, "- Review round 1: Anthropic Claude Opus 5.5. Verdict APPROVE.",
+             REVIEW_MISSING + "Provenance round 'Review round 1' needs effort (or effort not recorded).\n"),
+            (reviewed, reviewed + "\n- Recheck 1: Opus. Verdict APPROVE.",
+             "Provenance round 'Recheck 1' needs vendor and model and effort (or effort not recorded).\n"),
+            (reviewed, "- Review round 1: Anthropic Claude Opus 5.5 (effort not recorded). Verdict CHANGES.", ""),
+            (implemented + "\n" + reviewed,
+             "- Implemented and reviewed by OpenAI GPT-6.1 Sol (reasoning effort high). Verdict APPROVE.",
+             REVIEW_MISSING),
+            (reviewed, reviewed + "\n- Review round 1, findings that predate it: two are deferred.", ""),
+            (implemented + "\n" + reviewed,
+             "| Round | Model | Verdict |\n| --- | --- | --- |\n"
+             "| Implementation | OpenAI GPT-6.1 Sol, high reasoning | |\n"
+             "| Review round 1 | Anthropic Claude Opus 5.5 (effort high) | ready |\n", ""),
+        ]
+        for original, replacement, message in cases:
+            with self.subTest(replacement=replacement):
+                self.assert_check(BODY + PROVENANCE.replace(original, replacement), message or "ok\n",
+                                  flags=("--provenance",))
 
     def test_media(self):
         # why: a UI PR needs a link in its Media section.
