@@ -46,7 +46,7 @@ Use Codex for every role on owner request or when Vigil reports **2% or less** o
 | `references/budget.md` | On budget advice, usage limits or resets, a second agent, or `item overdue` (§8–§10). |
 | `references/reviewers.md` | Before contributing to another owner's repo or re-scoping after review. |
 | `references/handoff.md` | Before a PR body or final report (§11–§12). |
-| `references/nitpicks.md` | When an audit, retro or research finds defects outside review. |
+| `references/nitpicks.md` | Off-review defects, bot findings, Fable's nitpick order, fresh hardening rounds. |
 | `references/ui.md` | Before UI briefs (screens, widgets, charts, pages) or showing UI screenshots/builds. |
 | `references/naming.md` | Read the full reference before naming checks, policy changes or baseline refreshes. |
 | `references/phase-name-scan.md` | Read in full when scanning diffs for leaked process words, rollout state, spec ids or overrides. |

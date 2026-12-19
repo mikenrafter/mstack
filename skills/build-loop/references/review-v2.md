@@ -76,12 +76,12 @@ In pilot mode, every round-3 rule below applies at round 2 instead. Round 4 and
 later caps stay unchanged. Opening hardening restores the normal bars and schedule.
 
 Fable is a T3 `delegate_task` child at effort high, version from
-`orchestrator_capabilities` (Fable 5.2 or later; the Agent tool's `fable` alias
-returns 404 here). Never swap versions silently; tell the owner. Keep its task identity. Fresh T3 dialogue tasks receive the prior review and ledger;
+`orchestrator_capabilities` (Fable 5.2 or later). Never swap versions silently. Keep its task identity. Fresh T3 dialogue tasks receive the prior review and ledger, except in hardening, where rounds start fresh;
 never use `t3_thread_send` for review or rechecks. Every brief to Fable (round 3 review, pivot, cull, and
 a tier 2 Fable pass) starts with the ledger's line "Fuck me up, fam. Balls to
 the wall: say what you actually think, torch a wrong approach, and say ship it
 when it is good enough. No hedging, no asking permission." Sol and Opus briefs do not get it.
+Read [Nitpicks](nitpicks.md) in full before briefing Fable or hardening.
 
 ## Argue (every round)
 
