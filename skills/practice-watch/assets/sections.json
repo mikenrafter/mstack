@@ -1,0 +1,93 @@
+{
+  "_note": "Stable colour and icon per section, kept week to week. Fixed sections keep their slot. Themed sections rotate topics but take the theme slot colours in order, so position and colour stay familiar.",
+  "fixed": [
+    {
+      "id": "retro",
+      "title": "Retro: what went well and what didn't",
+      "kind": "Fixed",
+      "colour": "#7b4fb0",
+      "icon": "retro"
+    },
+    {
+      "id": "improve",
+      "title": "Workflow improvements",
+      "kind": "Fixed",
+      "colour": "#11756d",
+      "icon": "improve"
+    },
+    {
+      "id": "read",
+      "title": "Worth reading",
+      "kind": "Fixed",
+      "colour": "#2c66b0",
+      "icon": "read",
+      "groups": [
+        {
+          "id": "reader",
+          "title": "For Reader",
+          "kinds": [
+            "article",
+            "post",
+            "talk",
+            "video",
+            "podcast",
+            "paper"
+          ],
+          "choices": [
+            "Add to Reader shortlist",
+            "Read it now with me",
+            "Later",
+            "Skip"
+          ]
+        },
+        {
+          "id": "distil",
+          "title": "To distil into skills",
+          "kinds": [
+            "repo",
+            "pull request",
+            "skill",
+            "spec",
+            "docs"
+          ],
+          "choices": [
+            "Distil into a skill",
+            "Compare with ours",
+            "Watch the repo",
+            "Skip"
+          ]
+        }
+      ],
+      "groupsOwner": "Owner 2026-12-18 (review v3, Worth reading): \"These aren't really reader artifacts and are more so pieces that I distill into skills that I then construct for my agents.\""
+    },
+    {
+      "id": "problems",
+      "title": "Problems people hit, and how they solved them",
+      "kind": "Fixed",
+      "colour": "#b45a1c",
+      "icon": "problems"
+    }
+  ],
+  "themeSlots": [
+    {
+      "colour": "#977400"
+    },
+    {
+      "colour": "#a83f6e"
+    }
+  ],
+  "decided": {
+    "id": "decided",
+    "title": "Decided earlier this week",
+    "kind": "Done",
+    "colour": "#66756f",
+    "icon": "done"
+  },
+  "shape": {
+    "sections": 6,
+    "fixed": 4,
+    "themes": 2,
+    "items": "about 40",
+    "owner": "Q-18 2026-12-18: Keep v2's shape (4 fixed + 2 themes, ~40); \"yes, 6 total\""
+  }
+}

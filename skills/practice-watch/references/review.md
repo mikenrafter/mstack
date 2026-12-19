@@ -69,3 +69,37 @@ The format regression renders a fresh watch, saves a later answer in an older
 version, and renders the next version. It must retain that answer and explicit
 Done, keep Clarifications first, leave Discuss/typing incomplete, and support
 feedback and saved answers through mock-up kit. Never overwrite a prior HTML.
+
+## Layout v2 (from Dec 18, 2026)
+
+The template builds on the earlier one; it keeps the header, filters, counts, card layout and saved
+answers, and adds the parts below. Build each new review on the last template rather than starting
+over (owner, 2026-12-18: "I want to be building incrementally on each template rather than starting
+from scratch").
+
+- **Six sections, about 40 items** (owner Q-18, 2026-12-18: "Keep v2's shape (4 fixed + 2 themes,
+  ~40)", "yes, 6 total"). `review.cardSections` lists them in order. Copy the four fixed sections
+  (Retro, Workflow improvements, Worth reading, Problems people hit) and the two theme colours from
+  `assets/sections.json`, so each section keeps its colour and icon week to week. Cards carried over
+  from earlier in the week go in its `decided` section, marked Done.
+- **Retro first.** The required weekly retro is merged in as the first section: one card for the
+  week's successes, one per agent failure and one per owner-side finding. Frame owner-side findings
+  as "Fix, not blame" (owner, 2026-12-18).
+- **Worth reading has two groups.** Set `group` on each card to `reader` (articles, posts, talks,
+  videos, podcasts, papers) or `distil` (repos, pull requests, skills, specs, docs), and give each
+  group the choices `sections.json` lists for it. Repos and skills are not Reader material (owner,
+  2026-12-18: "These aren't really reader artifacts and are more so pieces that I distill into skills
+  that I then construct for my agents"). Any section may list `groups` [{id, title}]; the page shows
+  a heading per group and hides it when filters hide all its cards.
+- **Every decision is a set of checkboxes.** Give each action `multi: true`. The page names each box
+  `<action id>--<option slug>` (lowercase, other characters collapsed to `-`), and the renderer
+  restores saved ticks into `action.checked` and lists them in `ownerChoices`.
+- **Card text.** `teaser` is the one-line summary under the title. `fields` [[label, text], …]
+  replaces the default What this is / Where we are / Next step.
+- **Charts of the week.** `review.charts` is a list of {title, rows, max?, legend?, caption}. Each
+  row is {label, segs: [{name, value, colour}], text}, or {label, none: "why there is no value"}.
+  `chartsLead` introduces them. The page adds a live "This review, by section" chart.
+- **A new version for every submission.** When the owner submits from the kit, render the next
+  version with every earlier state file passed to `--states`, so the reopened page shows the answers
+  already given (owner, 2026-12-19: "Every time I submit you a mockup, send me a new one with the
+  updated state").

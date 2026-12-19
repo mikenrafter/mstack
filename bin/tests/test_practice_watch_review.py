@@ -36,6 +36,50 @@ class ReviewStateTests(unittest.TestCase):
         })}))
         return path
 
+    def test_multi_choice_ticks_come_back_in_the_next_version(self):
+        # WHY: owner, 2026-12-18: every decision is a set of checkboxes, and a reopened review must show
+        # the ticks already saved instead of asking for them again.
+        # catches: a renderer that only restores string values, or names ticks differently from the page
+        cards = model()
+        cards["cards"][0]["actions"] = [dict(id="decision", multi=True, options=["Run a trial", "Adopt"],
+                                             value="", note="")]
+        path = self.root / "review-v2.state.json"
+        path.write_text(json.dumps({"v2": dict(items={
+            "decision--run-a-trial": dict(named=True, checked=True, changedAt=5),
+            "decision--adopt": dict(named=True, checked=False, changedAt=5)})}))
+        data = review.apply_fields(cards, review.reconcile([path]))
+        action = data["cards"][0]["actions"][0]
+        self.assertEqual(action["checked"], {"run-a-trial": True, "adopt": False})
+        self.assertEqual(data["cards"][0]["ownerChoices"], ["decision: run-a-trial"])
+
+    def test_two_options_that_slug_alike_are_rejected(self):
+        # catches: two checkboxes sharing one saved name, so one tick silently sets both
+        cards = model()
+        cards["cards"][0]["actions"] = [dict(id="decision", multi=True, options=["Run a trial", "run a trial!"],
+                                             value="", note="")]
+        with self.assertRaises(ValueError):
+            review.apply_fields(cards, review.reconcile([]))
+
+    def test_page_carries_sections_and_charts_for_the_template(self):
+        # WHY: section colours, icons and charts must reach the page unchanged so they stay stable week to week.
+        cards = model()
+        cards.update(cardSections=[dict(id="retro", title="Retro", colour="#7b4fb0", icon="retro")],
+                     charts=[dict(title="Items", rows=[dict(label="Dec 18", segs=[dict(name="n", value=3, colour="#2c66b0")], text="3")])])
+        markup, _ = review.render(cards, version="v1")
+        self.assertIn('"cardSections": [{"id": "retro"', markup)
+        self.assertIn('"charts": [{"title": "Items"', markup)
+        self.assertNotIn("%%REVIEW_JSON%%", markup)
+
+    def test_section_registry_keeps_the_agreed_shape(self):
+        # WHY: owner Q-18 (2026-12-18): four fixed sections plus two theme slots, colours stable week to
+        # week; Worth reading splits Reader prose from material to distil into skills.
+        registry = json.loads((SCRIPT.parents[1] / "assets" / "sections.json").read_text())
+        self.assertEqual([s["id"] for s in registry["fixed"]], ["retro", "improve", "read", "problems"])
+        self.assertEqual(len(registry["themeSlots"]), 2)
+        read = next(s for s in registry["fixed"] if s["id"] == "read")
+        self.assertEqual([g["id"] for g in read["groups"]], ["reader", "distil"])
+        self.assertIn("sub-head", (SCRIPT.parents[1] / "assets" / "review.html").read_text())
+
     def test_late_older_version_comment_beats_newer_snapshot(self):
         old = self.state("v5", {"decision-discussion": ("Later comment", 200),
                                 "tool-reviewed": ("Done", 201)})

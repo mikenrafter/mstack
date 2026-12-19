@@ -23,16 +23,17 @@ def reconcile(paths):
             version_number = re.search(r"(\d+)$", version)
             order = int(version_number.group()) if version_number else -1
             for key, item in state.get("items", {}).items():
-                if not item.get("named") or "value" not in item:
+                if not item.get("named") or ("value" not in item and "checked" not in item):
                     continue
+                value = item["value"] if "value" in item else item["checked"]
                 stamp = item.get("changedAt", 0)
                 if (type(stamp) not in (int, float) or not math.isfinite(stamp)
-                        or not isinstance(item["value"], str)):
+                        or type(value) not in (str, bool)):
                     raise ValueError(f"{path}: invalid saved field {key}")
-                candidate = dict(value=item["value"], changedAt=stamp, version=version,
+                candidate = dict(value=value, changedAt=stamp, version=version,
                                  stateFile=str(path), versionOrder=order)
                 previous = fields.get(key)
-                if previous and stamp == previous["changedAt"] and item["value"] != previous["value"]:
+                if previous and stamp == previous["changedAt"] and value != previous["value"]:
                     conflicts.append(dict(field=key, candidates=[previous.copy(), candidate.copy()]))
                 if previous is None or (stamp, order, str(path)) > (
                         previous["changedAt"], previous["versionOrder"], previous["stateFile"]):
@@ -56,6 +57,18 @@ def apply_fields(review, ledger):
             raise ValueError(f"Invalid or duplicate card ID: {key}")
         identities.add(key)
         for action in card["actions"]:
+            if action.get("multi"):
+                checked = action.setdefault("checked", {})
+                for option in action["options"]:
+                    choice = re.sub(r"[^a-z0-9]+", "-", option.lower()).strip("-")
+                    name = f'{action["id"]}--{choice}'
+                    if not choice or name in controls:
+                        raise ValueError(f"Invalid or duplicate control ID: {name}")
+                    controls.add(name)
+                    saved = ledger["fields"].get(name, {}).get("value")
+                    if isinstance(saved, bool):
+                        checked[choice] = saved
+                    checked.setdefault(choice, False)
             for suffix, target in (("", "value"), ("-discussion", "note")):
                 name = action["id"] + suffix
                 if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]*", name) or name in controls:
@@ -73,6 +86,8 @@ def apply_fields(review, ledger):
             raise ValueError(f"Invalid review progress for {key}: {saved}")
         card["reviewState"] = saved
         card["ownerNotes"] = [a["note"] for a in card["actions"] if a["note"]]
+        card["ownerChoices"] = [a["value"] for a in card["actions"] if a.get("value")] + [
+            f'{a["id"]}: {k}' for a in card["actions"] for k, v in a.get("checked", {}).items() if v]
     return result
 
 
