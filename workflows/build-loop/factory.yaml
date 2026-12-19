@@ -1,0 +1,286 @@
+# build-loop as an Open Factory Spec 0.2.0 Factory (trial, owner Q-20, 2026-12-19).
+# The skill stays the source of truth: every stage prompt points at a build-loop section, and
+# x-mstack.source names that section so bin/tests/test_factory.py catches drift between the two.
+# Schemas: ../ofs-schemas/0.2.0 (unmodified, MIT, Warp).
+#
+# x-mstack on a gate:  blocking: true  -> the work it gates stops until the owner answers.
+#                      blocking: false -> ask through ask_async with `default`, keep working,
+#                                         log the default if unanswered (build-loop §1a).
+# x-mstack on a stage: source (file + heading), agentpace (plan task kind), vigil (hold item),
+#                      reviewLedger (scripts/review-ledger commands the stage runs).
+schemaVersion: "0.2.0"
+name: build-loop
+description: >-
+  mstack's build loop: scope, grill, mock-up, red, spec gate, green, scored cross-model review,
+  bot triage, owner approval, ship and hand-off.
+repositories:
+  - owner: mikenrafter
+    name: edge
+workerDefaults:
+  harness:
+    type: claude-code
+    model: claude-opus-5-5
+x-mstack:
+  skill: skills/build-loop/SKILL.md
+  runner: >-
+    T3 Code. A stage whose worker differs from the orchestrator is a delegate_task child run;
+    a gate is an ask_async question; each child run is a vigil hold item.
+  agentCap: build-loop §2 (one working Claude agent and one Claude reviewer)
+
+blueprint:
+  worker: orchestrator
+  start:
+    to: scope
+  stages:
+    scope:
+      worker: orchestrator
+      prompt: { file: stages/scope.md }
+      outputs: pilot, structural or hardening, and the pilot branch name
+      gates:
+        scope:
+          prompt: Pilot, structural fix or hardening? Default pilot.
+          outputs: pilot | structural | hardening
+          x-mstack: { blocking: false, default: pilot }
+      to: grill
+      x-mstack:
+        source: { file: skills/build-loop/SKILL.md, heading: "1. Feature discussion (before any engineering)" }
+
+    grill:
+      worker: orchestrator
+      prompt: { file: stages/grill.md }
+      outputs: agreed intent in one or two sentences, glossary terms, approved ADRs
+      to:
+        - stage: press-release
+          when: the work is a feature set (not a bug fix, single-screen tweak or one-user tooling)
+        - stage: mockup
+          when: the answer depends on look, feel or unpredictable behaviour
+        - stage: spec
+          when: otherwise
+      x-mstack:
+        source: { file: skills/build-loop/references/front.md, heading: "1b. Front sequence" }
+
+    press-release:
+      worker: press-writer
+      prompt: { file: stages/press-release.md }
+      inputs: agreed intent and threat model from grill
+      outputs: path of the press-release HTML in the research directory
+      gates:
+        press-release:
+          prompt: Approve the press release; it sets scope for the spec, red tests and final review.
+          outputs: approved | revise
+          x-mstack: { blocking: true }
+      to:
+        - stage: press-release
+          when: the owner answered revise
+        - stage: mockup
+          when: the answer depends on look, feel or unpredictable behaviour
+        - stage: spec
+          when: otherwise
+      x-mstack:
+        source: { file: skills/build-loop/references/front.md, heading: "1b. Front sequence" }
+
+    mockup:
+      worker: orchestrator
+      prompt: { file: stages/mockup.md }
+      outputs: signed-off mock-up path and version
+      gates:
+        sign-off:
+          when: the change has UI
+          prompt: Show each version through the mock-up kit; implementation needs explicit sign-off.
+          outputs: signed-off | revise
+          x-mstack: { blocking: true, note: the orchestrator owns every mock-up }
+      to:
+        - stage: mockup
+          when: the owner answered revise
+        - stage: spec
+          when: signed off, or the prototype answered its question
+      x-mstack:
+        source: { file: skills/build-loop/references/ui.md, heading: "Who makes the mock-up" }
+
+    spec:
+      worker: orchestrator
+      prompt: { file: stages/spec.md }
+      outputs: spec, stack plan with door labels, agentpace plan path and its ETA line
+      to: red
+      x-mstack:
+        source: { file: skills/question-everything/SKILL.md, heading: "6. End of the grill" }
+        agentpace: { plan: "<project>.research/plans/<deliverable>.json", send: commit, P50 and slip P80 }
+
+    red:
+      worker: tester
+      prompt: { file: stages/red.md }
+      inputs: spec, base commit, the one diff command
+      outputs: red commit SHA, report path, tq lint and catches output
+      to: spec-gate
+      x-mstack:
+        source: { file: skills/build-loop/references/phases.md, heading: "4. Red (one run)" }
+        agentpace: { kind: red }
+        vigil: hold item per run
+
+    spec-gate:
+      worker: reviewer
+      prompt: { file: stages/spec-gate.md }
+      inputs: spec, red tests, checklists
+      outputs: wrong implementations that pass the red tests, spec findings
+      to:
+        - stage: red
+          when: findings need new or changed red tests and fewer than two spec rounds ran
+        - stage: green
+          when: otherwise (open items become logged defaults)
+      x-mstack:
+        source: { file: skills/build-loop/references/phases.md, heading: "4a. Spec review gate (before green)" }
+        agentpace: { kind: review }
+
+    green:
+      worker: implementer
+      prompt: { file: stages/green.md }
+      inputs: earlier SHAs and report paths, decisions, remaining red tests, stop-when criteria
+      outputs: green commit per phase, report path
+      to: white-box
+      x-mstack:
+        source: { file: skills/build-loop/references/phases.md, heading: "5. Green" }
+        agentpace: { kind: green }
+        vigil: hold item per run
+
+    white-box:
+      worker: tester
+      prompt: { file: stages/white-box.md }
+      outputs: spot-mutation results and the tests added
+      to: review
+      x-mstack:
+        source: { file: skills/test-quality/SKILL.md, heading: "4. Writing tests (especially as a subagent)" }
+        agentpace: { kind: red }
+
+    review:
+      worker: reviewer
+      prompt: { file: stages/review.md }
+      inputs: full diff in round 1, then the diff since the last round; bars; three hotspots
+      outputs: SCORE[concern] lines against the bars; findings marked needed for bar
+      to:
+        - stage: fix
+          when: a finding is needed for a bar
+        - stage: review-fable
+          when: pilot, or round 3 is due
+        - stage: tier-2
+          when: rounds 1-2 passed outside pilot mode
+      x-mstack:
+        source: { file: skills/build-loop/references/review-v2.md, heading: "Schedule" }
+        rule: never review code the same model wrote (R2); Sol or Opus, Neon out of general rounds since 2026-12-03
+        reviewLedger: [init, round, hotspots]
+        agentpace: { kind: review }
+
+    fix:
+      worker: implementer
+      prompt: { file: stages/fix.md }
+      inputs: findings needed for a bar, failing test first
+      outputs: fix commits and the PR-size credits they used
+      to:
+        - stage: step-back
+          when: two rounds found defects in one mechanism, or Fable did not pass
+        - stage: review
+          when: otherwise
+      x-mstack:
+        source: { file: skills/build-loop/references/review.md, heading: "6d. Answering findings" }
+        agentpace: { kind: fix }
+
+    review-fable:
+      worker: reviewer-fable
+      prompt: { file: stages/review-fable.md }
+      outputs: the good-enough-to-ship call, with SCORE lines
+      to:
+        - stage: pilot-approval
+          when: pilot and every agreed bar is met
+        - stage: bots
+          when: passed outside pilot mode
+        - stage: fix
+          when: otherwise (argue first)
+      x-mstack:
+        source: { file: skills/build-loop/references/review-v2.md, heading: "Fable runs (B3)" }
+        reviewLedger: [round, argue]
+
+    step-back:
+      worker: orchestrator
+      prompt: { file: stages/step-back.md }
+      outputs: the independent oracle's verdict and the pivot, if any
+      gates:
+        stop-stuck:
+          when: round 5 has not passed
+          prompt: STOP-STUCK after five rounds; the owner decides what happens next.
+          outputs: continue | abandon
+          x-mstack: { blocking: true }
+      to:
+        - stage: review
+          when: a pivot was chosen, or the owner answered continue
+        - stage: handoff
+          when: the owner answered abandon
+      x-mstack:
+        source: { file: skills/build-loop/references/review-v2.md, heading: "Step-back" }
+
+    tier-2:
+      worker: reviewer-tier2
+      prompt: { file: stages/tier-2.md }
+      outputs: one pass on the stable diff
+      to:
+        - stage: fix
+          when: a finding is needed for a bar
+        - stage: bots
+          when: otherwise
+      x-mstack:
+        source: { file: skills/build-loop/references/review.md, heading: "6c. Stability checkpoint (between tiers)" }
+        rule: fresh Opus; Fable when Opus is among the authors
+
+    pilot-approval:
+      worker: orchestrator
+      prompt: { file: stages/pilot-approval.md }
+      gates:
+        owner-ok:
+          prompt: Owner build thumbs-up on the pilot build; recorded with review-ledger owner-ok.
+          outputs: ok | changes
+          x-mstack: { blocking: true }
+      to:
+        - stage: fix
+          when: the owner asked for changes
+        - stage: bots
+          when: otherwise
+      x-mstack:
+        source: { file: skills/build-loop/references/review-v2.md, heading: "Schedule" }
+        reviewLedger: [owner-ok]
+
+    bots:
+      worker: orchestrator
+      prompt: { file: stages/bots.md }
+      outputs: triaged bot findings; unfixed ones filed as nitpicks
+      to: ship
+      x-mstack:
+        source: { file: skills/build-loop/references/bots.md, heading: "Triage script" }
+
+    ship:
+      worker: orchestrator
+      prompt: { file: stages/ship.md }
+      outputs: PR URLs and the head SHA of each
+      gates:
+        one-way-door:
+          when: a PR in the stack is labelled one-way
+          prompt: This PR is a one-way door and waits for your review.
+          outputs: approved | changes
+          x-mstack: { blocking: true }
+        push:
+          when: the owner has not asked to push, ship or update the PR, or the push is outward
+          prompt: Show the draft PR, comment or upstream push and ask before sending it.
+          outputs: approved | changes
+          x-mstack: { blocking: true }
+      to:
+        - stage: fix
+          when: the owner asked for changes
+        - stage: handoff
+          when: otherwise
+      x-mstack:
+        source: { file: skills/build-loop/references/handoff.md, heading: "11. Ship" }
+
+    handoff:
+      worker: orchestrator
+      prompt: { file: stages/handoff.md }
+      outputs: the hand-off report
+      to: end
+      x-mstack:
+        source: { file: skills/build-loop/references/handoff.md, heading: "12. Hand-off report" }

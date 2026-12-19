@@ -573,6 +573,10 @@ Copy a whole skill directory when you install one; `build-loop` needs its `refer
 
 The research covers one person on one host. Nothing in it measures escaped defects, production impact or what I learned. The *[Test Quest (tq)](docs/tools/testquest.md)* precision numbers come from a model judging samples of findings, not from people. Several habits above are pilots, and their status says so.
 
+## Workflows
+
+*[workflows/build-loop](workflows/build-loop/factory.yaml)* writes the build loop as a Factory in Warp's [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) 0.2.0: one stage per phase, a worker per role, and each point where the loop waits for me. It is a trial. The skill stays the source of truth, every stage points at the section it follows, and `bin/tests/test_factory.py` fails when the two drift apart or the file stops matching the spec's schemas.
+
 ## Research
 
 *[research/00-index.md](research/00-index.md)* starts the literature review and the analysis of my own agent usage.
