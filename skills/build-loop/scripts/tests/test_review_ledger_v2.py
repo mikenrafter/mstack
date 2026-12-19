@@ -8,9 +8,11 @@ Two kinds of ledger (R1): `ledger(test)` is schema 2 (the helper sets "schema": 
 not depend on init; `Init` below covers init), `legacy(test)` has no schema and keeps the v1 schedule.
 """
 import contextlib
+import importlib.machinery
 import io
 import json
 import re
+import types
 import unittest
 from pathlib import Path
 
@@ -37,6 +39,11 @@ def names(value):
     return {v.strip() for v in value}
 
 
+PR_BODY_CHECK = Path(__file__).resolve().parents[3] / "pr-stacks" / "scripts" / "pr-body-check"
+# The executed model ids recorded for each role in these fixtures (T3 run records name these, not roles).
+MODEL_IDS = {"sol": "gpt-6.1-sol", "opus": "claude-opus-5-5", "fable": "claude-fable-5-2",
+             "sonnet": "claude-sonnet-5-5", "neon": "gemini-4-neon"}
+
 class V2(Ledger):
     """Ledger driver with --author and the v2 commands. Exit codes and stderr are captured."""
 
@@ -61,14 +68,22 @@ class V2(Ledger):
         p.write_text(text)
         return str(p)
 
-    def rnd(self, sha, reply, reviewer="sol", author="sonnet", tier=1, effort="high", more=(), author_effort="auto"):
+    def rnd(self, sha, reply, reviewer="sol", author="sonnet", tier=1, effort="high", more=(), author_effort="auto",
+            executed="auto", author_model="auto"):
         """Record a round. author=None omits --author (legacy ledgers; schema 2 must refuse).
-        effort=None omits --requested-effort (schema 2 must refuse)."""
+        effort=None omits --requested-effort, executed=None --executed-model and author_model=None
+        --author-model (schema 2 must refuse each)."""
         extra = ["--author", author] if author is not None else []
         extra += ["--requested-effort", effort] if effort is not None else []
         if author_effort == "auto" and author is not None:
             author_effort = ",".join(f"{a}=high" for a in author.split(","))
         extra += ["--author-effort", author_effort] if author_effort not in (None, "auto") else []
+        if executed == "auto":
+            executed = MODEL_IDS.get(reviewer.split("+")[0], "model-1")
+        extra += ["--executed-model", executed] if executed is not None else []
+        if author_model == "auto" and author is not None:
+            author_model = ",".join(f"{a}={MODEL_IDS.get(a.split('+')[0], 'model-1')}" for a in author.split(","))
+        extra += ["--author-model", author_model] if author_model not in (None, "auto") else []
         return self.call("round", "--tier", str(tier), "--reviewer", reviewer, *extra, *more,
                          "--sha", sha, "--reply", self.file(f"reply-{sha}.txt", reply))
 
@@ -470,6 +485,67 @@ class Author(unittest.TestCase):
         self.assertEqual(Path(L.path).read_bytes(), before)
         L.rnd_ok("sha1", BELOW, "opus", "sonnet,sol", author_effort="sonnet=low,sol=medium")
         self.assertEqual(L.data()["rounds"][-1]["author_effort"], {"sonnet": "low", "sol": "medium"})
+
+    def test_schema2_round_requires_executed_models_from_the_run_record(self):
+        # why: owner, 2026-12-19: runs titled "(Sol)" ran gpt-6.3-astra; the ledger kept only the role,
+        # so Provenance was rebuilt from transcripts. A round records the model each run actually executed.
+        # catches: a missing executed model, a role word or alias standing in for one, or an author left out
+        L = ledger(self)
+        before = Path(L.path).read_bytes()
+        for bad in (None, "sol", "Sol", ""):
+            code, _, err = L.rnd("sha1", BELOW, "opus", "sonnet", executed=bad)
+            self.assertEqual(code, 2, (bad, err))
+            self.assertIn("executed-model", err)
+        for bad in (None, "sonnet=sonnet", "sol=gpt-6.1-sol", "sonnet"):
+            code, _, err = L.rnd("sha1", BELOW, "opus", "sonnet", author_model=bad)
+            self.assertEqual(code, 2, (bad, err))
+            self.assertIn("author-model", err)
+        self.assertEqual(Path(L.path).read_bytes(), before)
+
+    def test_executed_model_that_differs_from_the_alias_is_what_the_ledger_shows(self):
+        # why: owner-approved acceptance test (2026-12-19): a delegate whose executedModel differs from its
+        # title or alias shows the real model in the ledger, its status and its Provenance draft.
+        # catches: storing or printing the requested alias (gpt-6.1-sol) in place of the executed model
+        L = ledger(self)
+        code, out, err = L.rnd("sha1", CHANGES, "sol+review", "sonnet,sol+build", more=("--model", "gpt-6.1-sol"),
+                               executed="gpt-6.3-astra",
+                               author_model="sonnet=claude-sonnet-5-5,sol+build=gpt-6.3-astra")
+        self.assertEqual(code, 0, err)
+        self.assertIn("executed gpt-6.3-astra, not the requested gpt-6.1-sol", out)
+        L.argue(L.data()["rounds"][-1]["exchange_minimum"])
+        last = L.data()["rounds"][-1]
+        self.assertEqual((last["model"], last["executed_model"], last["author_model"]),
+                         ("gpt-6.1-sol", "gpt-6.3-astra",
+                          {"sonnet": "claude-sonnet-5-5", "sol+build": "gpt-6.3-astra"}))
+        code, out, err = L.call("status")
+        self.assertIn("ran gpt-6.3-astra (requested gpt-6.1-sol)", out)
+        code, out, err = L.call("provenance")
+        self.assertEqual(code, 0, err)
+        self.assertIn("- Implemented by Anthropic Claude Sonnet 5.5 (effort high) and "
+                      "OpenAI GPT-6.3 Astra (reasoning effort high).", out)
+        self.assertIn("- Review round 1: OpenAI GPT-6.3 Astra (reasoning effort high) on `sha1`. "
+                      "Verdict CHANGES; scores testability 6 (bar 8).", out)
+        self.assertNotIn("6.1", out)
+
+    def test_provenance_draft_passes_the_pr_body_check(self):
+        # why: the draft is where a PR's Provenance comes from, so it must meet pr-body-check --provenance.
+        # catches: a draft that names roles instead of models, drops efforts or verdicts, or misnumbers fixes
+        L = ledger(self)
+        L.rnd_ok("sha1", CHANGES, "opus", "sol", effort="high", author_effort="sol=medium")
+        L.rnd_ok("sha2", CLEAN_PASS, "opus", "sol,sonnet", author_effort="sol=medium,sonnet=low",
+                 executed="claude-opus-5-5")
+        code, out, err = L.call("provenance")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([line for line in out.splitlines() if line.startswith("- ")], [
+            "- Implemented by OpenAI GPT-6.1 Sol (reasoning effort medium).",
+            "- Review round 1: Anthropic Claude Opus 5.5 (effort high) on `sha1`. Verdict CHANGES; scores testability 6 (bar 8).",
+            "- Fix round 1: Anthropic Claude Sonnet 5.5 (effort low).",
+            "- Review round 2: Anthropic Claude Opus 5.5 (effort high) on `sha2`. Verdict APPROVE; scores testability 9 (bar 8).",
+        ])
+        loader = importlib.machinery.SourceFileLoader("pr_body_check", str(PR_BODY_CHECK))
+        check = types.ModuleType(loader.name)
+        loader.exec_module(check)
+        self.assertEqual(list(check.check_provenance(out)), [])
 
     def test_xhigh_needs_a_written_security_boundary_reason(self):
         # why: xhigh is for a well defined security boundary with a big change that fits the threat model.

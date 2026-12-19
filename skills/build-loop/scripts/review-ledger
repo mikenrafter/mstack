@@ -1624,6 +1624,52 @@ def parse_author_effort(text, authors):
     return got
 
 
+# A model id names the model that ran: gpt-6.3-astra, claude-opus-5-5. A role word (sol, opus) or a
+# thread title is not one; runs titled "(Sol)" ran gpt-6.3-astra (owner, 2026-12-19).
+MODEL_ID = re.compile(r"[a-z][a-z0-9._:/+-]*\d[a-z0-9._:/+\[\]-]*")
+
+
+def model_id(text):
+    text = (text or "").strip().lower()
+    return text if MODEL_ID.fullmatch(text) else None
+
+
+def parse_author_model(text, authors):
+    """sonnet=claude-sonnet-5-5,sol+build=gpt-6.3-astra -> one executed model id per author id."""
+    got, ok = {}, True
+    for entry in (text or "").split(","):
+        if not entry.strip():
+            continue
+        name, sep, value = entry.partition("=")
+        ok = ok and bool(sep) and model_id(value) is not None
+        got[name.strip().lower()] = value.strip().lower()
+    if not ok or set(got) != set(authors):
+        sys.exit(_refuse("schema 2 requires --author-model with one author=model-id entry for each author ("
+                         + ", ".join(authors) + "), each the model its run record says ran (e.g. sol+build=gpt-6.3-astra)"))
+    return got
+
+
+def model_name(model):
+    """claude-opus-5-5 -> Anthropic Claude Opus 5.5, gpt-6.3-astra -> OpenAI GPT-6.3 Astra; unknown ids stay as they are."""
+    parts = re.sub(r"\[.*?\]", "", model).split("-")
+    if parts[0] == "claude" and len(parts) > 1:
+        words = [part.capitalize() for part in parts[1:] if not part.isdigit()]
+        version = ".".join(part for part in parts[1:] if part.isdigit() and len(part) <= 2)
+        return " ".join(["Anthropic Claude", *words, *([version] if version else [])])
+    if parts[0] == "gpt" and len(parts) > 1:
+        return " ".join([f"OpenAI GPT-{parts[1]}", *(part.capitalize() for part in parts[2:])])
+    if parts[0] == "gemini" and len(parts) > 1:
+        return " ".join(["Google Gemini", parts[1], *(part.capitalize() for part in parts[2:])])
+    return model
+
+
+def round_model(model, effort):
+    if not model:
+        return "model not recorded, effort " + (effort or "not recorded")
+    name = model_name(model)
+    return f"{name} ({'reasoning ' if name.startswith('OpenAI') else ''}effort {effort or 'not recorded'})"
+
+
 def _bar_refusal(why):
     print(f"error: {why}; pass --bar-reason \"<text>\" to override", file=sys.stderr)
     return 2
@@ -1945,6 +1991,12 @@ def cmd_round(a):
             sys.exit(_refuse("schema 2 requires --requested-effort " + "|".join(EFFORTS)
                              + " (the owner's word if given, else high or low by task complexity)"))
         author_effort = parse_author_effort(a.author_effort, authors)
+        executed_model = model_id(a.executed_model)
+        if not executed_model:
+            sys.exit(_refuse("schema 2 requires --executed-model: the model the run record says ran (T3 task_status "
+                             "executedModel, or the provider's own answer), e.g. gpt-6.3-astra; never the thread title, "
+                             "the requested alias or a role name such as sol"))
+        author_model = parse_author_model(a.author_model, authors)
         if a.requested_effort == "xhigh" and not (a.xhigh_reason or "").strip():
             sys.exit(_refuse("xhigh needs --xhigh-reason: the security boundary, the big change to it,"
                              " and the threat-model entry it matches"))
@@ -1998,6 +2050,8 @@ def cmd_round(a):
                           "sha": a.sha, "score": score, "verdict": verdict, "phase": led.get("phase", 0),
                           **({"context": copy.deepcopy(led["context"])} if led.get("schema") == 2 else {}),
                           **({"model": a.model} if a.model else {}),
+                          **({"executed_model": executed_model, "author_model": author_model}
+                             if led.get("schema") == 2 else {}),
                           **({"effort": a.effort or "unknown"} if led.get("schema") == 2 else {}),
                           **({"requested_effort": a.requested_effort} if a.requested_effort else {}),
                           **({"author_effort": author_effort} if led.get("schema") == 2 else {}),
@@ -2066,6 +2120,9 @@ def cmd_round(a):
           + (f"; stashed {len(nits)} nits, {len(hard)} hardening" if nits or hard else ""))
     if fix and fix["large"]:
         print("warning: " + fix_note(fix) + " (accepted: the budget is a soft cap, references/review.md)")
+    if led.get("schema") == 2 and a.model and a.model.strip().lower() != executed_model:
+        print(f"note: the run executed {executed_model}, not the requested {a.model.strip()}; "
+              "name the executed model in titles, plans and Provenance")
     print(f"NEXT: {step}: {why}")
     launch_review_panel(a.ledger, n)
 
@@ -2227,7 +2284,10 @@ def cmd_status(a):
         print(f"r{r['n']} tier {r['tier']} approach {r['approach']} {r['reviewer']} {r['sha'][:10]} "
               f"score {r['score']:g}/10 {r['verdict'] or ''}"
               + (" " + " ".join(f"{c}={v:g}" for c, v in r["scores"].items()) if r.get("scores") else "")
-              + (f" (phase {r['phase']})" if r.get("phase") else ""))
+              + (f" (phase {r['phase']})" if r.get("phase") else "")
+              + (f" ran {r['executed_model']}" if r.get("executed_model") else "")
+              + (f" (requested {r['model']})" if r.get("executed_model") and r.get("model")
+                 and r["model"].lower() != r["executed_model"] else ""))
         if "original_score" in r or "original_verdict" in r:
             was = (f"{r['original_score']:g}/10" if "original_score" in r else f"{r['score']:g}/10")
             print(f"  argued from {was} {r.get('original_verdict', r['verdict']) or ''}".rstrip()
@@ -2244,6 +2304,40 @@ def cmd_status(a):
     for line in ledger_lines(led):
         print(line)
     print("NEXT: %s: %s" % next_step(led))
+
+
+def cmd_provenance(a):
+    """Print a draft Provenance block from the recorded rounds (pr-stacks §5; pr-body-check --provenance)."""
+    led = load(a.ledger)
+    if not led["rounds"]:
+        sys.exit(_refuse("no rounds recorded; Provenance is drafted from review rounds"))
+
+    def authored(r):
+        efforts, models = r.get("author_effort") or {}, r.get("author_model") or {}
+        return [(models.get(author), efforts.get(author)) for author in authors_of(r)]
+
+    def reviewed(r):
+        effort = r.get("effort") if r.get("effort") not in (None, "unknown") else r.get("requested_effort")
+        return round_model(r.get("executed_model"), effort)
+
+    lines, previous = [], None
+    for r in led["rounds"]:
+        coders = authored(r)
+        if previous is None:
+            if coders:
+                lines.append("- Implemented by " + " and ".join(round_model(*c) for c in coders) + ".")
+        elif coders:
+            fixers = [c for c in coders if c not in previous] or coders
+            lines.append(f"- Fix round {r['n'] - 1}: " + " and ".join(round_model(*c) for c in fixers) + ".")
+        previous = coders
+        scores = (", ".join(f"{c} {v:g}" for c, v in r["scores"].items()) if r.get("scores")
+                  else f"{r['score']:g}/10")
+        lines.append(f"- Review round {r['n']}" + (" (tier 2)" if r["tier"] == 2 else "")
+                     + f": {reviewed(r)} on `{r['sha'][:10]}`. Verdict {r.get('verdict') or 'not recorded'}; "
+                     + f"scores {scores} (bar {led['bar']:g}).")
+    print("<details>\n<summary>Provenance</summary>\n\n<!-- Drafted by review-ledger provenance. Add the owner's "
+          "decisions, what each round changed and the findings that apply here; check each fix round's "
+          "models against the run records. -->\n\nRounds:\n\n" + "\n".join(lines) + "\n\n</details>")
 
 
 def cmd_stash(a):
@@ -2386,6 +2480,10 @@ def main(argv=None):
                    "exposed value; required for schema 2")
     r.add_argument("--author-effort", help="effort each author ran at, e.g. sonnet=low,sol+build=high (low|medium|high); "
                    "one entry per --author id, same spelling; required for schema 2")
+    r.add_argument("--executed-model", help="model id the run record says ran (T3 task_status executedModel), "
+                   "e.g. gpt-6.3-astra; never the title or requested alias; required for schema 2")
+    r.add_argument("--author-model", help="executed model id per author, e.g. sonnet=claude-sonnet-5-5,"
+                   "sol+build=gpt-6.3-astra; one entry per --author id; required for schema 2")
     r.add_argument("--xhigh-reason", help="required with xhigh: boundary, big change, matching threat model")
     r.add_argument("--author", help="comma list of code authors in the reviewed diff, each a model or model+bundle "
                    "(sonnet,sol+build); required for schema 2")
@@ -2397,7 +2495,7 @@ def main(argv=None):
     o.add_argument("id")
     o.add_argument("status", choices=["fixed", "disagree", "declined", "pre-existing", "resolved", "escaped"])
     o.add_argument("--evidence", default="")
-    for name in ("checkpoint", "next", "status", "stash", "plan-status"):
+    for name in ("checkpoint", "next", "status", "stash", "plan-status", "provenance"):
         sub.add_parser(name)
     sub.add_parser("new-approach").add_argument("--mechanism")
     b = sub.add_parser("brief")
@@ -2422,7 +2520,7 @@ def main(argv=None):
      "plan-status": cmd_plan_status, "init": cmd_init, "round": cmd_round, "html": cmd_html, "outcome": cmd_outcome, "checkpoint": cmd_flag,
      "new-approach": cmd_flag, "next": cmd_next, "brief": cmd_brief, "status": cmd_status,
      "stash": cmd_stash, "argue": cmd_argue, "cull": cmd_cull, "owner-ok": cmd_owner_ok,
-     "hardening": cmd_hardening, "threat-model": cmd_threat_model}[a.cmd](a)
+     "hardening": cmd_hardening, "threat-model": cmd_threat_model, "provenance": cmd_provenance}[a.cmd](a)
 
 
 if __name__ == "__main__":

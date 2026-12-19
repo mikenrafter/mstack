@@ -51,6 +51,10 @@ BRIEF_LINE = re.compile(r'^- Brief line:[ \t]*"([^"]+)"', re.M)
 BRIEF_LIST = re.compile(r"^- Brief lines:[ \t]*\n((?:[ \t]+[^\n]*\n?)*)", re.M)
 LIST_ITEM = re.compile(r'^[ \t]+-[ \t]+"([^"]+)"', re.M)
 PLACEHOLDER = re.compile(r"<[^<>\n]+>")
+# B6 (owner, 2026-11-22): every run sets its effort at delegation. Opus reviews started with no effort
+# option left their effort unrecorded for good (owner, 2026-12-19), so the brief states the effort the
+# delegation sets, where the run record and Provenance can quote it.
+EFFORT_LINE = re.compile(r"^[ \t>*_-]*Effort[*_]*:[*_ \t]*(?:low|medium|high|xhigh)\b", re.I | re.M)
 CHECKLIST_ROW = re.compile(r"^([0-9]+)[.)](?:[ \t]+(.*)|$)")
 LAYERS = ("1", "2", "3", "4", "5", "6")
 LAYER_TEXT = "layer text or N/A: <reason>"
@@ -217,6 +221,11 @@ def main():
                     "targeted-tests", "a Targeted tests: list naming at least one test file",
                     f"{REFERENCES / MODEL_FILES['opus']}",
                 ))
+        if not EFFORT_LINE.search(args.brief.read_text(encoding="utf-8")):
+            errors.append(Requirement(
+                "effort", "an Effort: low|medium|high|xhigh line, the effort this delegation sets",
+                f"{REFERENCES / 'roles.md'} B6",
+            ))
         if args.checklist is not None:
             errors.extend(checklist_errors(args.checklist, args.final))
     except (OSError, ValueError) as error:

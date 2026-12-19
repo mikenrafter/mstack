@@ -80,12 +80,16 @@ CHECKLIST = """# Run checklist
 """
 
 
-def run(brief, *options, model="sol", role="green", checklist=None, script=SCRIPT):
+EFFORT = "Effort: high"
+
+
+def run(brief, *options, model="sol", role="green", checklist=None, script=SCRIPT, effort=EFFORT):
+    """Every brief states its effort (B6); effort=None leaves the line out."""
     with tempfile.TemporaryDirectory() as directory:
         command = [sys.executable, "-I", str(script)]
         if brief is not None:
             brief_path = Path(directory) / "brief.md"
-            brief_path.write_text(brief, encoding="utf-8")
+            brief_path.write_text(brief + (f"\n\n{effort}\n" if effort else ""), encoding="utf-8")
             command.append(str(brief_path))
         if model is not None:
             command.extend(("--model", model))
@@ -202,6 +206,19 @@ class DequirkCheck(unittest.TestCase):
         self.assertIn("runs-the-full-suite-unasked", result.stdout)
         # Reviewers and researchers run no tests of their own here.
         self.assertEqual(run("", model="opus", role="review").stdout.count("targeted-tests"), 0)
+
+    def test_every_brief_states_the_effort_its_delegation_sets(self):
+        # why: B6; Opus reviews started with no effort option left their effort unrecorded for good
+        # (owner, 2026-12-19), and Provenance must quote each run's effort.
+        # catches: a brief with no effort, an effort named only in prose, or an unknown level passing.
+        missing = f"effort: an Effort: low|medium|high|xhigh line, the effort this delegation sets ({REFERENCES / 'roles.md'} B6)\n"
+        for effort in (None, "Run this at high effort.", "Effort: default", "Effort: max"):
+            with self.subTest(effort=effort):
+                result = run(GREEN, effort=effort)
+                self.assertEqual((result.returncode, result.stdout), (1, missing))
+        for effort in ("Effort: medium", "- **Effort:** xhigh (security boundary)", "effort: LOW"):
+            with self.subTest(effort=effort):
+                self.assertEqual(run(REVIEW, role="review", effort=effort).returncode, 0)
 
     def test_quoted_list_keeps_one_locator_per_item(self):
         # why: the second quoted format can wrap and report multiple missing items.
@@ -339,7 +356,7 @@ class DequirkCheck(unittest.TestCase):
         checklist_file = "<run>-dequirk.md"
         with tempfile.TemporaryDirectory() as directory:
             brief_path = Path(directory) / "brief.md"
-            brief_path.write_text(GREEN, encoding="utf-8")
+            brief_path.write_text(GREEN + "\n\n" + EFFORT + "\n", encoding="utf-8")
             checklist_path = Path(directory) / "run-dequirk.md"
             checklist_path.write_text(CHECKLIST, encoding="utf-8")
             substitutions = {
