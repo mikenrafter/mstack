@@ -10,6 +10,8 @@ Run `bin/practice-watch select-model --json` before drafting each weekly digest.
 
 Keep the Friday scheduled entry thread on Sol so it checks fresh budgets cheaply and delegates bulk raw-source reading (inbox diffs, video transcripts, web discovery, GitHub network) off the lead thread. Then delegate editorial curation, synthesis, ranking, and legibility to the selected lead model (Neon or Opus) via `delegate_task`, or finish locally when Sol is selected.
 
+A scheduled run inherits whatever model its thread is on, and a thread cannot change its own model mid-turn (retro 2026-12-18: the Dec 18 run dispatched on Neon and never opened the kit). So read the thread's model first (`t3_thread_configure` with no arguments) and record it in the header. If it is not Sol, hand the whole dispatcher run, through the rendered HTML, to one `delegate_task` child on Sol, then do only the `open_mockup` step yourself. The run is not done until `open_mockup` returns "Mock-up launcher opened."; if it cannot, the summary's first line says so and names the model to switch the thread to.
+
 Record the `select-model` timestamp, observed percentages, and any probe errors in the digest header. Because Antigravity ACP currently disables `mockup-host` `open_mockup`, when Neon curates the digest the Sol parent dispatcher opens the rendered HTML review via `open_mockup`.
 
 ## Acceptance test (`bin/tests/test_practice_watch.py`)
