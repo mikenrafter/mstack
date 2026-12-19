@@ -34,4 +34,5 @@ Test (owner, 2026-12-03): every Sol dispatch from now on has a `<run>-dequirk.md
 N/A with a reason, and at least one event line in quirk-events.jsonl (level 0 when nothing happened). The retro
 checks this for every Sol run in its scope.
 Run `scripts/dequirk-check <brief> --model <model> --role <role> [--ui] [--format] [--injections <ids>] [--verbose] [--checklist <run>-dequirk.md [--final]]` before every dispatch to a model with a quirks file (to get the phrases, run `scripts/dequirk-check --print --model <model> --role <role> [--ui] [--format] [--injections <ids>]`). The check exits 1
-when an applicable brief line or injection is missing.
+when an applicable brief line or injection is missing, or the brief has no `Effort:` line naming the effort its
+delegation sets (B6, [handoff](handoff.md)).

@@ -1,5 +1,21 @@
 # build-loop reference: ship and hand-off (§11–§12)
 
+## Record each run (B6, B7; owner, 2026-12-19)
+
+Provenance is written from records kept while the work runs, never rebuilt
+from transcripts, thread titles or plans.
+
+- Every brief carries an `Effort:` line with the effort the delegation sets
+  (T3 `target.options`); `dequirk-check` fails a brief without one.
+- On every `review-ledger round`, pass the reviewer's `--requested-effort` and
+  `--executed-model`, and each author's `--author-effort` (never xhigh) and
+  `--author-model`, e.g. `--author-model sonnet=claude-sonnet-5-5,sol=gpt-6.3-astra`.
+  The ledger refuses a round without them.
+- Take each model from the run record (T3 `task_status` `executedModel`, or
+  the provider's own answer), never the thread title or the alias you asked
+  for: runs titled "Sol" executed `gpt-6.3-astra`. Title threads and plan
+  tasks with the executed model too.
+
 ## 11. Ship
 
 SKILL.md §11 holds the push and approval rule. The rest:
@@ -23,13 +39,18 @@ SKILL.md §11 holds the push and approval rule. The rest:
   `Reviewed with build-loop: <N> rounds with <model> (score <n>/10), then 1 pass with <model> (score <n>/10, bar <n>).`
 
 - Add the Review check (`pr-stacks` §5) and run its teach-back (§4).
-- Add `on <effort>` only if the tool exposed it.
+- Provenance (where the project welcomes AI work) comes from the records kept as the work ran, never from
+  memory, thread titles or plan labels. Print the draft with `review-ledger provenance`: one line per round
+  with the executed model and effort (B6). Add the owner's decisions and what each round found and changed.
+  `pr-body-check` gates it: a Provenance without an implementation round and a review round, each naming
+  vendor, versioned model and effort, the review with its verdict, fails. Write "effort not recorded" only
+  when no record exists.
 - No harness-attribution trailers or "Generated with" lines, in any project (global instructions).
 
 ## 12. Hand-off report
 
 - phases and commits; tests run, with counts;
-- review rounds, reviewer model (and effort, if exposed), score per round and bar;
+- review rounds, each run's executed model and effort (from the ledger), score per round and bar;
 - the §6c checkpoint answers, including the enforcement layer per bug class;
 - bot passes, findings per class and outcome (§6e);
 - fixed and declined findings, with reasons and threat-model verdicts;

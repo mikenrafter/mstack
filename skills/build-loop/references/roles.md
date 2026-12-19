@@ -35,8 +35,10 @@ Read all of [model eligibility](model-policy.md) before assignments: minimums, b
   complex task, low for a simple one. B3 keeps Fable at high. `xhigh` is for
   the reviewer role only, when a well defined security boundary gets a big
   change that matches a realistic threat-model entry; the ledger demands
-  `--xhigh-reason`. Pass `--requested-effort` (reviewer) and `--author-effort sonnet=low,sol=high` (one per author, never xhigh) on every round. Effort names are
+  `--xhigh-reason`. Effort names are
   not equivalent across models; compare a model with itself.
+- **B7 Executed model (owner, 2026-12-19).** Record each run's executed
+  model, not its title ([handoff](handoff.md)).
 - **B5 Back to default.** [Codex-only mode](codex-only.md) stays active until the owner overrides it. Otherwise follow the usage-window rules in `references/budget.md` and restore defaults at the next phase boundary.
 - **Copy (C3).** Subagents do not load `unslop` or `plain-writing` unless they
   write copy; briefs to implementers say so.

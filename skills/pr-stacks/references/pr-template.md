@@ -256,4 +256,16 @@ If you can answer these at 80% or better (24 of 30 points) correctly, you have p
 
 </details>
 
-<!-- Add collapsed Provenance where the project welcomes AI work. Check CONTRIBUTING and ask the owner the first time. Name who wrote each part and list review rounds with full model names, verdicts and scores. -->
+<!-- Add collapsed Provenance where the project welcomes AI work. Check CONTRIBUTING and ask the owner the first time.
+Draft it with build-loop's `review-ledger provenance`, which prints the rounds the ledger recorded as they ran,
+with each run's executed model. Never rebuild it from memory, thread titles or plan labels: a run titled "Sol"
+may have executed another model. Then add the owner's decisions and what each round found and changed.
+Follow OpenStrap/edge #754: one line per round, each naming vendor, versioned model and effort ("effort not
+recorded" when no record exists), and each review its verdict and scores:
+
+- Implemented by OpenAI GPT-6.1 Sol (reasoning effort high): the original code and tests.
+- Review round 1: Anthropic Claude Opus 5.5 (effort high). Verdict CHANGES; scores correctness 7, data safety 6. S2 required ...
+- Fix round 1: Anthropic Claude Sonnet 5.5 (effort high). Added ...
+- Recheck 1: Anthropic Claude Opus 5.5 (effort high). Verdict APPROVE; scores correctness 9, data safety 9.
+
+`pr-body-check` fails a Provenance without an implementation round and a review round in this form. -->

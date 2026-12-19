@@ -143,9 +143,8 @@ question in the Review check.
 Reviewers learn more from how a design was reached than from a polished
 result. Be explicit about the journey in every PR.
 
-- **Commits.** Reworking commits so a reviewer can follow them is good:
-  keep doing it. What must not happen is the journey disappearing; it lives
-  in the journey file and the PR body even when the commits are reworked.
+- **Commits.** Reworking commits so a reviewer can follow them is good. The
+  journey still lives in the journey file and the PR body.
   Where the fork already has clean history for the change, carry those
   commits over as they are.
 - **Keep the record while you work**, not at PR time: per feature, a journey
@@ -200,7 +199,7 @@ paths. Name remaining device coverage.
 
 Before filing any PR, run build-loop's `scripts/phase-name-scan` and `scripts/comment-density`; read [phase-name-scan](../build-loop/references/phase-name-scan.md) in full for overrides.
 
-Before the body goes to the owner or upstream, run `scripts/pr-body-check BODY.md --repo DIR` and fix every finding. Pass `--ui` for UI changes, `--draft` for drafts, and `--provenance` when the repo requires it and CONTRIBUTING does not mention AI.
+Before the body goes to the owner or upstream, run `scripts/pr-body-check BODY.md --repo DIR` and fix every finding. Pass `--ui` for UI changes, `--draft` for drafts, and `--provenance` when the repo requires it and CONTRIBUTING does not mention AI. Provenance must list its rounds; draft it with build-loop's `review-ledger provenance` (template comment).
 
 When the PR head changes, refresh the change size, the test counts, and
 each Review check Hint link and Answer.
