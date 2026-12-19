@@ -53,8 +53,8 @@ Never pause a person (`enabled = false`) or drop a source without asking the own
 3. Discover what the feeds miss. People turn up under other names and
    domains: guest episodes on other podcasts, talks on conference channels,
    posts on a company blog, a new repo under an org, a thread quoted in a
-   newsletter. For each enabled person, search the web (WebSearch, `standard`
-   mode; `extended` only when standard comes back thin) for their name with
+   newsletter. For each enabled person, search the web (WebSearch,
+   `standard` mode first) for their name with
    the topics in `why`, limited to the time since the last digest, plus any
    `queries` listed for them in `sources.toml`. Confirm each hit is the right
    person (Barry M. O'Reilly is not the Lean Enterprise author). Add every
@@ -68,7 +68,8 @@ Never pause a person (`enabled = false`) or drop a source without asking the own
 5. Compare each remaining item with earlier digests, the mstack skills and
    the owner's activity across repositories. Find relevant projects with a dated
    commit and research index, and report which repositories were visible. Mark practices already surpassed and
-   explain the current approach beside the source.
+   explain the current approach beside the source. Check past
+   rulings first: read [Verdicts](references/verdicts.md).
    Say what is new relative to both.
 6. Run retro's **Repos tidy** step; end the digest with its owner list
    (owner, 2026-12-17).

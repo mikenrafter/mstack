@@ -17,6 +17,7 @@ import hashlib
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -727,6 +728,180 @@ def select_model(budgets, observed_at=None):
     }
 
 
+# Verdict ledger: every past owner ruling in one file, so curators stop re-proposing them.
+# CLAIM(ruled-once): a proposal whose practice the owner already ruled on reaches the
+#  curator with that ruling, its date and the owner's words attached [match_verdicts()].
+
+RESEARCH = Path(os.environ.get("PRACTICE_WATCH_RESEARCH",
+                               Path.home() / "Documents" / "repos" / "mstack.research" / "practice-watch"))
+STOPWORDS = frozenset("""a an and are as at be by can could do does for from has have how i in into is it
+its just make more not of on or our so that the their them then there this to up us was we what when
+which who will with without you your one so own its never only every first""".split())
+
+
+def _tokens(text):
+    return {_stem(w) for w in re.findall(r"[a-z][a-z0-9]+", (text or "").lower())
+            if w not in STOPWORDS and len(w) > 2}
+
+
+def _stem(word):
+    for suffix, keep in (("ies", "y"), ("ers", ""), ("ing", ""), ("ed", ""), ("er", ""), ("s", "")):
+        if word.endswith(suffix) and len(word) - len(suffix) >= 4 and not word.endswith("ss"):
+            return word[: -len(suffix)] + keep
+    return word
+
+
+def _latest_review_pages(folder):
+    latest = {}
+    for path in folder.glob("weekly-review-*-v*.html"):
+        m = re.fullmatch(r"weekly-review-(\d{4}-\d{2}-\d{2})-v(\d+)\.html", path.name)
+        if m and int(m.group(2)) > latest.get(m.group(1), (0, None))[0]:
+            latest[m.group(1)] = (int(m.group(2)), path)
+    return {date: path for date, (_, path) in sorted(latest.items())}
+
+
+def _page_data(path):
+    m = re.search(r"(?:const|let|var)\s+DATA\s*=\s*(\{.*?\});?\s*\n", path.read_text(encoding="utf-8"), re.S)
+    return json.loads(m.group(1)) if m else None
+
+
+def _card_verdicts(card):
+    choices, notes = [], []
+    for action in card.get("actions", []):
+        if action.get("value"):
+            choices.append(action["value"])
+        choices += [k for k, v in (action.get("checked") or {}).items() if v]
+        if action.get("note"):
+            notes.append(action["note"])
+    for note in card.get("ownerNotes") or []:
+        if note not in notes:
+            notes.append(note)
+    return choices, notes
+
+
+def _md_paragraphs(path):
+    """(heading, paragraph) for every paragraph under a level-2 heading."""
+    heading, para = None, []
+    for line in path.read_text(encoding="utf-8").splitlines() + ["## "]:
+        if line.startswith("## ") or not line.strip():
+            if heading and para:
+                yield heading, " ".join(para)
+            para = []
+            if line.startswith("## "):
+                heading = line[3:].strip()
+        elif heading is not None:
+            para.append(line.strip())
+
+
+def build_verdicts(folder):
+    """Rows of {key, title, aliases, verdict, date, words, source, kind}, oldest first."""
+    rows = []
+    for date, page in _latest_review_pages(folder).items():
+        data = _page_data(page)
+        for card in (data or {}).get("cards", []):
+            choices, notes = _card_verdicts(card)
+            if not choices and not notes:
+                continue
+            decided = re.match(r"Decided · (.+)", card.get("status", ""))
+            about = card.get("teaser") or card.get("what") or ""
+            rows.append(dict(key=card["id"], title=card.get("title", ""), aliases=[], about=about[:400],
+                             verdict=", ".join(choices) or (decided.group(1) if decided else "note only"),
+                             date=date, words=notes, source=page.name, kind="review card"))
+    for path in sorted(folder.glob("follow-up-*.md")) + sorted(folder.glob("owner-notes-*.md")):
+        m = re.search(r"(\d{4}-\d{2}-\d{2})", path.name)
+        for n, (heading, body) in enumerate(_md_paragraphs(path), 1):
+            if re.fullmatch(r"[\d\-T:.+]+", heading) or len(body) < 40:
+                continue
+            lead = re.match(r"(.+?[.!?])(\s|$)", body)
+            rows.append(dict(key=re.sub(r"[^a-z0-9]+", "-", heading.lower()).strip("-")[:48], aliases=[],
+                             title=f"{heading}: {(lead.group(1) if lead else body)[:160]}", about="",
+                             verdict="ruled in notes", date=m.group(1) if m else "",
+                             words=[body[:900]], source=f"{path.name} ¶{n}", kind="owner notes"))
+    radar = folder / "radar.md"
+    if radar.exists():
+        for line in radar.read_text(encoding="utf-8").splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(cells) >= 4 and re.match(r"B-\d+ ", cells[0]):
+                ring_date = re.search(r"(\d{4}-\d{2}-\d{2})", cells[2])
+                blip, slug = cells[0].split(" ", 1)
+                rows.append(dict(key=slug, title=slug.replace("-", " "), aliases=[blip, f"prior-{blip}"],
+                                 verdict=cells[2], date=ring_date.group(1) if ring_date else "",
+                                 words=[cells[3]], source="radar.md", kind="radar blip"))
+    return sorted(rows, key=lambda r: (r["date"], r["source"], r["key"]))
+
+
+def match_verdicts(rows, proposal, *, before=None, threshold=0.3):
+    """Past rulings that cover one proposal {id, title, teaser?}: exact id first, then shared rare words.
+
+    Each side's title is checked against the other side's full text (title, description, owner
+    words); the score is the geometric mean of the two coverages, each word weighted by its rarity in the
+    ledger. A short title that shares one common word with a long note therefore scores low."""
+    rows = [r for r in rows if not before or (r["date"] and r["date"] < before)]
+    texts = [_tokens(" ".join([r["title"], r["key"].replace("-", " "), r.get("about", "")] + r["words"]))
+             for r in rows]
+    df = {}
+    for doc in texts:
+        for word in doc:
+            df[word] = df.get(word, 0) + 1
+    unseen = math.log(len(texts) + 2)
+    weight = lambda w: math.log((len(texts) + 1) / (df[w] + 0.5)) if w in df else unseen
+    coverage = lambda title, text: (sum(weight(w) for w in title & text) / (sum(weight(w) for w in title) or 1.0))
+    asked = _tokens(proposal.get("title", ""))
+    asked_text = asked | _tokens(" ".join([proposal.get("teaser", ""), proposal.get("id", "").replace("-", " ")]))
+    hits = []
+    for row, text in zip(rows, texts):
+        if proposal.get("id") and proposal["id"] in [row["key"], *row["aliases"]]:
+            score, shared = 1.0, ["same id"]
+        else:
+            row_title = _tokens(row["title"] + " " + row["key"].replace("-", " "))
+            score = math.sqrt(coverage(asked, text) * coverage(row_title, asked_text))
+            shared = sorted((asked & text) | (row_title & asked_text))
+        if score >= threshold:
+            hits.append(dict(row, score=round(score, 2), shared=shared))
+    best = {}
+    for hit in sorted(hits, key=lambda h: (-h["score"], h["date"])):
+        best.setdefault((hit["key"], hit["source"]), hit)
+    return list(best.values())
+
+
+def ruled_line(hit):
+    words = " / ".join(hit["words"])
+    words = words if len(words) <= 220 else words[:219].rsplit(" ", 1)[0] + "…"
+    return (f'you ruled "{hit["verdict"]}" on {hit["date"] or "an undated review"} '
+            f'({hit["source"]}, {hit["key"]}, score {hit["score"]}): {words}')
+
+
+def verdicts(args):
+    folder = args.research
+    ledger = args.ledger or folder / "verdicts.jsonl"
+    if args.verdicts_command == "build":
+        rows = build_verdicts(folder)
+        tmp = ledger.with_suffix(".tmp")
+        tmp.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+        tmp.replace(ledger)
+        print(f"{len(rows)} rulings → {ledger}")
+        return
+    rows = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if args.query:
+        proposals = [dict(id="", title=args.query)]
+    else:
+        data = json.loads(args.proposals.read_text(encoding="utf-8"))
+        proposals = data["cards"] if isinstance(data, dict) else data
+    report = []
+    for p in proposals:
+        hits = match_verdicts(rows, p, before=args.before, threshold=args.threshold)[: args.top]
+        report.append(dict(id=p.get("id", ""), title=p.get("title", ""), ruled=hits))
+    if args.json:
+        print(json.dumps(report, indent=1, ensure_ascii=False))
+        return
+    for item in report:
+        if item["ruled"] or args.query:
+            print(f'{item["id"] or "query"}: {item["title"]}')
+            for hit in item["ruled"]:
+                print("  " + ruled_line(hit))
+    print(f'{sum(bool(i["ruled"]) for i in report)} of {len(report)} proposals already ruled on')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -752,7 +927,26 @@ def main():
     choose = sub.add_parser("select-model", help="choose the Practice Watch lead curator model from fresh budgets")
     choose.add_argument("--usage-json", type=Path, help="read usage JSON from FILE instead of live probes")
     choose.add_argument("--json", action="store_true", help="print the full JSON decision record")
+    ledger = sub.add_parser("verdicts", help="collect the owner's past rulings and check proposals against them")
+    ledger.add_argument("--research", type=Path, default=RESEARCH, help=f"practice-watch research folder (default {RESEARCH})")
+    ledger.add_argument("--ledger", type=Path, help="ledger file (default RESEARCH/verdicts.jsonl)")
+    vsub = ledger.add_subparsers(dest="verdicts_command", required=True)
+    vsub.add_parser("build", help="rebuild the ledger from review pages, owner notes and radar.md")
+    check = vsub.add_parser("check", help="list past rulings that cover each proposal")
+    what = check.add_mutually_exclusive_group(required=True)
+    what.add_argument("--proposals", type=Path, help="review JSON with cards, or a JSON list of {id, title}")
+    what.add_argument("--query", help="one topic; prints the rulings a researcher on it should get")
+    check.add_argument("--before", help="only rulings dated before YYYY-MM-DD")
+    check.add_argument("--threshold", type=float, default=0.3, help="minimum match score (default 0.3)")
+    check.add_argument("--top", type=int, default=3, help="rulings shown per proposal (default 3)")
+    check.add_argument("--json", action="store_true")
     args = parser.parse_args()
+    if args.command == "verdicts":
+        try:
+            verdicts(args)
+        except (OSError, ValueError, KeyError) as error:
+            sys.exit(f"practice-watch: {error}")
+        return
     if args.command == "transcribe" and args.max_minutes is not None and args.max_minutes < 1:
         speech.error("--max-minutes must be positive")
     if args.command == "fetch":

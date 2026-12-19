@@ -395,5 +395,72 @@ class SelectModel(unittest.TestCase):
         self.assertIn("timed out", stale_vigil["probe_errors"]["gemini"])
 
 
+def _review_page(cards):
+    return "<script>\nconst DATA=" + json.dumps({"cards": cards}) + ";\n</script>"
+
+
+class Verdicts(unittest.TestCase):
+    """The owner's Dec 18 complaint: researchers re-proposed practices already ruled on."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        gate = dict(id="imp-gate-from-base", title="Run the base branch's copy of a gate, so a change cannot loosen its own check",
+                    teaser="Gate logic comes from the base.", actions=[dict(id="g-act", value="", note="I have reviewed this already.")])
+        ui = dict(id="imp-visual-blind", title="A UI reviewer who sees only screenshots and the mock-up, never the code",
+                  teaser="Split UI fidelity review in two.", actions=[dict(id="u-act", checked={"adopt": False}, note="we already do this!")])
+        fix = dict(id="imp-fix-generator", title="When agent output is wrong, fix what produced it first",
+                   actions=[dict(id="f-act", checked={"run-a-trial": True}, note="")])
+        untouched = dict(id="imp-other", title="Something not yet answered", actions=[dict(id="o-act", value="", note="")])
+        (self.folder / "weekly-review-2026-12-18-v1.html").write_text(_review_page([untouched]))
+        (self.folder / "weekly-review-2026-12-18-v4.html").write_text(_review_page([gate, ui, fix, untouched]))
+        (self.folder / "follow-up-2026-12-04.md").write_text(
+            "# Follow-up\n\n## Merge gate\n\nBase-owned gate logic protects which policy judges the change.\n\n"
+            "Short.\n\n## 2026-12-12T12:43:36+00:00\n\nA timestamped log entry that is not a ruling at all.\n")
+        (self.folder / "radar.md").write_text(
+            "| id | quadrant | ring | evidence | next | revisit |\n|---|---|---|---|---|---|\n"
+            "| B-007 l-plan | delegation | Trial (2026-12-11) | Pre-filled plans cut rework. | x | y |\n")
+        self.rows = watch.build_verdicts(self.folder)
+
+    def test_build_reads_the_latest_page_notes_and_radar(self):
+        by_key = {r["key"]: r for r in self.rows}
+        self.assertEqual(by_key["imp-fix-generator"]["verdict"], "run-a-trial")
+        self.assertEqual(by_key["imp-gate-from-base"]["words"], ["I have reviewed this already."])
+        self.assertEqual(by_key["imp-gate-from-base"]["source"], "weekly-review-2026-12-18-v4.html")
+        self.assertNotIn("imp-other", by_key)  # unanswered cards are not rulings
+        self.assertEqual(by_key["merge-gate"]["date"], "2026-12-04")
+        self.assertEqual(by_key["l-plan"]["verdict"], "Trial (2026-12-11)")
+        self.assertIn("prior-B-007", by_key["l-plan"]["aliases"])
+        self.assertEqual(sum(r["kind"] == "owner notes" for r in self.rows), 1)  # short and timestamp paragraphs skipped
+
+    def test_reworded_repeats_carry_the_ruling_and_new_topics_do_not(self):
+        repeats = {"a": "A reviewer who judges the UI only from screenshots against the mock-up",
+                   "b": "Run gates from the base branch so a pull request cannot weaken its own check",
+                   "c": "When an agent's output is wrong, fix whatever generated it before the output"}
+        expect = {"a": "imp-visual-blind", "b": "imp-gate-from-base", "c": "imp-fix-generator"}
+        for pid, title in repeats.items():
+            hits = watch.match_verdicts(self.rows, dict(id=pid, title=title))
+            self.assertTrue(hits, title)
+            self.assertEqual(hits[0]["key"], expect[pid])
+        for title in ("Rotate API keys automatically every 30 days", "Pin container base images by digest"):
+            self.assertEqual(watch.match_verdicts(self.rows, dict(id="x", title=title)), [], title)
+
+    def test_same_id_matches_and_before_hides_later_rulings(self):
+        hits = watch.match_verdicts(self.rows, dict(id="prior-B-007", title="unrelated words"))
+        self.assertEqual((hits[0]["key"], hits[0]["score"]), ("l-plan", 1.0))
+        self.assertEqual(watch.match_verdicts(self.rows, dict(id="imp-gate-from-base", title="x"), before="2026-12-18"), [])
+        early = watch.match_verdicts(self.rows, dict(id="b", title="Merge gate: base-owned gate logic judges the change"),
+                                     before="2026-12-18")
+        self.assertEqual([h["key"] for h in early], ["merge-gate"])
+
+    def test_check_prints_the_ruling_line(self):
+        ledger = self.folder / "verdicts.jsonl"
+        run = lambda *a: subprocess.run([str(SCRIPT), "verdicts", "--research", str(self.folder), *a],
+                                        capture_output=True, text=True, check=True).stdout
+        self.assertIn("rulings", run("build"))
+        self.assertTrue(ledger.exists())
+        out = run("check", "--query", "fix what produced bad agent output")
+        self.assertIn('you ruled "run-a-trial" on 2026-12-18', out)
+
+
 if __name__ == "__main__":
     unittest.main()
