@@ -13,6 +13,12 @@ for tool in checkset pattern-core; do
   command -v "$tool" >/dev/null || {
     echo "pre-push: $tool is not on PATH; run 'nix-scout switch checkset pattern-core'. Push blocked." >&2; exit 1; }
 done
+# A skill points to each reference in one short sentence instead of summarizing it (owner Q-22,
+# 2026-12-19). Only blocks this push adds are checked; existing pointers are fixed as they are edited.
+if git -C "$root" rev-parse -q --verify origin/main >/dev/null; then
+  checkset ref-pointers --repo "$root" --base origin/main ||
+    { echo "pre-push: reference pointers above need fixing; push blocked" >&2; exit 1; }
+fi
 dirs=${MSTACK_PREPUSH_TEST_DIRS:-"skills/build-loop/scripts/tests skills/pr-stacks/scripts/tests skills/capable-hosts/scripts/tests bin/tests"}
 for d in $dirs; do
   if ! (cd "$root" && python3 -I -m unittest discover -s "$d" >/tmp/mstack-prepush.$$ 2>&1); then

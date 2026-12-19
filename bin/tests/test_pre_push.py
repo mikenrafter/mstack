@@ -53,6 +53,25 @@ class PrePush(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn("checkset is not on PATH", done.stderr)
 
+    def test_a_new_reference_summary_blocks_the_push(self):
+        # WHY: owner Q-22 (2026-12-19): the reference-pointer rule had no check; a pointer that is not
+        # one short read sentence must not be added.
+        # catches: a hook that skips the check, or checks lines the push did not add
+        with tempfile.TemporaryDirectory() as d:
+            git = lambda *a: subprocess.run(["git", "-C", d, *a], check=True, capture_output=True)
+            git("init", "-q")
+            git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "base")
+            git("update-ref", "refs/remotes/origin/main", "HEAD")
+            (Path(d) / "t").mkdir()
+            (Path(d) / "t" / "test_x.py").write_text("import unittest\nclass T(unittest.TestCase):\n    def test_x(self): pass\n")
+            (Path(d) / "SKILL.md").write_text("# S\n\nThe rules live in `references/rules.md`.\n")
+            git("add", "-A")
+            git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "pointer")
+            env = dict(os.environ, MSTACK_PREPUSH_TEST_DIRS="t")
+            done = subprocess.run([str(HOOK)], cwd=d, env=env, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("references/rules.md", done.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
