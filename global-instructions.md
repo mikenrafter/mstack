@@ -77,6 +77,9 @@ that file; a local edit here is overwritten on the next apply.
   mock-up, the original screen and every prior pilot or landed feature it reuses,
   by path or SHA, and the build is compared to the mock-up in screenshot pairs
   before the owner sees it (build-loop `references/ui.md`, `ui-brief-check`).
+  A sign-off binds what the owner discussed or chose, plus the overall layout; details nobody
+  discussed are draft: fix their flaws rather than copy them, ask when unsure, and list each
+  change in the hand-back (owner, 2026-12-23, trial; `references/ui.md` "What a sign-off binds").
 - The orchestrator owns every mock-up: it writes and revises them itself and never
   delegates one to an implementer or reviewer (owner, 2026-11-21).
   Neon reads each version for legibility at the same time the owner sees it, never

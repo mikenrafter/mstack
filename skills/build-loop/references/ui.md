@@ -90,6 +90,7 @@ Allowed runtime environments: <named emulators or devices>
 ```
 
 - **Mock-up:** the signed-off version, never an earlier one. Read its CSS for sizes and colours.
+  Read `ui-signoff.md` for which mock-up details a sign-off binds.
 - **Original screen:** the screen this replaces or extends, at the base SHA.
 - **Prior pilots and landed features:** search for them; don't rely on memory. `git branch -a
   | grep -i pilot`, and `git log --all -i --grep=<feature>` for each control the mock-up shows
@@ -110,16 +111,15 @@ owner reserves installation on their own device.
    and list every visible difference. That covers layout, order,
    controls, copy, colours, chart marks, and the default state on open. Fix the differences or
    list them as deferred.
-4. If the mock-up can't be rendered (no browser), say so, and compare against its CSS and markup
-   line by line.
+4. If the mock-up can't render, say so and compare its CSS and markup line by line.
 
 ## Gate before the owner sees it
 
 A UI handoff (screenshots, iteration build, APK) is blocked until a fidelity pass has run. A
 reviewer from the allowed list (SKILL.md §2), not the author's model, and never Sol, which lacks UX
 judgement (`quirks-sol.md`), compares the screenshot pairs against the mock-up and the inheritance
-table, and writes `fidelity-review.md` (owner, 2026-11-28). Neon writes nothing, so it answers in
-chat and the orchestrator saves the file. It ranks differences by how much the owner
+table, and writes `fidelity-review.md` (owner, 2026-11-28). Neon answers in chat and the
+orchestrator saves the file. It ranks differences by how much the owner
 would notice. Fix the top ones before the owner looks. The orchestrator compares at least one pair
 itself, and never forwards screenshots it hasn't compared.
 
