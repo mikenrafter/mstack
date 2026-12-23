@@ -52,7 +52,9 @@ Verify the red gate yourself:
   for the phrase it just changed (`test-quality` mode 13). A golden moved by a change the owner asked
   for needs no second approval; any other regeneration does;
 - `tq lint --since <base>` shows no gating rows on the new tests (`test-quality` §4a); log it
-  with `tq log lint --since <base>`.
+  with `tq log lint --since <base>`. It also checks the `why:` and `catches:` notes and the launch
+  budget. Exit 3 is inconclusive, never a pass: `--json` lists each test it could not judge under
+  `skipped` with the reason (an uncommitted test, for example); resolve those and rerun before green.
 
 Commit red with a `Test-Phase: red` trailer, then `tq log record --since <base>`. Green,
 white-box and fix commits carry their own `Test-Phase:` trailer the same way.
