@@ -193,10 +193,8 @@ existing `Automaton` highlight. Check Reader with
 `reader-get-document-highlights`. For a span edit, match its Readwise
 highlight by tag, source and quote, then use that highlight's ID with
 `readwise-update-highlight` to refine the span and note in place.
-For a note-only edit on Reader, use
-`reader-set-highlight-notes`. Keep the existing highlight ID. If the service
-cannot change the span in place, keep the span, update the note and record
-the limit.
+For a note-only edit, use `reader-set-highlight-notes`. If the service cannot
+change the span in place, keep the span, update the note, record the limit.
 Append a dated entry under **Follow-ups** in the original digest with the
 highlight ID, what changed and why.
 
@@ -207,3 +205,4 @@ person may carry `queries = ["..."]`: extra searches for step 3 (a podcast
 name, a project, a co-author). Add or drop people only when the owner asks;
 sources may be added by step 3. When a feed fails twice in a row,
 propose a replacement URL in the digest.
+Each digest proposes newly starred GitHub repositories once; read `references/stars.md` first.
