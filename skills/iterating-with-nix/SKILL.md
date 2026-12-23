@@ -7,8 +7,8 @@ description: >-
   failures, first build of a new host config), when changing another repo this
   flake consumes (local path: input loop), when testing an unpublished or
   unpushed repo as a flake input, when adding an input for a repo with no
-  remote yet, or when installing with nix-scout and a tool still resolves to
-  an older system copy.
+  remote yet, or when installing with nix-scout and a tool resolves to
+  /run/current-system.
 ---
 
 # Iterating with Nix
@@ -75,10 +75,13 @@ nix-scout builds and installs sections of the system before a full system
 switch, so a change is on PATH without a `nixos-rebuild` (owner, 2026-12-16).
 The scout profile (`/nix/var/nix/profiles/per-user/$USER/nix-scout/bin`)
 comes before `/run/current-system/sw/bin` on PATH. A later full switch installs
-the same software at a different path and removes the old one.
+the same software at a different path and clears the scout profile on purpose
+(owner, 2026-12-23: "That is how Nick's scout is supposed to work").
 
 So when `which <tool>` resolves to `/run/current-system`, it is not a
-blocker and needs no system rebuild. It means the tool's scout module is not
+blocker and needs no system rebuild. Right after a rebuild it is the new copy
+and an empty scout profile is expected; compare store hashes, never call it
+stale by location. Otherwise it means the tool's scout module is not
 active. Sudo is sometimes still needed: a module that declares a flakelet
 service may need it to activate that service (owner, 2026-12-16). Look for it under `phoe-nix/scout-modules/<tool>`,
 then run `nix-scout update <tool>` and `nix-scout switch <tool>`. A switch
