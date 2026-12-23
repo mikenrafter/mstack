@@ -17,8 +17,8 @@ Read all of [model eligibility](model-policy.md) before assignments: minimums, b
 
 ## 2. Role rules
 
-- **B1 Alternate, leaning on Sol for red.** Outside low budget, Sonnet and Sol
-  alternate; green's author never wrote its red.
+- **B1 Alternate, leaning on Sol for red.** Outside low budget, the implementer
+  and Sol alternate; green's author never wrote its red.
   Lean on Sol for red (owner, 2026-11-27): its tests are more adversarial.
   Usually Sol writes red, Sonnet green; occasionally give Sonnet red (small or familiar
   features, Sol near its limit). Fix rounds alternate: whoever did
@@ -93,8 +93,8 @@ For now, only primary providers launch models:
 | OpenAI (Sol) | `codex` |
 | Anthropic (Opus, Sonnet, Fable, Haiku) | `claudeAgent` (or the native Agent tool) |
 
-Never use another provider listing the model (for example Claude Sonnet under
-`antigravity`), even to spare a budget window. If a run was started that way, stop it and hand its
+Never use another provider listing the model (for example Gemini under `claudeAgent`), even to
+spare a budget window. Sonnet on `antigravity` follows `providers.md`. If a run was started that way, stop it and hand its
 committed work and logs to a run on the primary provider. Unavailability on its primary
 provider is a blocker to report, never route around it.
 
@@ -144,9 +144,8 @@ for Sol (§8). Never quietly substitute a model for a role the user pinned.
 Name each role's holder when a phase starts.
 
 **"Lean on Claude" names a provider, not a model (owner, 2026-12-09).** It
-moves work within the role table: Sonnet implements and Opus or Fable
-review. It never makes Opus the implementer, and it never merges red and
-green into one run or lifts the agent cap. "Lean on Neon" adds review
+moves work within the role table; it never merges red and green into one
+run or lifts the agent cap. "Lean on Neon" adds review
 rounds for Neon, not implementation. If a budget message seems to reassign a
 role, quote the owner's words beside the role table and ask.
 

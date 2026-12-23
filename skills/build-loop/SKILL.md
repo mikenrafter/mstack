@@ -46,6 +46,7 @@ Use Codex for every role on owner request or when Vigil reports **2% or less** o
 | `references/budget.md` | On budget advice, usage limits or resets, a second agent, or `item overdue` (§8–§10). |
 | `references/reviewers.md` | Before contributing to another owner's repo or re-scoping after review. |
 | `references/handoff.md` | Before a PR body or final report (§11–§12). |
+| `references/delegator.md` | At implementation start (delegator question). |
 | `references/nitpicks.md` | Off-review defects, bot findings, Fable's nitpick order, fresh hardening rounds. |
 | `references/ui.md` | Before UI briefs (screens, widgets, charts, pages) or showing UI screenshots/builds. |
 | `references/naming.md` | Read the full reference before naming checks, policy changes or baseline refreshes. |
@@ -111,20 +112,20 @@ AskUserQuestion only on request: it blocks. Never block; take the safe default a
 
 ## 2. Roles and budget
 
-**Agent cap.** One working Claude agent and one Claude reviewer. Only the owner can raise those caps with an end condition. Order multiple requests. Before dispatch, state whether the run fits both the cap (`vigil status <hold>`) and the priority workstream. Otherwise queue it. Codex runs and commands do not count toward these caps.
+**Agent cap.** One working Claude agent and one Claude reviewer. Only the owner raises them, with an end condition. Order multiple requests. Before dispatch, state whether the run fits both the cap (`vigil status <hold>`) and the priority workstream. Otherwise queue it. Codex runs, commands and delegators don't count.
 
 | Role | Default | Does |
 |---|---|---|
-| Orchestrator | Opus (you) | Specs, briefs with `capable-hosts` placement, mock-ups, verification, shipping, owner contact. |
-| Implementer | Sonnet (Antigravity) or Opus medium (Anthropic plan) and Sol alternating, leaning on Sol for red (B1) | Red tests, green code, fixes. |
+| Orchestrator | `claude-opus-5-5` (you) | Specs, briefs with `capable-hosts` placement, mock-ups, verification, shipping, owner contact. |
+| Delegator | `claude-opus-5-6` | Runs the build. |
+| Implementer | `claude-opus-5-6`, or Gemini-plan Sonnet (`providers.md`), with Sol (B1) | Red tests, green code, fixes. |
 | Reviewer, rounds 1-2 | Sol, Opus or Neon | Scored fix rounds (§6). Reviews only, plus comment fixups. |
 | Reviewer, round 3 | Fable 5.2 or later | The "good enough to ship" call (§6). |
 | Reviewer, tier 2 | Fresh Opus (Fable if Opus wrote code) | One pass on the stable diff. |
 
-Launch each model only through its own provider: Gemini `antigravity`, OpenAI `codex`,
-Anthropic `claudeAgent` (`references/roles.md` §2b').
+Providers: Gemini `antigravity`, OpenAI `codex`, Anthropic `claudeAgent` (see `references/roles.md` §2b').
 B1–B6 (B6: effort per run), R2 (a reviewer never reviews code it wrote), C3, budget switching and
-batching: `references/roles.md`. Never quietly substitute a model for a role
+batching: see `references/roles.md`. Never quietly substitute a model for a role
 the user pinned. State who holds which role at the start of each phase.
 
 ## 3–5. Scope, red, spec gate, green

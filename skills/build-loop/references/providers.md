@@ -14,10 +14,14 @@ Google keeps non-Gemini models on a separate fixed rate limit and publishes no s
 **Rule.** Dispatch every delegated Sonnet role to `antigravity` first (model `claude-sonnet-5-5`).
 Opus and Fable stay on `claudeAgent`: the owner's plan is small, and its Claude/GPT pool ran out
 before the first Opus run did any work (2026-12-03, "Third-party quota reached", reset in ~5 h).
-On `claudeAgent` a Sonnet role runs as **Opus 5.5 at medium effort** instead (owner, 2026-12-17, after
-Slopalytics' cost-per-task figures: "Opus medium is the blend I want in most cases"). Sonnet runs only
-through Antigravity. Opus-written code is reviewed by Sol or Fable, never Opus (R2). Move a Sonnet
-role to `claudeAgent`, as Opus medium, when:
+On `claudeAgent` a Sonnet implementer role runs as **the Opus implementer (model id in SKILL.md's role table) at
+medium effort** instead (owner, 2026-12-17, after Slopalytics' cost-per-task figures: "Opus medium is the blend I want in
+most cases"). Only the implementer role is held to Antigravity (owner, 2026-12-22); Sonnet research or review rounds may
+run on `claudeAgent`. Complex, loosely specified or tricky work takes the Opus implementer at high effort even when
+Antigravity serves Sonnet; Sonnet implements only well-specified work, never at high or xhigh effort, and may run research
+rounds (owner, 2026-12-22: Sonnet "produces more tokens per solution"; "It's basically paying for a little
+more quality upfront rather than doing it iteratively through multiple rounds"). Opus-written code is reviewed by Sol or Fable, never Opus (R2). Move a Sonnet
+implementer role to `claudeAgent`, as the Opus implementer at medium effort, when:
 
 - Antigravity's Claude quota is low, exhausted or unknown (authentication errors are excluded; run the sign-in probe below first) (`antigravity-budget-*` advisories, or a
   rate-limit error on the run; record the reset and fall back, do not wait);
@@ -35,8 +39,8 @@ Claude runs draw down the Gemini pool. Record each in `slots.md` evidence.
 
 Test: with Antigravity's Claude quota available, the next delegated Sonnet run has
 `providerInstanceId: antigravity`; when that quota is out, it goes to `claudeAgent` as
-`claude-opus-5-5` at medium effort with a one-line reason, and its review-ledger round names a
-non-Opus reviewer; no Sonnet run goes to `claudeAgent`; no Opus or Fable run goes to Antigravity.
+the Opus implementer at medium effort with a one-line reason, and its review-ledger round names a
+non-Opus reviewer; no Sonnet implementer run goes to `claudeAgent`; no Opus or Fable run goes to Antigravity.
 
 ## Antigravity sign-in: probe before asking (owner, 2026-12-16)
 
@@ -46,8 +50,8 @@ Before asking the owner to sign in, run a probe: `delegate_task` with `providerI
 antigravity`, model `gemini-4-neon`, `thought_level: low`, task "Reply with exactly: OK",
 `mode: wait`. Then run `agy --print /usage` and expect exit 0 with tab-separated pool rows.
 Ask the owner to sign in (T3 Settings → Providers → Antigravity) only when the probe itself
-fails, and quote its error. A sign-in or expired-token advisory is not unknown quota. Only a failed probe permits falling back for authentication to `claudeAgent`, as Opus medium. Test: after a "sign-in required" advisory, the next action is the
-probe; a successful probe does not trigger an authentication fallback, and a failed probe permits Opus medium on `claudeAgent`.
+fails, and quote its error. A sign-in or expired-token advisory is not unknown quota. Only a failed probe permits falling back for authentication to `claudeAgent`, as the Opus implementer at medium effort. Test: after a "sign-in required" advisory, the next action is the
+probe; a successful probe does not trigger an authentication fallback, and a failed probe permits the Opus implementer at medium effort on `claudeAgent`.
 
 ## Neon: at most two at once (owner, 2026-12-16)
 
