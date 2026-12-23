@@ -49,7 +49,7 @@ short WHY: the bug, rule, incident or claim it guards.
 - A test proving a CLAIM (see `technical-excellence`) names its id, so the
   claim's grep finds its proof.
 - No why, no keep: a test whose purpose nobody can state is a deletion
-  candidate.
+  candidate. `tq lint` reports new tests without one (`missing-why`).
 - Expected values show their derivation (spec section, capture, arithmetic).
 
 ## 2. Placement
@@ -67,22 +67,17 @@ well, and add tests where the code shows they're needed.
 
 - Rank the risk areas first (tester brief, set 2). Most tests go to the top
   areas, one or two to each of the rest.
-- A build-loop red run launches with at most about 12 tests per pilot scope.
-  Each one past that, or past the share for its area, states why in its WHY
-  line. The orchestrator may raise the ceiling for a structural round; say so
-  in the brief.
-- No-panic tests and source greps don't count toward the budget. They also
-  never stand in for a risk-area test.
-- Table-driven cases count as one test when they share one oracle and one
-  fault.
+- `tq lint` holds the cap (`launch-budget`; `tq rules` says what it counts). A
+  structural round may raise it with `--launch-budget N`; say so in the brief.
+- No-panic tests and source greps never stand in for a risk-area test.
 
 ## 4. Writing tests (especially as a subagent)
 
 - Write expectations from the spec before reading the implementation's
   output. Show the arithmetic.
 - Pick inputs on which the plausible wrong versions disagree (tester brief,
-  set 3). Name the wrong version in `# catches:`.
-- State each test's why and CLAIM id (section 1).
+  set 3). Name the wrong version in `# catches:` (`tq lint`: `missing-catches`).
+- State each test's CLAIM id (section 1).
 - List inputs you're unsure about instead of inventing expected values.
 - Confirm each new test fails against the broken code (red first).
 - Never loosen an existing assertion to make a fix pass. If it must change,

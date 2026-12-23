@@ -32,7 +32,7 @@ techniques?", 2026). The steers push against those defaults. The references hold
    process boundary. History alone misses things: a queue lock with no fix commits had no real test.
    For a bug fix, first ask which existing test should have caught it, and extend that one.
 2. Launch with few tests. Spend most of the budget on the top risk areas and little elsewhere. Every test
-   past the budget says why it is worth its cost (SKILL.md, launch budget).
+   past the budget says in its `why:` why it is worth the budget (`tq lint` looks for that word).
 3. Each risk-focused test records four things: the production entry point, the plausible fault, the input
    that exposes it, and an oracle independent of the code.
 4. Test through the seam the user hits, with shipped defaults. A pure helper with zero production
