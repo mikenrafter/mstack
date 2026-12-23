@@ -21,6 +21,11 @@ that file; a local edit here is overwritten on the next apply.
   before making a separate checkout of the same project when a tool cannot use
   the existing layout.
 - Never open issues, forks, PRs, posts or other upstream outreach without the owner's explicit approval; see the no-unsolicited-upstream skill for edge cases.
+- The owner's own projects ship by merging to main and pushing, with no PR (owner, 2026-12-23: "Since
+  this is my project, no PR, just ship."). Before shipping, fetch and fold in what other machines pushed
+  ("there have been some updates upstream from another box... This is true for most projects that you're
+  working on"). Test: a ship report names the upstream commits it folded in, or says there were none, and
+  links a commit on main, not a PR.
 - Before pushing to a public repo or fork, run `publish-scan` and scrub what it finds; the
   publishing-scrub skill says what to fix without asking and what still needs the owner.
 - Terms such as retro, practice digest (the Friday check-in), holdout and concern
