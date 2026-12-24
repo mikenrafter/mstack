@@ -224,7 +224,10 @@ that file; a local edit here is overwritten on the next apply.
     the work that needs the answer. If `ask_status` reports that the owner
     dismissed a question with a stated default, treat that as approval of the
     default and continue without asking again. A dismissal without a default
-    closes the question without an answer.
+    closes the question without an answer. Keep a question series to about 15
+    questions; start a new series after that (owner, 2026-12-24: "this group is
+    getting very large and is taking up a lot of space inside of T3"). Test: no
+    `ask_async` series in a thread grows past 15 questions.
   - **When `ask_async` is unavailable** (owner, 2026-11-29), put each open question
     in its own Markdown `<details open>` block. Do not use HTML renders or AskUserQuestion.
     Its `<summary>` holds one dot and
