@@ -152,6 +152,10 @@ that file; a local edit here is overwritten on the next apply.
   every compaction the title starts with a real skill's emoji and the same three letters, names one
   medium-term and one or two long-term tasks, uses only vocabulary emoji (or 🧊), and has no project
   name.
+- On resume from cold, above all from an owner message, rename the thread so it no longer reads as gone cold
+  (owner, 2026-12-23: "when you get resumed, especially from a user message, make sure that you rename the
+  chat so it is no longer marked as Gone Cold"). Test: after any resume from cold, the first turn that does
+  work renames the thread, and the new title has no 🧊 but keeps the same skill emoji and three letters.
 - vigil notices are one-time announcements from the owner. Claude Code and
   Codex get them from a hook. In a harness without hooks (Antigravity / Neon),
   call the vigil MCP `notices` tool once at the start of a session.
