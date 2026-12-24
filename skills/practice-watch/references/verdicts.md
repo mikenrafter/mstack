@@ -38,3 +38,9 @@ see only what had been ruled before a given review.
 Test (owner-confirmed design, 2026-12-19): next week's reworded versions of the screenshot-only UI
 reviewer, the base-branch gate and fix-the-generator each arrive carrying their Dec 18 ruling, and
 unrelated proposals carry none. `bin/tests/test_practice_watch.py` (`Verdicts`) holds this case.
+
+## Quiz suggestions (owner, 2026-12-24, Q-44)
+
+Each digest adds a **Quiz suggestions** part: every `vigil quiz suggestions` line since the last digest (the
+skill, the part an agent missed, the suggested change), each with a verdict as for an item (adopt, try, watch or
+skip) and, for adopt or try, the skill edit in one line. Omit the part when there are none.

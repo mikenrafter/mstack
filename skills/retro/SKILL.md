@@ -37,6 +37,8 @@ fresh context; never pull them into the main session whole.
 - Teach-back misses from `pr-stacks` §4.
 - `<project>.research/retro/practice-notes.md`: answers to the practice
   questions since the last retro.
+- Skill-change suggestions from vigil quizzes: `vigil quiz suggestions` (each names the
+  skill, the part an agent missed and a one-line change). Route each like a cause (§4).
 
 ## 3. Find causes
 
