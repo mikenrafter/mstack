@@ -26,6 +26,7 @@ pass, transcripts sampled. Read raw transcripts with subagents that have a
 fresh context; never pull them into the main session whole.
 
 ## 2. Inputs
+- Read both hosts' agentpace stores and transcript indexes: follow [host pulls](../practice-watch/references/estimates.md) in full for approval, collection and failures.
 
 - Claude Code transcripts: `~/.claude/projects/<dir>/*.jsonl` for the project
   and its worktrees. Codex: `~/.codex/sessions/`.

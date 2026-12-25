@@ -4,6 +4,37 @@ agentpace measures how far its run estimates missed, once a week. The tool repor
 evidence; you judge it. Do not change a rule, threshold or keyword list from a number
 alone.
 
+## Both hosts
+Before each weekly Estimates pass, ask the owner through T3 `ask_async` whether to start
+the void host-pull delegate. Default: ask each week; no answer does not authorize a run.
+After approval, call `orchestrator_capabilities` and `t3_environment_links` to resolve void's
+current environment ID. Do not reuse an expired link or replace it with an SSH-only pull
+from nixed: void can SSH into nixed, while nixed cannot SSH into void.
+
+Run `practice-watch estimates delegate --environment-id <void-id> --local-host void
+--ssh-host nixed --out <absolute-void-research-path>/estimate-hosts-<date>.json`.
+It prints arguments for T3 `delegate_task`; call that tool with those arguments to start
+the approved pull, preserving `runtimeMode: approval-required` and the environment ID.
+The CLI prepares the request; it does not start a delegate itself.
+
+The delegate runs `estimates collect` on void. It refreshes each host's agentpace store
+and transcript index with `agentpace learn --json`, locally on void and over batch SSH
+on nixed, then reads `agentpace calibration --json` on each with one shared cutoff.
+The private JSON records per-host run counts, estimates, missing estimates, hand-set
+ceilings, unscored runs, source statuses and indexed transcript-file counts. Transcript
+file counts cover the index, not just the weekly run window. Absent sources remain
+listed; source errors or unreadable hosts leave that host's counts unknown.
+
+Have the delegate return the complete JSON and `estimates report --input <file>` table.
+Save the JSON at `mstack.research/practice-watch/estimate-hosts-<date>.json` on nixed
+with mode 0600. Include both host rows in **Estimates**, and every failed read in
+**Failures**. Keep host rows separate; do not sum possibly mirrored runs across hosts.
+If approval is pending, the link expired, or the delegate failed, run `estimates failure
+--local-host void --ssh-host nixed --reason '<what failed>' --out <dated-file>` locally
+and include its unknown rows. Do not substitute zero or silently retry.
+
+## Calibration
+
 1. Read the newest `~/Documents/repos/mstack.research/practice-watch/agentpace-calibration-<date>.md`.
    If it is older than 8 days, run `agentpace learn` and then
    `agentpace calibration --since 7d --out <that path with today's date>`, and say so in
@@ -24,6 +55,9 @@ alone.
    ceilings", never as P80 coverage. If most scored holds are ceilings, the digest's first
    finding is that dispatches are not using `agentpace estimate-run --vigil-meta` and
    `--meta run=<id>`. With few holds, give the count first.
+   Show **Missing estimate** as its own count, apart from hand-set ceilings and unscored
+   runs: scored runs minus estimate-bearing runs minus ceiling-only runs. Do not label
+   a skipped or otherwise unscored run as a missing estimate.
 5. Read "How runs were labelled". Many `other` kinds or `unknown` models mean the keyword
    labelling missed those runs; that is evidence for a better way to label, not a reason to
    widen the keyword list.

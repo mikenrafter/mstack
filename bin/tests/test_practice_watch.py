@@ -452,6 +452,51 @@ class Verdicts(unittest.TestCase):
                                      before="2026-12-18")
         self.assertEqual([h["key"] for h in early], ["merge-gate"])
 
+    def test_explicit_metadata_survives_build_and_old_rows_remain_unknown(self):
+        cards = [dict(id="replacement", title="Replacement", actions=[dict(value="Adopt")],
+                      door="two-way", commit="abc123", project="sample")]
+        (self.folder / "weekly-review-2026-12-25-v1.html").write_text(_review_page(cards))
+        old = next(r for r in self.rows if r["key"] == "imp-fix-generator")
+        (self.folder / "verdict-metadata.json").write_text(json.dumps([
+            dict(row_id=old["row_id"], project="sample", replaced_by="replacement")]))
+        rows = watch.build_verdicts(self.folder)
+        old = next(r for r in rows if r["key"] == old["key"])
+        self.assertIsNone(old["door"])
+        self.assertIsNone(old["commit"])
+        current = watch.current_verdicts(rows, project="sample")
+        self.assertEqual([r["key"] for r in current], ["replacement"])
+        self.assertEqual((current[0]["door"], current[0]["commit"]), ("two-way", "abc123"))
+        self.assertTrue(all(set(("door", "commit", "replaced_by")) <= r.keys() for r in rows))
+
+    def test_replacement_chains_converge_and_latest_revision_wins(self):
+        def row(key, date, target=None):
+            return dict(key=key, date=date, source="page", row_id=date + key, project="sample",
+                        replaced_by=target, verdict="Adopt")
+        rows = [row("first", "2026-12-18", "second"), row("second", "2026-12-19", "third"),
+                row("third", "2026-12-20"), row("third", "2026-12-25")]
+        current = watch.current_verdicts(rows, project="sample")
+        self.assertEqual([(r["key"], r["date"]) for r in current], [("third", "2026-12-25")])
+        self.assertEqual(watch.current_verdicts(rows, project="other"), [])
+        rows[0]["replaced_by"] = rows[1]["row_id"]
+        self.assertEqual(watch.current_verdicts(rows, project="sample"), current)
+
+    def test_broken_or_cyclic_replacements_do_not_claim_a_current_ruling(self):
+        row = dict(key="first", date="2026-12-18", source="page", row_id="first", replaced_by="absent")
+        with self.assertRaisesRegex(ValueError, "missing"):
+            watch.current_verdicts([row])
+        row["replaced_by"] = "first"
+        with self.assertRaisesRegex(ValueError, "cycle"):
+            watch.current_verdicts([row])
+        row["replaced_by"] = "old"
+        with self.assertRaisesRegex(ValueError, "predates"):
+            watch.current_verdicts([row, dict(row, key="old", row_id="old", date="2026-12-01", replaced_by=None)])
+
+    def test_invalid_door_is_rejected(self):
+        (self.folder / "weekly-review-2026-12-25-v1.html").write_text(_review_page([
+            dict(id="bad", title="Bad door", door="reversible", actions=[dict(value="Adopt")])]))
+        with self.assertRaisesRegex(ValueError, "door must"):
+            watch.build_verdicts(self.folder)
+
     def test_check_prints_the_ruling_line(self):
         ledger = self.folder / "verdicts.jsonl"
         run = lambda *a: subprocess.run([str(SCRIPT), "verdicts", "--research", str(self.folder), *a],
@@ -460,6 +505,82 @@ class Verdicts(unittest.TestCase):
         self.assertTrue(ledger.exists())
         out = run("check", "--query", "fix what produced bad agent output")
         self.assertIn('you ruled "run-a-trial" on 2026-12-18', out)
+        current = json.loads(run("current", "--json"))
+        self.assertEqual(len(current), len(self.rows))
+
+
+class EstimateHosts(unittest.TestCase):
+    def setUp(self):
+        self.learned = dict(sources={"codex-transcript": dict(status="ok"), "claude-subagent": dict(status="absent")},
+                            cursor={"codex-transcript": dict(files=17)})
+        self.calibration = dict(observations=dict(window=10), estimates=dict(scored=8, estimated=3, ceiling=2),
+                                window=dict(start=100, end=200))
+
+    def test_estimates_ceilings_missing_and_unscored_are_disjoint(self):
+        with patch.object(watch, "_estimate_command", side_effect=[self.learned, self.calibration]):
+            row = watch.estimate_host_counts("desktop", since="7d", at="200")
+        self.assertEqual((row["runs"], row["estimated"], row["missing"], row["ceilings"], row["unscored"]),
+                         (10, 3, 3, 2, 2))
+        self.assertEqual(row["transcript_files"], {"codex-transcript": 17, "claude-subagent": None})
+        self.assertEqual(row["status"], "ok")
+
+    def test_unreachable_host_and_source_errors_keep_counts_unknown(self):
+        for response in (subprocess.TimeoutExpired("ssh", 180),
+                         dict(sources={"codex-transcript": dict(status="error: OSError")}),
+                         dict(sources={"codex-transcript": dict(status="absent")})):
+            effect = [response] if not isinstance(response, Exception) else response
+            with self.subTest(response=response), patch.object(watch, "_estimate_command", side_effect=effect):
+                row = watch.estimate_host_counts("laptop", since="7d", at="200", remote=True)
+            self.assertEqual(row["status"], "unknown")
+            self.assertIsNone(row["runs"])
+            self.assertIsNone(row["estimated"])
+            self.assertTrue(row["failures"])
+            self.assertIn("unknown", watch.render_estimate_hosts(dict(hosts=[row])))
+
+    def test_inconsistent_calibration_is_unknown(self):
+        self.calibration["estimates"]["estimated"] = 9
+        with patch.object(watch, "_estimate_command", side_effect=[self.learned, self.calibration]):
+            row = watch.estimate_host_counts("desktop", since="7d", at="200")
+        self.assertIsNone(row["runs"])
+        self.assertIn("inconsistent", row["failures"][0])
+
+    def test_ssh_quotes_arguments_and_rejects_host_options(self):
+        result = SimpleNamespace(stdout="{}")
+        with patch.object(watch.subprocess, "run", return_value=result) as run:
+            watch._estimate_command(["agentpace", "calibration", "--at", "200; touch /tmp/no"], "laptop")
+            command = run.call_args.args[0]
+            self.assertEqual(command[-2], "laptop")
+            self.assertIn("'200; touch /tmp/no'", command[-1])
+            with self.assertRaisesRegex(ValueError, "invalid SSH"):
+                watch._estimate_command(["agentpace"], "-oProxyCommand=bad")
+            self.assertEqual(run.call_count, 1)
+
+    def test_delegate_request_preserves_environment_and_weekly_approval(self):
+        args = SimpleNamespace(estimates_command="delegate", out=Path("/private/counts.json"),
+                               environment_id="linked-test", local_host="laptop", ssh_host="desktop", since="7d")
+        with patch("sys.stdout", new_callable=io.StringIO) as output, patch.object(watch.subprocess, "run") as run:
+            watch.estimates(args)
+        request = json.loads(output.getvalue())
+        self.assertEqual(request["target"], dict(environmentId="linked-test"))
+        self.assertEqual(request["runtimeMode"], "approval-required")
+        self.assertIn("this week's owner approval", request["task"])
+        self.assertIn("--ssh-host desktop", request["task"])
+        run.assert_not_called()
+
+    def test_expired_link_writes_private_unknown_rows_without_running_commands(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / "hosts.json"
+            out.write_text("previous")
+            out.chmod(0o644)
+            args = SimpleNamespace(estimates_command="failure", out=out, local_host="laptop", ssh_host="desktop",
+                                   since="7d", reason="T3 link expired")
+            with patch("sys.stdout", new_callable=io.StringIO), patch.object(watch.subprocess, "run") as run:
+                watch.estimates(args)
+            report = json.loads(out.read_text())
+            self.assertEqual([r["host"] for r in report["hosts"]], ["laptop", "desktop"])
+            self.assertTrue(all(r["runs"] is None and r["failures"] == [args.reason] for r in report["hosts"]))
+            self.assertEqual(out.stat().st_mode & 0o777, 0o600)
+            run.assert_not_called()
 
 
 if __name__ == "__main__":

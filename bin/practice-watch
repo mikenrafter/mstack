@@ -22,6 +22,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -794,7 +795,7 @@ def _md_paragraphs(path):
 
 
 def build_verdicts(folder):
-    """Rows of {key, title, aliases, verdict, date, words, source, kind}, oldest first."""
+    """Past rulings, oldest first; explicit metadata never inferred from the verdict."""
     rows = []
     for date, page in _latest_review_pages(folder).items():
         data = _page_data(page)
@@ -806,7 +807,8 @@ def build_verdicts(folder):
             about = card.get("teaser") or card.get("what") or ""
             rows.append(dict(key=card["id"], title=card.get("title", ""), aliases=[], about=about[:400],
                              verdict=", ".join(choices) or (decided.group(1) if decided else "note only"),
-                             date=date, words=notes, source=page.name, kind="review card"))
+                             date=date, words=notes, source=page.name, kind="review card",
+                             **{k: card.get(k) for k in ("door", "replaced_by", "commit", "project")}))
     for path in sorted(folder.glob("follow-up-*.md")) + sorted(folder.glob("owner-notes-*.md")):
         m = re.search(r"(\d{4}-\d{2}-\d{2})", path.name)
         for n, (heading, body) in enumerate(_md_paragraphs(path), 1):
@@ -827,7 +829,49 @@ def build_verdicts(folder):
                 rows.append(dict(key=slug, title=slug.replace("-", " "), aliases=[blip, f"prior-{blip}"],
                                  verdict=cells[2], date=ring_date.group(1) if ring_date else "",
                                  words=[cells[3]], source="radar.md", kind="radar blip"))
+    metadata = folder / "verdict-metadata.json"
+    annotations = json.loads(metadata.read_text(encoding="utf-8")) if metadata.exists() else []
+    for row in rows:
+        row["row_id"] = f'{row["date"]}:{row["source"]}:{row["key"]}'
+        for annotation in annotations:
+            if annotation["row_id"] == row["row_id"]:
+                row.update({k: annotation[k] for k in ("door", "replaced_by", "commit", "project") if k in annotation})
+        for field in ("door", "replaced_by", "commit", "project"):
+            row.setdefault(field, None)
+            if row[field] is not None and (not isinstance(row[field], str) or not row[field].strip()):
+                raise ValueError(f'{row["row_id"]}: {field} must be a nonempty string or null')
+        if row["door"] not in (None, "one-way", "two-way"):
+            raise ValueError(f'{row["row_id"]}: door must be one-way, two-way or null')
     return sorted(rows, key=lambda r: (r["date"], r["source"], r["key"]))
+
+
+def current_verdicts(rows, *, project=None):
+    """One terminal ruling per replacement chain; unresolved chains are errors."""
+    latest = {}
+    for row in sorted(rows, key=lambda r: (r["date"], r["source"], r["key"])):
+        latest[row["key"]] = row
+    by_id = {r.get("row_id", f'{r["date"]}:{r["source"]}:{r["key"]}'): r for r in rows}
+    current = {}
+    for start in latest.values():
+        if project and start.get("project") != project:
+            continue
+        row, seen = start, set()
+        while True:
+            identity = row.get("row_id", f'{row["date"]}:{row["source"]}:{row["key"]}')
+            if identity in seen:
+                raise ValueError(f"replacement cycle at {identity}")
+            seen.add(identity)
+            target = row.get("replaced_by")
+            if not target:
+                current[identity] = row
+                break
+            successor = by_id.get(target) or latest.get(target)
+            if successor is None:
+                raise ValueError(f"{identity}: replacement {target!r} is missing")
+            if successor["date"] < row["date"]:
+                raise ValueError(f"{identity}: replacement predates the ruling")
+            row = successor
+    return sorted(current.values(), key=lambda r: (r["date"], r["key"]))
 
 
 def match_verdicts(rows, proposal, *, before=None, threshold=0.3):
@@ -882,6 +926,15 @@ def verdicts(args):
         print(f"{len(rows)} rulings → {ledger}")
         return
     rows = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if args.verdicts_command == "current":
+        rows = current_verdicts(rows, project=args.project)
+        if args.json:
+            print(json.dumps(rows, indent=2, ensure_ascii=False))
+        else:
+            for row in rows:
+                print(f'{row["key"]}: {row["verdict"]} ({row["date"]}) · '
+                      f'door: {row.get("door") or "unknown"} · commit: {row.get("commit") or "unknown"}')
+        return
     if args.query:
         proposals = [dict(id="", title=args.query)]
     else:
@@ -900,6 +953,99 @@ def verdicts(args):
             for hit in item["ruled"]:
                 print("  " + ruled_line(hit))
     print(f'{sum(bool(i["ruled"]) for i in report)} of {len(report)} proposals already ruled on')
+
+
+def _estimate_command(command, host=None):
+    if host is not None:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]*", host):
+            raise ValueError(f"invalid SSH host: {host!r}")
+        command = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "--", host, shlex.join(command)]
+    result = subprocess.run(command, capture_output=True, text=True, timeout=180, check=True)
+    return json.loads(result.stdout)
+
+
+def estimate_host_counts(host, *, since, at, remote=False):
+    """Refresh the host's learned store and transcript index through agentpace."""
+    row = dict(host=host, status="unknown", runs=None, estimated=None, missing=None,
+               ceilings=None, unscored=None, transcript_files=None, failures=[])
+    try:
+        learned = _estimate_command(["agentpace", "learn", "--json"], host if remote else None)
+        sources = learned["sources"]
+        row["sources"] = sources
+        errors = [f"{name}: {info['status']}" for name, info in sources.items()
+                  if info["status"].startswith("error")]
+        if not any(sources.get(name, {}).get("status") == "ok"
+                   for name in ("t3-database", "claude-subagent", "codex-transcript")):
+            errors.append("no run or transcript source is readable")
+        if errors:
+            row["failures"] = errors
+            return row
+        report = _estimate_command(["agentpace", "calibration", "--since", since, "--at", at, "--json"],
+                                   host if remote else None)
+        counts = report["estimates"]
+        runs, scored, estimated, ceilings = (report["observations"]["window"], counts["scored"],
+                                               counts["estimated"], counts["ceiling"])
+        if any(type(n) is not int or n < 0 for n in (runs, scored, estimated, ceilings)):
+            raise ValueError("invalid calibration counts")
+        if estimated + ceilings > scored or scored > runs:
+            raise ValueError("inconsistent calibration counts")
+        row.update(status="ok", runs=runs, estimated=estimated, ceilings=ceilings,
+                   missing=scored - estimated - ceilings, unscored=runs - scored,
+                   transcript_files={name: learned.get("cursor", {}).get(name, {}).get("files")
+                                     for name in ("claude-subagent", "codex-transcript")},
+                   window=report["window"])
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as error:
+        row["failures"].append(f"{type(error).__name__}: {error}")
+    return row
+
+
+def render_estimate_hosts(report):
+    lines = ["| host | runs | estimated | missing estimate | hand-set ceiling | unscored | status |",
+             "|---|---:|---:|---:|---:|---:|---|"]
+    for row in report["hosts"]:
+        values = [str(row[k]) if row.get(k) is not None else "unknown"
+                  for k in ("runs", "estimated", "missing", "ceilings", "unscored")]
+        lines.append("| " + " | ".join([row["host"], *values, row["status"]]) + " |")
+    for row in report["hosts"]:
+        lines.extend(f"- {row['host']}: {failure}" for failure in row.get("failures", []))
+    return "\n".join(lines)
+
+
+def estimates(args):
+    if args.estimates_command == "delegate":
+        output = str(args.out)
+        command = shlex.join(["practice-watch", "estimates", "collect", "--local-host", args.local_host,
+                              "--ssh-host", args.ssh_host, "--since", args.since, "--out", output])
+        request = dict(title="Practice Watch Estimates host pull", role="implementation", mode="async",
+                       runtimeMode="approval-required", target=dict(environmentId=args.environment_id),
+                       task=f"Run on this linked environment only, after this week's owner approval: {command}. "
+                            "Read both hosts' agentpace stores and transcript indexes through agentpace learn. "
+                            "Do not delegate. Return the complete JSON and the Markdown host table from "
+                            f"practice-watch estimates report --input {shlex.quote(output)}. "
+                            "Do not silently retry failed hosts; their counts remain unknown.")
+        print(json.dumps(request, indent=2))
+        return
+    if args.estimates_command == "report":
+        print(render_estimate_hosts(json.loads(args.input.read_text(encoding="utf-8"))))
+        return
+    at = datetime.now(timezone.utc).isoformat()
+    if args.local_host == args.ssh_host:
+        raise ValueError("local and SSH hosts must differ")
+    if args.estimates_command == "failure":
+        rows = [dict(host=host, status="unknown", runs=None, estimated=None, missing=None,
+                     ceilings=None, unscored=None, failures=[args.reason])
+                for host in (args.local_host, args.ssh_host)]
+    else:
+        rows = [estimate_host_counts(host, since=args.since, at=at, remote=remote)
+                for host, remote in ((args.local_host, False), (args.ssh_host, True))]
+    report = dict(generated_at=at, since=args.since, hosts=rows)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(args.out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(descriptor, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2)
+        handle.write("\n")
+    print(render_estimate_hosts(report))
 
 
 def main():
@@ -932,6 +1078,9 @@ def main():
     ledger.add_argument("--ledger", type=Path, help="ledger file (default RESEARCH/verdicts.jsonl)")
     vsub = ledger.add_subparsers(dest="verdicts_command", required=True)
     vsub.add_parser("build", help="rebuild the ledger from review pages, owner notes and radar.md")
+    current = vsub.add_parser("current", help="show terminal rulings in replacement chains")
+    current.add_argument("--project", help="only chains starting in this project")
+    current.add_argument("--json", action="store_true")
     check = vsub.add_parser("check", help="list past rulings that cover each proposal")
     what = check.add_mutually_exclusive_group(required=True)
     what.add_argument("--proposals", type=Path, help="review JSON with cards, or a JSON list of {id, title}")
@@ -940,7 +1089,27 @@ def main():
     check.add_argument("--threshold", type=float, default=0.3, help="minimum match score (default 0.3)")
     check.add_argument("--top", type=int, default=3, help="rulings shown per proposal (default 3)")
     check.add_argument("--json", action="store_true")
+    hosts = sub.add_parser("estimates", help="prepare a T3 host pull, collect counts, or render its report")
+    hsub = hosts.add_subparsers(dest="estimates_command", required=True)
+    delegate = hsub.add_parser("delegate", help="print delegate_task arguments; ask this week's approval before calling")
+    delegate.add_argument("--environment-id", required=True, help="linked environment ID of the collection host")
+    collect = hsub.add_parser("collect", help="run on the approved delegate host; read the other host over SSH")
+    failure = hsub.add_parser("failure", help="record unknown counts when the T3 link or approval is unavailable")
+    failure.add_argument("--reason", required=True)
+    for command in (delegate, collect, failure):
+        command.add_argument("--local-host", required=True)
+        command.add_argument("--ssh-host", required=True)
+        command.add_argument("--since", default="7d")
+        command.add_argument("--out", type=Path, required=True, help="private dated host-count JSON path")
+    report = hsub.add_parser("report", help="render the host rows and their failures for the Estimates part")
+    report.add_argument("--input", type=Path, required=True)
     args = parser.parse_args()
+    if args.command == "estimates":
+        try:
+            estimates(args)
+        except (OSError, ValueError, KeyError) as error:
+            sys.exit(f"practice-watch: {error}")
+        return
     if args.command == "verdicts":
         try:
             verdicts(args)

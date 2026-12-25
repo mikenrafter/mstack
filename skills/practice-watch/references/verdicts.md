@@ -8,6 +8,27 @@ repeating myself").
 `bin/practice-watch verdicts` keeps every past ruling in one ledger,
 `mstack.research/practice-watch/verdicts.jsonl` (`--research` and `--ledger` move it). Each row
 holds the practice key, its title, the verdict, the date, the owner's words and the source file.
+Every row also carries `door` (`one-way`, `two-way` or null), `replaced_by`, `commit`
+and `project`. Unknown values stay null; a trial does not prove reversibility or a landed
+commit. Review cards may supply these fields explicitly. For notes, radar rows or older
+cards, put annotations in `verdict-metadata.json`: a list of objects with the exact
+`row_id` (`<date>:<source>:<key>`) and the fields to add. Rebuilding reapplies those
+annotations without rewriting the source or losing metadata.
+
+## Current state trial
+Run `verdicts current --project mstack --json` after rebuilding. The view keeps the latest
+ruling for each practice key, then follows explicit `replaced_by` links to their terminal
+ruling. A link names a practice key or an exact `row_id`; converging chains appear once.
+Missing links, backward-dated replacements and cycles report an error, not a guessed
+current ruling. The append-only meaning of the history remains in the rebuilt ledger;
+the view does not delete earlier evidence. `verdicts check` still searches that history.
+
+Trial this view for mstack from 2026-12-25 through 2027-01-08. Save the Dec 25 baseline
+and the Jan 1 and Jan 8 checks in the research sidecar. For each review, record how many
+cards arrive already carrying their past ruling out of all cards with a verified prior
+ruling; also record total cards. Inspect candidate matches before counting them. A title
+match alone does not establish that two practices are the same. Compare the fractions
+and leave the result pending until those reviews happen.
 
 ## Build
 
