@@ -150,10 +150,10 @@ A repo with no check covering a repeated family is itself a finding.
 
 Run [`scripts/repos-inventory.py`](scripts/repos-inventory.py) (read-only) over
 `~/Documents/repos`. Misplaced, oddly named and broken worktrees come first.
-Move each into `<project>.worktrees/<branch>` with `git worktree move`, then
+Move each movable worktree into `<project>.worktrees/<branch>` with `git worktree move`, then
 `git worktree repair`; never delete one, and move a dirty one as it is. Prune
 stale worktree records and remove empty sidecars; these tidy actions are authorized, not proposals. List the rest for the owner
-without acting: worktrees that will not move, non-git folders, loose files,
+without acting: broken worktrees that will not move, non-git folders, loose files,
 orphan sidecars, and branches on the owner's remotes that are merged or idle
 30 days. T3's own worktrees under `~/.t3/worktrees` stay. Test: afterwards the
 inventory lists no worktree outside a `.worktrees/` folder except broken ones

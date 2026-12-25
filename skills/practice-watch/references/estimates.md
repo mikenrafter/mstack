@@ -6,7 +6,7 @@ alone.
 
 ## Both hosts
 Before each weekly Estimates pass, ask the owner through T3 `ask_async` whether to start
-the void host-pull delegate. If unanswered, do not run; ask again next week.
+the void host-pull delegate. If unanswered, do not run the void delegate; ask again next week.
 After approval, call `orchestrator_capabilities` and `t3_environment_links` to resolve void's
 current environment ID. Do not reuse an expired link or replace it with an SSH-only pull
 from nixed: void can SSH into nixed, while nixed cannot SSH into void.
@@ -45,7 +45,8 @@ two-host pull.
 Here, **scored runs** are completed, non-nested agent runs with usable actuals that
 agentpace admits to calibration, excluding usage waits; they may lack an estimate. This differs from scoring
 a vigil hold by linking it to exactly one run. **Hand-set ceilings** and **ceiling-only
-runs** name the same count: scored runs with a hand-set ceiling but no dispatch estimate.
+runs** name the same count: scored runs with a hand-set ceiling but no dispatch estimate,
+reported in the **Hand-set ceilings** table referenced in step 4 below.
 
 1. Read the newest `~/Documents/repos/mstack.research/practice-watch/agentpace-calibration-<date>.md`.
    If it is older than 8 days, run `agentpace learn` and then
