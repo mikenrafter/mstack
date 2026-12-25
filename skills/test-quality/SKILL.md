@@ -67,9 +67,20 @@ well, and add tests where the code shows they're needed.
 
 - Rank the risk areas first (tester brief, set 2). Most tests go to the top
   areas, one or two to each of the rest.
-- `tq lint` holds the cap (`launch-budget`; `tq rules` says what it counts). A
-  structural round may raise it with `--launch-budget N`; say so in the brief.
-- No-panic tests and source greps never stand in for a risk-area test.
+- A build-loop red run launches with at most about 12 tests per pilot scope.
+  Each one past that, or past the share for its area, states why in its WHY
+  line. The orchestrator may raise the ceiling for a structural round; say so
+  in the brief.
+- No-panic tests and source greps don't count toward the budget. They also
+  never stand in for a risk-area test.
+- Table-driven cases count as one test when they share one oracle and one
+  fault.
+- Run `tq lint --since <base>` beside that manual count for one week; log
+  disagreements in `mstack.research/test-quality/launch-budget-shadow.md`.
+  Keep these rules until every language tq claims has caught a planted
+  violation, Rust included, and the week has no unexplained disagreement.
+  `tq rules launch-budget` lists its counting limits; a structural round may
+  set `--launch-budget N` in its brief. Per-area shares still need review.
 
 ## 4. Writing tests (especially as a subagent)
 
