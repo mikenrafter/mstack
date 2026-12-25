@@ -14,6 +14,7 @@ arguments or sources file.
 import argparse
 import fcntl
 import hashlib
+import inspect
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import json
@@ -1018,18 +1019,44 @@ def render_estimate_hosts(report):
     return "\n".join(lines)
 
 
+def write_estimate_hosts(out, report):
+    out.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(descriptor, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2)
+        handle.write("\n")
+
+
+def estimate_worker(args):
+    """Carry the collector to a linked host without assuming an mstack checkout."""
+    if args.local_host == args.ssh_host:
+        raise ValueError("local and SSH hosts must differ")
+    functions = (_estimate_command, estimate_host_counts, render_estimate_hosts, write_estimate_hosts)
+    source = ("import json, os, re, shlex, subprocess\nfrom pathlib import Path\n"
+              "from datetime import datetime, timezone\n\n")
+    source += "\n\n".join(inspect.getsource(function) for function in functions)
+    source += ("\nat = datetime.now(timezone.utc).isoformat()\n"
+               f"rows = [estimate_host_counts(host, since={args.since!r}, at=at, remote=remote) "
+               f"for host, remote in [({args.local_host!r}, False), ({args.ssh_host!r}, True)]]\n"
+               f"report = dict(generated_at=at, since={args.since!r}, hosts=rows)\n"
+               f"write_estimate_hosts(Path({str(args.out)!r}), report)\n"
+               "print(json.dumps(report, indent=2))\nprint(render_estimate_hosts(report))\n")
+    return source
+
+
 def estimates(args):
     if args.estimates_command == "delegate":
-        output = str(args.out)
-        command = shlex.join(["practice-watch", "estimates", "collect", "--local-host", args.local_host,
-                              "--ssh-host", args.ssh_host, "--since", args.since, "--out", output])
+        command = shlex.join(["python3", "-I", "-c", estimate_worker(args)])
+        target = dict(environmentId=args.environment_id)
+        if getattr(args, "project_id", None):
+            target["projectId"] = args.project_id
         request = dict(title="Practice Watch Estimates host pull", role="implementation", mode="async",
-                       runtimeMode="approval-required", target=dict(environmentId=args.environment_id),
-                       task=f"Run on this linked environment only, after this week's owner approval: {command}. "
-                            "Read both hosts' agentpace stores and transcript indexes through agentpace learn. "
-                            "Do not delegate. Return the complete JSON and the Markdown host table from "
-                            f"practice-watch estimates report --input {shlex.quote(output)}. "
-                            "Do not silently retry failed hosts; their counts remain unknown.")
+                       runtimeMode="approval-required", target=target,
+                       task="Run this standalone worker on the linked environment only, after this week's "
+                            "owner approval. It needs python3, agentpace and ssh on PATH; no mstack checkout. "
+                            "Do not delegate. Return its complete JSON and Markdown host table. "
+                            "Do not silently retry failed hosts; their counts remain unknown.\n\n" + command)
         print(json.dumps(request, indent=2))
         return
     if args.estimates_command == "report":
@@ -1046,12 +1073,7 @@ def estimates(args):
         rows = [estimate_host_counts(host, since=args.since, at=at, remote=remote)
                 for host, remote in ((args.local_host, False), (args.ssh_host, True))]
     report = dict(generated_at=at, since=args.since, hosts=rows)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    descriptor = os.open(args.out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    os.fchmod(descriptor, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-        json.dump(report, handle, indent=2)
-        handle.write("\n")
+    write_estimate_hosts(args.out, report)
     print(render_estimate_hosts(report))
 
 
@@ -1100,6 +1122,7 @@ def main():
     hsub = hosts.add_subparsers(dest="estimates_command", required=True)
     delegate = hsub.add_parser("delegate", help="print delegate_task arguments; ask this week's approval before calling")
     delegate.add_argument("--environment-id", required=True, help="linked environment ID of the collection host")
+    delegate.add_argument("--project-id", help="existing project ID on the collection host, when it has no matching project")
     collect = hsub.add_parser("collect", help="run on the approved delegate host; read the other host over SSH")
     failure = hsub.add_parser("failure", help="record unknown counts when the T3 link or approval is unavailable")
     failure.add_argument("--reason", required=True)

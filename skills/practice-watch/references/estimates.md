@@ -8,19 +8,22 @@ alone.
 Before each weekly Estimates pass, ask the owner through T3 `ask_async` whether to start
 the void host-pull delegate. If unanswered, do not run the void delegate; ask again next week.
 After approval, call `orchestrator_capabilities` and `t3_environment_links` to resolve void's
-current environment ID. Do not reuse an expired link or replace it with an SSH-only pull
+current environment ID and an existing void-side project ID. Do not assume void has an
+mstack checkout or project. Do not reuse an expired link or replace it with an SSH-only pull
 from nixed: void can SSH into nixed, while nixed cannot SSH into void.
 Announce an expired link and any retry. You may re-resolve existing links once before
 declaring the pass failed; ask the owner before re-linking. Do not silently retry a
 delegate or a failed source read.
 
-Run `practice-watch estimates delegate --environment-id <void-id> --local-host void
---ssh-host nixed --out <absolute-void-research-path>/estimate-hosts-<date>.json`.
+From the main mstack checkout, run `bin/practice-watch estimates delegate --environment-id <void-id> --local-host void
+--project-id <void-project-id> --ssh-host nixed --out <absolute-void-research-path>/estimate-hosts-<date>.json`.
 It prints arguments for T3 `delegate_task`; call that tool with those arguments to start
 the approved pull, preserving `runtimeMode: approval-required` and the environment ID.
-The CLI prepares the request; it does not start a delegate itself.
+The CLI prepares the request; it does not start a delegate itself. It embeds a standalone
+Python worker using the same collector as `estimates collect`. Void needs only Python 3,
+agentpace and SSH on PATH; no mstack clone or practice-watch install is required.
 
-The delegate runs `estimates collect` on void. It refreshes each host's agentpace store
+The delegate runs that worker on void. It refreshes each host's agentpace store
 and transcript index with `agentpace learn --json`, locally on void and over batch SSH
 on nixed, then reads `agentpace calibration --json` on each with one shared cutoff.
 The private JSON records per-host run counts, estimates, missing estimates, hand-set
@@ -28,14 +31,14 @@ ceilings, unscored runs, source statuses and indexed transcript-file counts. Tra
 file counts cover the index, not just the weekly run window. Absent sources remain
 listed; source errors or unreadable hosts leave that host's counts unknown.
 
-Have the delegate return the complete JSON and `estimates report --input <file>` table.
+Have the delegate return the worker's complete JSON and Markdown host table.
 Save the JSON at `mstack.research/practice-watch/estimate-hosts-<date>.json` on nixed
 with mode 0600. Include both host rows in **Estimates**, and every failed read in
 **Failures**. Keep host rows separate; do not sum possibly mirrored runs across hosts.
 If the delegate completes with one unreadable host, keep its successful row and unknown
 failed row, plus the Failures entry. Do not run `estimates failure` over that partial result.
 If approval is pending, no usable link remains, or the delegate produces no usable result,
-run `estimates failure --local-host void --ssh-host nixed --reason '<what failed>'
+run `bin/practice-watch estimates failure --local-host void --ssh-host nixed --reason '<what failed>'
 --out <dated-file>` on nixed and include its unknown rows. Do not substitute zero.
 While approval is pending, still refresh nixed's local Calibration report below if stale;
 label it nixed-only beside the unknown host-pull rows, without treating it as a completed
