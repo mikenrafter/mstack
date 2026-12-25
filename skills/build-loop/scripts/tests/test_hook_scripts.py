@@ -46,7 +46,10 @@ class CompactReminder(unittest.TestCase):
         out = json.loads(self.run_hook('{"skill": "build-loop"}\n'))
         ctx = out["hookSpecificOutput"]["additionalContext"]
         self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "SessionStart")
-        self.assertTrue(ctx.startswith("REREAD build-loop §2 (agent cap) and §10, and vigil"), ctx[:80])
+        self.assertTrue(ctx.startswith("REREAD agentpace"), ctx[:80])
+        self.assertIn("dispatch receipt", ctx)
+        self.assertIn("P50/P80", ctx)
+        self.assertIn("REREAD build-loop §2 (agent cap) and §10, and vigil", ctx)
         self.assertIn("vigil hold done <session-hold> <run>", ctx)
 
     def test_other_sessions_stay_silent(self):
