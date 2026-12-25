@@ -36,12 +36,16 @@ class BriefCheck(unittest.TestCase):
 
     def test_clauses_in_task_cannot_fill_header(self):
         text = "## Dispatch\n```json\n{}\n```\n## Task\n" + self.brief(self.header)
-        self.assertEqual(len(mod.check(text)), len(self.header))
+        self.assertTrue(mod.check(text))
 
     def test_placeholders_and_empty_evidence_fail(self):
         self.assertTrue(mod.check(self.brief(mod.json_block(mod.REFERENCE.read_text()))))
         self.header["round_focus"]["evidence"] = []
         self.assertIn("round_focus.evidence must not be empty", mod.check(self.brief(self.header)))
+
+    def test_header_must_precede_task_and_be_unique(self):
+        self.assertTrue(mod.check("## Task\n" + self.brief(self.header)))
+        self.assertTrue(mod.check(self.brief(self.header) + "\n" + self.brief(self.header)))
 
     def test_malformed_header(self):
         for block in ("[]", "{broken", "null"):

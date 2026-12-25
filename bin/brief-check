@@ -22,6 +22,11 @@ def check(text, policy=None):
     section = re.search(r"^## Dispatch\s*$(.*?)(?=^## |\Z)", text, re.M | re.S)
     if section is None:
         return ["missing ## Dispatch header"]
+    task = re.search(r"^## Task\s*$", text, re.M)
+    if task is not None and section.start() > task.start():
+        return ["Dispatch header must precede ## Task"]
+    if len(re.findall(r"^## Dispatch\s*$", text, re.M)) != 1:
+        return ["expected exactly one ## Dispatch header"]
     try:
         header = json_block(section.group(1))
     except (ValueError, json.JSONDecodeError) as exc:

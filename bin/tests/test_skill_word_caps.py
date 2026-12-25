@@ -81,7 +81,7 @@ class SkillWordCaps(unittest.TestCase):
         baseline = json.loads(BASELINE.read_text())
         problems = []
         for path, row in over_cap().items():
-            allowed = baseline.get(path)
+            allowed = None if path.startswith("compiled/") else baseline.get(path)
             if allowed is None:
                 problems.append(f"{path}: {row['words']} words, cap {row['cap']} at depth {row['depth']}; "
                                 "cut it, or move text into a reference")
