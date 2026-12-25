@@ -217,6 +217,9 @@ that file; a local edit here is overwritten on the next apply.
   icon still looks different as a monochrome circle") and confirm it before codifying the rule
   (owner, 2026-11-28).
 - Questions to the owner:
+  - An option adding a whole run or arm says "adds a parallel run, about N minutes".
+    Take N from that run’s agentpace P50 and cite its estimate or plan; estimate
+    it before asking, and never substitute a hand-set ceiling.
   - **When T3's `ask_async` tool is available** (owner, 2026-11-30), send each
     open question through it so it appears in the owner's **Needs you** inbox.
     Ask each question once. Include any default in the question and proceed

@@ -94,6 +94,7 @@ Steps 1–4: `references/front.md`. Skip only for a fix whose intent is already
 unambiguous; if the user is away, take the sensible default and log it (§1a).
 
 ## 1a. Owner contact and decisions
+Label any option adding a run or arm "adds a parallel run, about N minutes"; cite that run’s agentpace P50 estimate.
 
 Assume the user is away: ask inline with a default and keep working.
 AskUserQuestion only on request: it blocks. Never block; take the safe default and log it as "Defaults taken" (`references/roles.md`).
