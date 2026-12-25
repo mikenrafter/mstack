@@ -71,9 +71,9 @@ The work goes into the hold as **items**. Each `--for` is one item, and
 vigil hold                                   # bare session hold: live until cancelled (7 days at most)
 vigil hold --for qex:<job> --label build --expect-s 1200
 vigil hold --until-idle                      # one item: no qex job at or under this cwd runs
-vigil hold add <hold> --for pid:<pid> --expect-s 900 --label <run>
-vigil hold add <hold> --for file:<report> --expect-s 900 --label <run>
-vigil hold add <hold> --for none --expect-s 900 --label <run>   # nothing to sense (a T3 delegate)
+vigil hold add <hold> --for pid:<pid> --no-estimate "no timing history" --label <run>
+vigil hold add <hold> --for file:<report> --no-estimate "no timing history" --label <run>
+vigil hold add <hold> --for none --label <run> $(agentpace estimate-run --model <M> --kind <K> --vigil-meta)   # nothing to sense (a T3 delegate)
 vigil hold done <hold> <run>                 # ends a `none` item
 ```
 
@@ -131,14 +131,14 @@ Rules for the main session:
   estimate, so a stalled run raises overdue notes and then attention, and `--label <run>`.
   Dispatch first, then register the hold with the estimator's own flags and the run's id:
   `vigil hold add <hold> --for none --label <run> $(agentpace estimate-run --model <M> --kind <K>
-  --vigil-meta) --meta run=<taskId>`. `--vigil-meta` prints `--expect-s <P80>` and
+  --vigil-meta --run-id <taskId> --receipt <project>.research/dispatch/<taskId>.json)`. `--vigil-meta` prints `--expect-s <P80>` and
   `--meta p50/p80/est/model/kind`; `run` lets agentpace link the hold to its run exactly. For a T3
-  delegate it is the taskId that `delegate_task` or `t3_thread_send` returned (exact: one run; the
-  childThreadId also works but names every run on the thread, so the hold's window picks one and a
-  stopped or follow-up run beside it can make the hold unscored); for a Claude background agent its
+  delegate use the taskId returned by `delegate_task` or `t3_thread_send`;
+  childThreadId ambiguously names multiple runs. For a Claude background agent use its
   agentId; for Codex its session id. Add `--meta task=<plan>/<task>`
-  when it belongs to an agentpace plan. A hand-typed `--expect-s` without the estimator's meta is
-  only a ceiling and is never scored as a P80. Finished
+  when it belongs to an agentpace plan. Each receipt stores the estimate and run ID together.
+  `vigil hold add` requires positive P50/P80 metadata, or `--no-estimate <reason>`
+  when unavailable; agentpace counts that absence separately from hand-set ceilings. Finished
   items land in `~/.local/state/vigil/items.jsonl`. When a
   `none` run's completion notification arrives, `vigil hold done <hold> <run>`.
   A hold takes 16 live items; ended items free capacity. The most recently
@@ -448,7 +448,7 @@ vigil keepalive build            # one call; add --orchestrator in the main sess
 vigil status build; vigil list; vigil cancel build
 vigil advice [--json]            # the operator's current rules (see Advisories)
 vigil hold [--id ID] [--for SPEC]... [--label L] [--expect-s N] [--until-idle]   # see Holds
-vigil hold add ID --for SPEC [--label L] [--expect-s N]; vigil hold done ID LABEL
+vigil hold add ID --for SPEC [--label L] [--expect-s N] [--no-estimate REASON]; vigil hold done ID LABEL
 ```
 
 The CLI prints the envelope and then commits its delivery. If it cannot write
