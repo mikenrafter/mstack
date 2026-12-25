@@ -91,9 +91,42 @@ def apply_fields(review, ledger):
     return result
 
 
+STAR_CHOICES = ["Ignore", "Dig deeper", "Install", "What was this again?"]
+STAR_RANK = {"install": 0, "dig-deeper": 1, "what-was-this-again": 2, "ignore": 3}
+
+
+def stars_to_cards(review):
+    """Turn the review's `stars` list into one card per starred repository, in a Stars section."""
+    stars = review.get("stars") or []
+    if not stars:
+        return review
+    result = deepcopy(review)
+    meta = result.get("starsMeta", {})
+    since = (meta.get("since") or "")[:10]
+    lead = (f"Every repository you starred since {since}. " if since else "Every repository you starred this week. ") + (
+        "Ignore is preselected; the suggestion under each one says what we would do and why.")
+    sections = result.setdefault("cardSections", [])
+    if not any(s["id"] == "stars" for s in sections):
+        sections.append(dict(id="stars", title="Stars", kind="Your stars", colour="#b8860b", icon="read", lead=lead))
+    for star in sorted(stars, key=lambda x: (STAR_RANK.get(x.get("suggested", "ignore"), 3), x.get("starred_at", ""))):
+        suggested = next((c for c in STAR_CHOICES if re.sub(r"[^a-z0-9]+", "-", c.lower()).strip("-") == star.get("suggested")),
+                         "Ignore")
+        result["cards"].append(dict(
+            id=star["id"], section="stars", title=star["full_name"], teaser=star.get("what", ""),
+            status="Starred " + star.get("starred_at", "")[:10], origin=["GitHub star"], blips=[], text=[],
+            reviewState="TODO",
+            fields=[["What it is", star.get("what")], ["Why it might matter", star.get("why")],
+                    ["Already have", star.get("already")], ["What install means", star.get("install_path")],
+                    ["Suggested", f"{suggested}: {star.get('reason', '')}"]],
+            sources=[["GitHub", star["url"]]],
+            actions=[dict(id=star["id"] + "-call", label="Your call", options=STAR_CHOICES, value="Ignore", buttons=True,
+                          note="")]))
+    return result
+
+
 def render(review, *, states=(), title="Practice watch", date="", version="", intro="", path=""):
     ledger = reconcile(states)
-    data = apply_fields(review, ledger)
+    data = apply_fields(stars_to_cards(review), ledger)
     encoded = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
     markup = TEMPLATE.read_text()
     replacements = {

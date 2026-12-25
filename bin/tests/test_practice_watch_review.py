@@ -190,3 +190,26 @@ class ReviewStateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(ledger.read_text())["fields"]["decision-discussion"]["value"],
                          "Late note")
+
+
+class StarsSectionTests(unittest.TestCase):
+    def test_every_star_becomes_a_card_with_ignore_preselected(self):
+        base = dict(cards=[], cardSections=[], stars=[
+            dict(id="star-a", full_name="o/a", url="https://github.com/o/a", starred_at="2026-12-20T00:00:00Z",
+                 what="A tool", suggested="ignore", reason="Not needed"),
+            dict(id="star-b", full_name="o/b", url="https://github.com/o/b", starred_at="2026-12-21T00:00:00Z",
+                 what="B tool", suggested="install", reason="Fills a gap")])
+        result = review.stars_to_cards(base)
+        self.assertEqual([c["id"] for c in result["cards"]], ["star-b", "star-a"])
+        self.assertEqual([s["id"] for s in result["cardSections"]], ["stars"])
+        action = result["cards"][0]["actions"][0]
+        self.assertEqual(action["value"], "Ignore")
+        self.assertTrue(action["buttons"])
+        self.assertEqual(action["options"], ["Ignore", "Dig deeper", "Install", "What was this again?"])
+        self.assertIn("Install: Fills a gap", result["cards"][0]["fields"][-1][1])
+        ledger = dict(fields={"star-b-call": dict(value="Dig deeper")})
+        self.assertEqual(review.apply_fields(result, ledger)["cards"][0]["actions"][0]["value"], "Dig deeper")
+
+    def test_review_without_stars_is_unchanged(self):
+        base = dict(cards=[], cardSections=[])
+        self.assertIs(review.stars_to_cards(base), base)
