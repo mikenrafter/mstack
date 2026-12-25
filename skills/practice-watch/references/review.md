@@ -5,6 +5,9 @@ future weekly watches. Canonical JSON supplies the content; each render produces
 one self-contained static HTML file. Mock-up kit serves that file and backs its
 feedback and named saved answers. Preserve this format when adding content.
 
+**Copy state** copies the current answers and completion marks even when the kit is disconnected.
+When handed a pasted copy, save its fenced JSON as a state file and include it in `--states` when curating.
+
 Keep the header, collapsible search/category/radar filters, TODO/Done/All counts,
 Clarifications before Other items, and expandable idea cards. Each card shows
 what it is, where we are, the next step, sources, decisions and discussion,

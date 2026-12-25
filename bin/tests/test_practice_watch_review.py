@@ -70,6 +70,42 @@ class ReviewStateTests(unittest.TestCase):
         self.assertIn('"charts": [{"title": "Items"', markup)
         self.assertNotIn("%%REVIEW_JSON%%", markup)
 
+    def test_page_has_copy_state_control_and_page_identity(self):
+        markup, _ = review.render(model(), title="Weekly review", version="v2",
+                                  path="/research/review-v2.html")
+        self.assertIn('<button type="button" id="copy-state">Copy state</button>', markup)
+        self.assertIn('navigator.clipboard.writeText(text)', markup)
+        self.assertIn("document.execCommand('copy')", markup)
+        self.assertIn('id="copy-text" readonly', markup)
+        self.assertIn('"path": "/research/review-v2.html"', markup)
+        self.assertNotIn("%%PAGE_META%%", markup)
+
+    def test_copied_live_state_and_clipboard_fallbacks_reconcile(self):
+        # Exercise the page's actual copy handler with controls changed independently of DATA.
+        markup, _ = review.render(model(), title="Weekly review", version="v2",
+                                  path="/research/review-v2.html")
+        page = self.root / "review-v2.html"
+        page.write_text(markup)
+        harness = Path(__file__).with_name("practice_watch_copy.cjs")
+        for mode in ("clipboard", "legacy", "manual"):
+            with self.subTest(mode=mode):
+                result = subprocess.run(["node", str(harness), str(page), mode],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                state = self.root / f"copied-{mode}.state.json"
+                state.write_text(result.stdout)
+                ledger = self.root / f"copied-{mode}.ledger.json"
+                result = subprocess.run(
+                    [sys.executable, "-I", str(SCRIPT), "--reconcile-only", "--states",
+                     str(state), "--ledger", str(ledger)], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                fields = json.loads(ledger.read_text())["fields"]
+                self.assertEqual(fields["decision-discussion"]["value"], "Changed in the live DOM")
+                self.assertEqual(fields["tool-reviewed"]["value"], "Done")
+                self.assertIs(fields["decision--discuss"]["value"], True)
+                self.assertEqual(fields["clarification-answer"]["value"], "Answered")
+                self.assertEqual(fields["decision"]["value"], "Discuss")
+
     def test_section_registry_keeps_the_agreed_shape(self):
         # WHY: owner Q-18 (2026-12-18): four fixed sections plus two theme slots, colours stable week to
         # week; Worth reading splits Reader prose from material to distil into skills.

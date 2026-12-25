@@ -91,13 +91,15 @@ def apply_fields(review, ledger):
     return result
 
 
-def render(review, *, states=(), title="Practice watch", date="", version="", intro=""):
+def render(review, *, states=(), title="Practice watch", date="", version="", intro="", path=""):
     ledger = reconcile(states)
     data = apply_fields(review, ledger)
     encoded = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
     markup = TEMPLATE.read_text()
     replacements = {
         "%%REVIEW_JSON%%": encoded,
+        "%%PAGE_META%%": json.dumps(dict(path=str(path), title=" · ".join(filter(None, [title, date, version])),
+                                           version=version), ensure_ascii=False).replace("<", "\\u003c"),
         "%%PAGE_TITLE%%": escape(" · ".join(filter(None, [title, date, version]))),
         "%%DATE_VERSION%%": escape(" · ".join(filter(None, [date, version]))),
         "%%INTRO%%": escape(intro or "Your decisions, checked work and remaining actions."),
@@ -148,7 +150,8 @@ def main():
             ledger = reconcile(paths)
         else:
             markup, ledger = render(json.loads(args.review.read_text()), states=paths,
-                                    title=args.title, date=args.date, version=args.version, intro=args.intro)
+                                    title=args.title, date=args.date, version=args.version, intro=args.intro,
+                                    path=str(args.output.resolve()))
             with args.output.open("x") as stream:
                 stream.write(markup)
         if args.ledger:
