@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Validate the build-loop dispatch header before delegation."""
+import argparse
+import json
+import re
+from pathlib import Path
+
+REFERENCE = Path(__file__).resolve().parents[1] / "skills/build-loop/references/dispatch-form.md"
+
+def json_block(text):
+    matches = re.findall(r"^```json\s*\n(.*?)^```\s*$", text, re.M | re.S)
+    if len(matches) != 1:
+        raise ValueError("expected exactly one JSON block in Dispatch header")
+    obj = json.loads(matches[0])
+    if not isinstance(obj, dict):
+        raise ValueError("Dispatch must be a JSON object")
+    return obj
+
+def check(text, policy=None):
+    if policy is None:
+        policy = json_block(REFERENCE.read_text())
+    section = re.search(r"^## Dispatch\s*$(.*?)(?=^## |\Z)", text, re.M | re.S)
+    if section is None:
+        return ["missing ## Dispatch header"]
+    try:
+        header = json_block(section.group(1))
+    except (ValueError, json.JSONDecodeError) as exc:
+        return [str(exc)]
+    errors = []
+    for name, expected in policy.items():
+        if name == "round_focus":
+            focus = header.get(name)
+            if not isinstance(focus, dict):
+                errors.append("round_focus must be an object")
+                continue
+            for field in expected:
+                values = focus.get(field)
+                if not isinstance(values, list) or any(not isinstance(v, str) or not v.strip() for v in values):
+                    errors.append(f"round_focus.{field} must be a string array")
+                elif field in {"most_important", "invariants", "evidence"} and not values:
+                    errors.append(f"round_focus.{field} must not be empty")
+                elif any(v.startswith("Replace with ") for v in values):
+                    errors.append(f"round_focus.{field} still contains a template placeholder")
+        elif header.get(name) != expected:
+            errors.append(f"missing or changed {name} clause; copy dispatch-form.md")
+    return errors
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("brief", type=Path)
+    args = parser.parse_args()
+    errors = check(args.brief.read_text())
+    for error in errors:
+        print(f"brief-check: {error}")
+    if not errors:
+        print("brief-check: ok")
+    return int(bool(errors))
+
+if __name__ == "__main__":
+    raise SystemExit(main())

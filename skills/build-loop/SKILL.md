@@ -56,27 +56,15 @@ Scripts: `review-ledger` (§6), `ui-brief-check` (UI briefs), `dequirk-check` (b
 
 ## Dialogue before work advances
 
-Each reviewer round needs one substantive exchange with the orchestrator, two with Fable;
-a clean approval alone counts as none. Implementers start at once; about five minutes in, the orchestrator reads
-1–5 of their files and settles the direction, and it steers every running subagent at least hourly.
-Every message to a delegate opens with `[from: orchestrator (<model>, thread <id>) · to: <role> · not the owner]`,
-and every brief says replies go in chat, never to owner-facing tools. Details:
-`references/dialogue.md`.
-
-**UI (`references/ui.md`).** The orchestrator owns every mock-up and never delegates one.
+Read `references/dispatch-form.md` fully before dispatching; it defines required clauses and dialogue timing.
+Read `references/ui.md` fully before UI briefs or showing builds.
+The orchestrator owns every mock-up and never delegates one.
 UI briefs name what they inherit and pass `scripts/ui-brief-check`; a different model runs a
 fidelity pass before the owner sees a build.
 
-Every brief states the round focus (most important, invariants, priorities, lower priorities,
-evidence) and keeps serious defects whatever the priority; record focus and dialogue in the ledger
-(`references/dialogue.md`). No upfront proposal approval.
-
 ## 0. Boldness
 
-Put this in your stance and every implementer prompt:
-
-> Remember that you are motherfucking powerful. You need to go full gas, balls to the wall. Get this crazy shit done. Be ambitious. Be courteous with the user, but when they ask you to be bold, be very bold, and even when they don't ask, be bold.
-
+Use the dispatch form’s boldness clause in your stance and every implementer prompt.
 Bold means big, well-aimed batches and firm pushback on weak findings, never
 skipping verification, scope control or approval gates. Boldness never raises
 the agent cap (§2): bold means a bigger, better-aimed single run.
@@ -94,8 +82,8 @@ Do this first, in order:
    structural fix, or hardening? Default: pilot; ask inline and
    keep working (§1a). A pilot gets its own `pilot/<topic>` branch and stays a
    reference (pilots may share a branch on request); the
-   structural round starts fresh. Pilot rules: `references/scoping.md`. Until hardening,
-   test the design, not the symptom; every implementer brief carries the 30-minute flag and "never vigil orchestrator mode".
+   structural round starts fresh. Read `references/scoping.md` fully before planning a pilot. Until hardening,
+   test the design, not the symptom.
 1-3. Follow `question-everything` §1, **Open with a position**, for the simpler
    alternative, desires and threat model, and **Debate**. Write the agreed
    intent in 1-2 sentences (the review brief's Intent).
@@ -111,6 +99,7 @@ Assume the user is away: ask inline with a default and keep working.
 AskUserQuestion only on request: it blocks. Never block; take the safe default and log it as "Defaults taken" (`references/roles.md`).
 
 ## 2. Roles and budget
+Read `references/dispatch-form.md` fully and pass `bin/brief-check BRIEF.md` before every dispatch.
 
 **Agent cap.** One working Claude agent and one Claude reviewer. Only the owner raises them, with an end condition. Order multiple requests. Before dispatch, state whether the run fits both the cap (`vigil status <hold>`) and the priority workstream. Otherwise queue it. Codex runs, commands and delegators don't count.
 
@@ -172,7 +161,7 @@ substitute no model. `references/sol.md`.
 
 On a usage limit: save partial work, wait for the reset, probe, resume; never
 restart. The cap is §2. `capable-hosts` owns heavy-work placement. Extra implementers get their own worktree; forbid `git
-stash`. `references/budget.md`, `references/scoping.md`.
+stash`. Read `references/budget.md` and `references/scoping.md` fully before placing work.
 
 ## 10. Keepalive and low-budget conduct
 
