@@ -6,10 +6,13 @@ alone.
 
 ## Both hosts
 Before each weekly Estimates pass, ask the owner through T3 `ask_async` whether to start
-the void host-pull delegate. Default: ask each week; no answer does not authorize a run.
+the void host-pull delegate. If unanswered, do not run; ask again next week.
 After approval, call `orchestrator_capabilities` and `t3_environment_links` to resolve void's
 current environment ID. Do not reuse an expired link or replace it with an SSH-only pull
 from nixed: void can SSH into nixed, while nixed cannot SSH into void.
+Announce an expired link and any retry. You may re-resolve existing links once before
+declaring the pass failed; ask the owner before re-linking. Do not silently retry a
+delegate or a failed source read.
 
 Run `practice-watch estimates delegate --environment-id <void-id> --local-host void
 --ssh-host nixed --out <absolute-void-research-path>/estimate-hosts-<date>.json`.
@@ -29,11 +32,20 @@ Have the delegate return the complete JSON and `estimates report --input <file>`
 Save the JSON at `mstack.research/practice-watch/estimate-hosts-<date>.json` on nixed
 with mode 0600. Include both host rows in **Estimates**, and every failed read in
 **Failures**. Keep host rows separate; do not sum possibly mirrored runs across hosts.
-If approval is pending, the link expired, or the delegate failed, run `estimates failure
---local-host void --ssh-host nixed --reason '<what failed>' --out <dated-file>` locally
-and include its unknown rows. Do not substitute zero or silently retry.
+If the delegate completes with one unreadable host, keep its successful row and unknown
+failed row, plus the Failures entry. Do not run `estimates failure` over that partial result.
+If approval is pending, no usable link remains, or the delegate produces no usable result,
+run `estimates failure --local-host void --ssh-host nixed --reason '<what failed>'
+--out <dated-file>` on nixed and include its unknown rows. Do not substitute zero.
+While approval is pending, still refresh nixed's local Calibration report below if stale;
+label it nixed-only beside the unknown host-pull rows, without treating it as a completed
+two-host pull.
 
 ## Calibration
+Here, **scored runs** are completed, non-nested agent runs with usable actuals that
+agentpace admits to calibration, excluding usage waits; they may lack an estimate. This differs from scoring
+a vigil hold by linking it to exactly one run. **Hand-set ceilings** and **ceiling-only
+runs** name the same count: scored runs with a hand-set ceiling but no dispatch estimate.
 
 1. Read the newest `~/Documents/repos/mstack.research/practice-watch/agentpace-calibration-<date>.md`.
    If it is older than 8 days, run `agentpace learn` and then

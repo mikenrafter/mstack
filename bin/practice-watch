@@ -846,12 +846,12 @@ def build_verdicts(folder):
 
 
 def current_verdicts(rows, *, project=None):
-    """One terminal ruling per replacement chain; unresolved chains are errors."""
+    """Terminal rulings and per-chain failures, after selecting project roots."""
     latest = {}
     for row in sorted(rows, key=lambda r: (r["date"], r["source"], r["key"])):
         latest[row["key"]] = row
     by_id = {r.get("row_id", f'{r["date"]}:{r["source"]}:{r["key"]}'): r for r in rows}
-    current = {}
+    current, failures = {}, []
     for start in latest.values():
         if project and start.get("project") != project:
             continue
@@ -859,7 +859,8 @@ def current_verdicts(rows, *, project=None):
         while True:
             identity = row.get("row_id", f'{row["date"]}:{row["source"]}:{row["key"]}')
             if identity in seen:
-                raise ValueError(f"replacement cycle at {identity}")
+                failures.append(dict(key=start["key"], error=f"replacement cycle at {identity}"))
+                break
             seen.add(identity)
             target = row.get("replaced_by")
             if not target:
@@ -867,11 +868,13 @@ def current_verdicts(rows, *, project=None):
                 break
             successor = by_id.get(target) or latest.get(target)
             if successor is None:
-                raise ValueError(f"{identity}: replacement {target!r} is missing")
+                failures.append(dict(key=start["key"], error=f"{identity}: replacement {target!r} is missing"))
+                break
             if successor["date"] < row["date"]:
-                raise ValueError(f"{identity}: replacement predates the ruling")
+                failures.append(dict(key=start["key"], error=f"{identity}: replacement predates the ruling"))
+                break
             row = successor
-    return sorted(current.values(), key=lambda r: (r["date"], r["key"]))
+    return dict(rows=sorted(current.values(), key=lambda r: (r["date"], r["key"])), failures=failures)
 
 
 def match_verdicts(rows, proposal, *, before=None, threshold=0.3):
@@ -927,13 +930,17 @@ def verdicts(args):
         return
     rows = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines() if line.strip()]
     if args.verdicts_command == "current":
-        rows = current_verdicts(rows, project=args.project)
+        view = current_verdicts(rows, project=args.project)
         if args.json:
-            print(json.dumps(rows, indent=2, ensure_ascii=False))
+            print(json.dumps(view, indent=2, ensure_ascii=False))
         else:
-            for row in rows:
+            for row in view["rows"]:
                 print(f'{row["key"]}: {row["verdict"]} ({row["date"]}) · '
                       f'door: {row.get("door") or "unknown"} · commit: {row.get("commit") or "unknown"}')
+            for failure in view["failures"]:
+                print(f'{failure["key"]}: {failure["error"]}', file=sys.stderr)
+        if view["failures"]:
+            sys.exit(1)
         return
     if args.query:
         proposals = [dict(id="", title=args.query)]

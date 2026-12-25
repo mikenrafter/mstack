@@ -9,8 +9,10 @@ repeating myself").
 `mstack.research/practice-watch/verdicts.jsonl` (`--research` and `--ledger` move it). Each row
 holds the practice key, its title, the verdict, the date, the owner's words and the source file.
 Every row also carries `door` (`one-way`, `two-way` or null), `replaced_by`, `commit`
-and `project`. Unknown values stay null; a trial does not prove reversibility or a landed
-commit. Review cards may supply these fields explicitly. For notes, radar rows or older
+and `project`. Unknown door, commit and project values stay null; a trial does not prove
+reversibility or a landed commit. Null or absent `replaced_by` means no replacement is
+recorded: that ruling is its own terminal ruling, with no invented predecessor.
+Review cards may supply these fields explicitly. For notes, radar rows or older
 cards, put annotations in `verdict-metadata.json`: a list of objects with the exact
 `row_id` (`<date>:<source>:<key>`) and the fields to add. Rebuilding reapplies those
 annotations without rewriting the source or losing metadata.
@@ -18,9 +20,14 @@ annotations without rewriting the source or losing metadata.
 ## Current state trial
 Run `verdicts current --project mstack --json` after rebuilding. The view keeps the latest
 ruling for each practice key, then follows explicit `replaced_by` links to their terminal
-ruling. A link names a practice key or an exact `row_id`; converging chains appear once.
-Missing links, backward-dated replacements and cycles report an error, not a guessed
-current ruling. The append-only meaning of the history remains in the rebuilt ledger;
+ruling. Project filtering selects starting rulings before chain validation; unrelated
+projects' broken chains are not checked. Explicit links may cross projects: their terminal
+ruling appears even if it belongs to another project. A practice-key link targets that
+key's latest ruling; an exact `row_id` targets that historical row. Copy `row_id` verbatim
+from the ledger; do not split it on colons. Converging chains appear once.
+Missing links, backward-dated replacements and cycles omit only the affected chain and
+list its failure; other selected chains still render. JSON contains `rows` and `failures`;
+the command exits 1 if any selected chain failed. The history remains in the rebuilt ledger;
 the view does not delete earlier evidence. `verdicts check` still searches that history.
 
 Trial this view for mstack from 2026-12-25 through 2027-01-08. Save the Dec 25 baseline

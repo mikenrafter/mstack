@@ -463,7 +463,7 @@ class Verdicts(unittest.TestCase):
         old = next(r for r in rows if r["key"] == old["key"])
         self.assertIsNone(old["door"])
         self.assertIsNone(old["commit"])
-        current = watch.current_verdicts(rows, project="sample")
+        current = watch.current_verdicts(rows, project="sample")["rows"]
         self.assertEqual([r["key"] for r in current], ["replacement"])
         self.assertEqual((current[0]["door"], current[0]["commit"]), ("two-way", "abc123"))
         self.assertTrue(all(set(("door", "commit", "replaced_by")) <= r.keys() for r in rows))
@@ -474,28 +474,38 @@ class Verdicts(unittest.TestCase):
                         replaced_by=target, verdict="Adopt")
         rows = [row("first", "2026-12-18", "second"), row("second", "2026-12-19", "third"),
                 row("third", "2026-12-20"), row("third", "2026-12-25")]
-        current = watch.current_verdicts(rows, project="sample")
+        current = watch.current_verdicts(rows, project="sample")["rows"]
         self.assertEqual([(r["key"], r["date"]) for r in current], [("third", "2026-12-25")])
-        self.assertEqual(watch.current_verdicts(rows, project="other"), [])
+        self.assertEqual(watch.current_verdicts(rows, project="other"), dict(rows=[], failures=[]))
         rows[0]["replaced_by"] = rows[1]["row_id"]
-        self.assertEqual(watch.current_verdicts(rows, project="sample"), current)
+        self.assertEqual(watch.current_verdicts(rows, project="sample")["rows"], current)
 
     def test_broken_or_cyclic_replacements_do_not_claim_a_current_ruling(self):
         row = dict(key="first", date="2026-12-18", source="page", row_id="first", replaced_by="absent")
-        with self.assertRaisesRegex(ValueError, "missing"):
-            watch.current_verdicts([row])
+        self.assertIn("missing", watch.current_verdicts([row])["failures"][0]["error"])
         row["replaced_by"] = "first"
-        with self.assertRaisesRegex(ValueError, "cycle"):
-            watch.current_verdicts([row])
+        self.assertIn("cycle", watch.current_verdicts([row])["failures"][0]["error"])
         row["replaced_by"] = "old"
-        with self.assertRaisesRegex(ValueError, "predates"):
-            watch.current_verdicts([row, dict(row, key="old", row_id="old", date="2026-12-01", replaced_by=None)])
+        result = watch.current_verdicts([row, dict(row, key="old", row_id="old", date="2026-12-01", replaced_by=None)])
+        self.assertIn("predates", result["failures"][0]["error"])
+        self.assertEqual([r["key"] for r in result["rows"]], ["old"])
 
     def test_invalid_door_is_rejected(self):
         (self.folder / "weekly-review-2026-12-25-v1.html").write_text(_review_page([
             dict(id="bad", title="Bad door", door="reversible", actions=[dict(value="Adopt")])]))
         with self.assertRaisesRegex(ValueError, "door must"):
             watch.build_verdicts(self.folder)
+
+    def test_project_filter_precedes_validation_and_explicit_links_can_cross_projects(self):
+        rows = [dict(key="broken", row_id="broken", date="2026-12-18", source="page", project="other", replaced_by="absent"),
+                dict(key="from", row_id="from", date="2026-12-18", source="page", project="sample", replaced_by="to"),
+                dict(key="to", row_id="to", date="2026-12-25", source="page", project="other", replaced_by=None)]
+        result = watch.current_verdicts(rows, project="sample")
+        self.assertEqual([r["key"] for r in result["rows"]], ["to"])
+        self.assertEqual(result["failures"], [])
+        result = watch.current_verdicts(rows)
+        self.assertEqual([r["key"] for r in result["rows"]], ["to"])
+        self.assertEqual([r["key"] for r in result["failures"]], ["broken"])
 
     def test_check_prints_the_ruling_line(self):
         ledger = self.folder / "verdicts.jsonl"
@@ -506,7 +516,7 @@ class Verdicts(unittest.TestCase):
         out = run("check", "--query", "fix what produced bad agent output")
         self.assertIn('you ruled "run-a-trial" on 2026-12-18', out)
         current = json.loads(run("current", "--json"))
-        self.assertEqual(len(current), len(self.rows))
+        self.assertEqual(len(current["rows"]), len(self.rows))
 
 
 class EstimateHosts(unittest.TestCase):

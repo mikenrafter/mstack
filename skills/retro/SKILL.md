@@ -27,6 +27,7 @@ fresh context; never pull them into the main session whole.
 
 ## 2. Inputs
 - Read both hosts' agentpace stores and transcript indexes: follow [host pulls](../practice-watch/references/estimates.md) in full for approval, collection and failures.
+- Reuse that week's completed host-pull report; any new delegate, including for a separate retro, needs its own approval.
 
 - Claude Code transcripts: `~/.claude/projects/<dir>/*.jsonl` for the project
   and its worktrees. Codex: `~/.codex/sessions/`.
@@ -106,7 +107,7 @@ Sum `review-ledger status` across the period's ledgers. For each reviewer model,
 of findings that ended fixed against disagreed, declined or discarded, and the mean rounds to
 pass. Compare with the outside references: Anthropic's review telemetry (mean 1.32 rounds to pass
 after round caps and step-backs, heard through Theo) and Theo's council (scores move from ~7.5 to
-~9 after two or more rounds). A model whose noise share stands out loses reviewer weight in
+~9 after two or more rounds). Propose reducing reviewer weight for a model whose noise share stands out in
 `reviewer-profiles.json`. It feeds the mistake-gravity and HITL-comms scores (`build-loop`
 `roles.md` §2b).
 
@@ -151,7 +152,7 @@ Run [`scripts/repos-inventory.py`](scripts/repos-inventory.py) (read-only) over
 `~/Documents/repos`. Misplaced, oddly named and broken worktrees come first.
 Move each into `<project>.worktrees/<branch>` with `git worktree move`, then
 `git worktree repair`; never delete one, and move a dirty one as it is. Prune
-stale worktree records and remove empty sidecars. List the rest for the owner
+stale worktree records and remove empty sidecars; these tidy actions are authorized, not proposals. List the rest for the owner
 without acting: worktrees that will not move, non-git folders, loose files,
 orphan sidecars, and branches on the owner's remotes that are merged or idle
 30 days. T3's own worktrees under `~/.t3/worktrees` stay. Test: afterwards the
@@ -167,7 +168,8 @@ costs and savings, their causes, and proposed changes, **Outside evidence and ea
 diagram and explainer in mstack (the README graphs, `docs/*.svg`, `docs/build-loop/`),
 each marked accurate or naming what has drifted. Rebuild their agent-time rows from
 agentpace that day (owner, 2026-12-04). End with a **Cores** part
-(`legible-cores`, "Cores part"). Propose; do not apply. The owner picks
+(`legible-cores`, "Cores part"). Include **Host coverage**: both host rows, failed reads and coverage gaps.
+Propose cause fixes; do not apply them. Repos tidy's authorized moves and cleanup are exempt. The owner picks
 what to do. Issues, PRs and upstream reports need approval
 (`no-unsolicited-upstream`). After the owner decides, record the outcome and
 run `vigil remind done <id>` if a reminder started the retro.
