@@ -566,7 +566,7 @@ class EstimateHosts(unittest.TestCase):
                 watch._estimate_command(["agentpace"], "-oProxyCommand=bad")
             self.assertEqual(run.call_count, 1)
 
-    def test_delegate_request_preserves_environment_and_weekly_approval(self):
+    def test_delegate_request_preserves_environment_and_command_approval(self):
         args = SimpleNamespace(estimates_command="delegate", out=Path("/private/counts.json"),
                                environment_id="linked-test", project_id="remote-project", local_host="laptop", ssh_host="desktop", since="7d")
         with patch("sys.stdout", new_callable=io.StringIO) as output, patch.object(watch.subprocess, "run") as run:
@@ -574,7 +574,9 @@ class EstimateHosts(unittest.TestCase):
         request = json.loads(output.getvalue())
         self.assertEqual(request["target"], dict(environmentId="linked-test", projectId="remote-project"))
         self.assertEqual(request["runtimeMode"], "approval-required")
-        self.assertIn("this week's owner approval", request["task"])
+        self.assertIn("start without asking", request["task"])
+        self.assertIn("Sudo and command approval prompts remain with the owner", request["task"])
+        self.assertNotIn("this week's owner approval", request["task"])
         self.assertIn("python3 -I -c", request["task"])
         self.assertIn("desktop", request["task"])
         self.assertNotIn("/repos/mstack", request["task"])

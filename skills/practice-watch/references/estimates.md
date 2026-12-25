@@ -5,9 +5,9 @@ evidence; you judge it. Do not change a rule, threshold or keyword list from a n
 alone.
 
 ## Both hosts
-Before each weekly Estimates pass, ask the owner through T3 `ask_async` whether to start
-the void host-pull delegate. If unanswered, do not run the void delegate; ask again next week.
-After approval, call `orchestrator_capabilities` and `t3_environment_links` to resolve void's
+Start the weekly void host-pull delegate without asking (owner, 2026-12-25: "Start without asking").
+Sudo and command approval prompts on void remain with the owner.
+For each weekly Estimates pass, call `orchestrator_capabilities` and `t3_environment_links` to resolve void's
 current environment ID and an existing void-side project ID. Do not assume void has an
 mstack checkout or project. Do not reuse an expired link or replace it with an SSH-only pull
 from nixed: void can SSH into nixed, while nixed cannot SSH into void.
@@ -18,7 +18,7 @@ delegate or a failed source read.
 From the main mstack checkout, run `bin/practice-watch estimates delegate --environment-id <void-id> --local-host void
 --project-id <void-project-id> --ssh-host nixed --out <absolute-void-research-path>/estimate-hosts-<date>.json`.
 It prints arguments for T3 `delegate_task`; call that tool with those arguments to start
-the approved pull, preserving `runtimeMode: approval-required` and the environment ID.
+the weekly pull, preserving `runtimeMode: approval-required` and the environment ID.
 The CLI prepares the request; it does not start a delegate itself. It embeds a standalone
 Python worker using the same collector as `estimates collect`. Void needs only Python 3,
 agentpace and SSH on PATH; no mstack clone or practice-watch install is required.
@@ -37,10 +37,10 @@ with mode 0600. Include both host rows in **Estimates**, and every failed read i
 **Failures**. Keep host rows separate; do not sum possibly mirrored runs across hosts.
 If the delegate completes with one unreadable host, keep its successful row and unknown
 failed row, plus the Failures entry. Do not run `estimates failure` over that partial result.
-If approval is pending, no usable link remains, or the delegate produces no usable result,
+If no usable link remains or the delegate produces no usable result,
 run `bin/practice-watch estimates failure --local-host void --ssh-host nixed --reason '<what failed>'
 --out <dated-file>` on nixed and include its unknown rows. Do not substitute zero.
-While approval is pending, still refresh nixed's local Calibration report below if stale;
+When no usable link or delegate result is available, still refresh nixed's local Calibration report below if stale;
 label it nixed-only beside the unknown host-pull rows, without treating it as a completed
 two-host pull.
 

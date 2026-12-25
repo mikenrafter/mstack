@@ -26,8 +26,8 @@ pass, transcripts sampled. Read raw transcripts with subagents that have a
 fresh context; never pull them into the main session whole.
 
 ## 2. Inputs
-- Read both hosts' agentpace stores and transcript indexes: follow [host pulls](../practice-watch/references/estimates.md) in full for approval, collection and failures.
-- Reuse that week's completed host-pull report; any new delegate, including for a separate retro, needs its own approval.
+- Read both hosts' agentpace stores and transcript indexes: follow [host pulls](../practice-watch/references/estimates.md) in full for collection, approval boundaries and failures.
+- Reuse that week's completed host-pull report; the weekly void delegate starts without asking, but a new delegate for a separate retro needs its own approval.
 
 - Claude Code transcripts: `~/.claude/projects/<dir>/*.jsonl` for the project
   and its worktrees. Codex: `~/.codex/sessions/`.
