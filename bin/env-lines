@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Print the measured environment block to copy into a child brief."""
+import argparse
+import os
+from pathlib import Path
+import platform
+import shutil
+import socket
+import sys
+
+# Host eligibility and limits are policy, never inferred from idle resources.
+HOSTS = {
+    "void": (True, "qex; respect the owner's reservations"),
+    "nixed": (False, "Boat; explicitly authorized local Nix activation only: qex, <=2 CPU, <=4GB, one module at a time"),
+    "sonic": (False, "Boat; shared low-memory host"),
+    "dallas-out": (False, "exit node; no builds or tests"),
+}
+TOOLS = ("boat", "boat-run", "qex", "nix-scout", "babeltele")
+REQUIRED = ("boat", "qex")
+
+
+def environment_lines(host=None):
+    host = host or socket.gethostname().split(".", 1)[0]
+    capable, limits = HOSTS.get(host, (False, "unknown host; owner approval required for local heavy work"))
+    tools = {name: shutil.which(name) for name in TOOLS}
+    try:
+        memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+        ram = f"{memory / 1024**3:.1f} GiB"
+    except (ValueError, OSError, AttributeError):
+        ram = "unknown"
+    lines = [
+        f"host: {host}; {platform.system()} {platform.machine()}; CPU: {os.cpu_count() or 'unknown'}; RAM: {ram}",
+        f"local-heavy-work: {'allowed' if capable else 'not allowed'}; limits: {limits}",
+    ]
+    for name, path in tools.items():
+        lines.append(f"tool: {name} = {path or 'MISSING'}")
+    missing = [name for name in REQUIRED if not tools[name]]
+    if missing:
+        lines.append("environment-check: missing " + ", ".join(missing) + "; repair the inherited PATH before dispatch")
+    else:
+        lines.append("environment-check: required tools available; placement still requires current qex and Boat capacity")
+    return lines, missing
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="fail when Boat or qex is absent")
+    args = parser.parse_args()
+    lines, missing = environment_lines()
+    print("\n".join(lines))
+    return int(args.check and bool(missing))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

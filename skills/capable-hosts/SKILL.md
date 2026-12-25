@@ -10,16 +10,13 @@ description: >-
 
 # Which hosts can build
 
-Check `hostname` first. Only a capable host runs heavy work locally.
-
-| Host | Capable | Notes |
-|---|---|---|
-| void | yes | 64 GB RAM, 12 Intel vCPUs. The owner's workstation; the owner reserves capacity for their own use with `qex-reserve` presets, so submit heavy work through qex |
-| nixed | no | About 8 GB, shared; follow [low-ram-hosts](../low-ram-hosts/SKILL.md) and use Boat |
-| sonic | no | About 8 GB; same as nixed |
-| dallas-out | never | Tailscale exit node, 2 vCPUs, little RAM. Run nothing there |
-
-Hosts not listed are not capable until the owner says otherwise (owner, 2026-11-28).
+Run `env-lines --check` before dispatch and copy its complete output into every child
+brief. The checked host policy and measured tool paths live in `bin/env-lines`;
+children use the supplied block instead of probing for tools or guessing limits.
+A missing required tool blocks dispatch until the inherited PATH is repaired.
+Only a capable host runs heavy work locally. Unknown hosts require owner approval.
+The block's local limits do not grant an exception: local activation on a host
+that disallows heavy work still needs explicit authorization.
 
 ## Place heavy work before dispatch
 

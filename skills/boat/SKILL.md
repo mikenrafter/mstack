@@ -19,7 +19,8 @@ one is for driving sandboxes from here.
 
 ## Access
 
-- The CLI is `boat` (on `PATH`; `~/.ascii/bin/boat`) and is already signed in:
+- Before dispatch, run `env-lines --check` and copy its output into the brief; it resolves tool paths and host limits. If it reports a missing tool, repair the inherited PATH before starting the child.
+- The CLI is `boat` (the path printed by `env-lines`) and is already signed in:
   `boat status`. Never run `boat login`, `boat onboard` or an install script;
   if it says signed out, ask the user.
 - A sandbox is reachable **only through the CLI** (`exec`, `ssh`, `scp`,
