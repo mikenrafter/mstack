@@ -6,17 +6,20 @@ alone.
 
 ## Both hosts
 Start the Friday practice digest’s weekly void host-pull delegate without asking (owner, 2026-12-25: "Start without asking").
-Sudo and command approval prompts on void remain with the owner. While a sudo prompt
-waits on void, the delegate waits; if the owner does not answer, that host counts as
-unreadable under the partial-result rule below.
+Without asking covers starting the delegate only; each command still goes through
+approval-required. Sudo and command approval prompts on void remain with the owner.
+While a sudo prompt waits on void, the delegate waits until the rest of the digest is
+ready to deliver. If unanswered then, stop the delegate and count void as unreadable
+under the partial-result rule below.
 For each weekly Estimates pass, call `orchestrator_capabilities` and `t3_environment_links` to resolve void's
 current environment ID and an existing void-side project ID. Do not assume void has an
 mstack checkout or project. Do not reuse an expired link or replace it with an SSH-only pull
 from nixed: void can SSH into nixed, while nixed cannot SSH into void.
 Announce an expired link and any retry to the owner and in the digest's Failures section.
-Re-resolve existing links at most once; if no usable link remains, declare the pass failed
-without waiting. Ask the owner before re-linking. A link approved later reruns the pull
-outside this digest. Do not silently retry a delegate or a failed source read.
+Re-resolve existing links once immediately after finding the expiry; if no usable link remains, declare the pass failed
+without waiting. Ask the owner before re-linking. The owner's later relink approval also approves one rerun outside this digest.
+Record its result as a dated addendum to that Friday's digest; a retro may reuse it
+as that Friday's report. Do not silently retry a delegate or a failed source read.
 
 From the main mstack checkout, run `bin/practice-watch estimates delegate --environment-id <void-id> --local-host void
 --project-id <void-project-id> --ssh-host nixed --out <absolute-void-research-path>/estimate-hosts-<date>.json`.
