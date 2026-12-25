@@ -4,6 +4,7 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -567,15 +568,42 @@ class EstimateHosts(unittest.TestCase):
 
     def test_delegate_request_preserves_environment_and_weekly_approval(self):
         args = SimpleNamespace(estimates_command="delegate", out=Path("/private/counts.json"),
-                               environment_id="linked-test", local_host="laptop", ssh_host="desktop", since="7d")
+                               environment_id="linked-test", project_id="remote-project", local_host="laptop", ssh_host="desktop", since="7d")
         with patch("sys.stdout", new_callable=io.StringIO) as output, patch.object(watch.subprocess, "run") as run:
             watch.estimates(args)
         request = json.loads(output.getvalue())
-        self.assertEqual(request["target"], dict(environmentId="linked-test"))
+        self.assertEqual(request["target"], dict(environmentId="linked-test", projectId="remote-project"))
         self.assertEqual(request["runtimeMode"], "approval-required")
         self.assertIn("this week's owner approval", request["task"])
-        self.assertIn("--ssh-host desktop", request["task"])
+        self.assertIn("python3 -I -c", request["task"])
+        self.assertIn("desktop", request["task"])
+        self.assertNotIn("/repos/mstack", request["task"])
         run.assert_not_called()
+
+    def test_worker_runs_without_checkout_and_preserves_partial_host_failure(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            fake = root / "agentpace"
+            fake.write_text("#!/usr/bin/env python3\nimport json,sys\n" +
+                            "print(json.dumps(" + repr(self.learned) + " if sys.argv[1] == 'learn' else " +
+                            repr(self.calibration) + "))\n")
+            fake.chmod(0o755)
+            ssh = root / "ssh"
+            ssh.write_text("#!/bin/sh\nexit 255\n")
+            ssh.chmod(0o755)
+            out = root / "private" / "hosts.json"
+            args = SimpleNamespace(out=out, local_host="laptop", ssh_host="desktop", since="7d")
+            worker = watch.estimate_worker(args)
+            environment = dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"])
+            result = subprocess.run(["python3", "-I", "-c", worker], cwd=root, env=environment,
+                                    capture_output=True, text=True, check=True)
+            report = json.loads(out.read_text())
+            self.assertEqual(report["hosts"][0]["status"], "ok")
+            self.assertEqual(report["hosts"][0]["missing"], 3)
+            self.assertEqual(report["hosts"][1]["status"], "unknown")
+            self.assertIsNone(report["hosts"][1]["runs"])
+            self.assertEqual(out.stat().st_mode & 0o777, 0o600)
+            self.assertIn("| desktop | unknown", result.stdout)
 
     def test_expired_link_writes_private_unknown_rows_without_running_commands(self):
         with tempfile.TemporaryDirectory() as folder:
