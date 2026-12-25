@@ -26,7 +26,7 @@ pass, transcripts sampled. Read raw transcripts with subagents that have a
 fresh context; never pull them into the main session whole.
 
 ## 2. Inputs
-- Read both hosts' agentpace stores and transcript indexes: follow [host pulls](../practice-watch/references/estimates.md) in full for collection and failures, subject to the authorization boundary below.
+- Read [host pulls](../practice-watch/references/estimates.md) in full for collection and failures, subject to the authorization boundary below.
 - Reuse the host-pull report from the most recent Friday practice digest if it is at most 7 days old and has at least one readable host row. An `estimates failure` report with no readable rows does not count for reuse. Only the delegate started by the Friday practice digest may start without asking. A separate retro never starts a void delegate without the owner's approval.
 
 - Claude Code transcripts: `~/.claude/projects/<dir>/*.jsonl` for the project

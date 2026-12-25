@@ -46,7 +46,7 @@ failed row, plus the Failures entry. Do not run `estimates failure` over that pa
 If no usable link remains or the delegate produces no usable result,
 run `bin/practice-watch estimates failure --local-host void --ssh-host nixed --reason '<what failed>'
 --out <dated-file>` on nixed and include its unknown rows. Do not substitute zero.
-When no usable link or delegate result is available, still refresh nixed's local Calibration report below if stale;
+When no usable link or delegate result is available, still refresh the local Calibration report below if stale;
 label it nixed-only beside the unknown host-pull rows, without treating it as a completed
 two-host pull.
 
