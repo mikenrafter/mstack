@@ -12,6 +12,7 @@ Terms used across mstack whose meaning an agent cannot guess from the word. When
 
 **Going cold.** Ending a session whose work is done: cancel the holds (`vigil cold`), queue one `/compact` carrying a BabelTele summary, end the turn. A final message alone is not going cold (`skills/vigil`).
 
+**Read-back.** The rule-edit check defined in [AGENTS.md](../AGENTS.md#writing-a-skill): three fresh agents receive only changed text and a concrete situation; results go in `mstack.research/skill-readback.md`.
 ## Build loop
 
 **Orchestrator, implementer, reviewer.** The build-loop roles (`skills/build-loop`). The orchestrator writes specs, prompts and mock-ups, verifies, commits and talks to the owner; it writes little code. Implementers write red tests and green code. Reviewers score fix rounds.

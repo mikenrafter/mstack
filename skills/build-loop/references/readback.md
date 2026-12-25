@@ -1,4 +1,5 @@
 # Compiled skill readback
+This protocol applies the [AGENTS.md read-back](../../../AGENTS.md#writing-a-skill) to a compiled skill copy.
 `skills/build-loop/SKILL.md` remains the editable source. `bin/skill-compile`
 uses `babeltele compress` to generate `compiled/build-loop/SKILL.md`, retaining
 source frontmatter. Both entrypoints have a 1,700-word cap. References and
