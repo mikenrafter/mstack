@@ -68,6 +68,11 @@ def over_cap(root=ROOT):
             n = words(page)
             if n > cap:
                 rows[str(page.relative_to(root))] = {"words": n, "cap": cap, "depth": depth}
+    # Generated entrypoints have a separate hard cap, without a baseline exemption.
+    for page in sorted((root / "compiled").glob("*/SKILL.md")):
+        n = words(page)
+        if n > TOP:
+            rows[str(page.relative_to(root))] = {"words": n, "cap": TOP, "depth": 0}
     return rows
 
 
@@ -109,6 +114,18 @@ class SkillWordCaps(unittest.TestCase):
                 over_cap(root),
                 {"skills/over-limit/SKILL.md": {"words": 201, "cap": 200, "depth": 0}},
             )
+
+    def test_compiled_entrypoint_has_separate_cap(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "skills").mkdir()
+            page = root / "compiled/build-loop/SKILL.md"
+            page.parent.mkdir(parents=True)
+            page.write_text("word " * 1701)
+            self.assertEqual(over_cap(root), {
+                "compiled/build-loop/SKILL.md": {"words": 1701, "cap": 1700, "depth": 0},
+            })
 
     def test_depth_follows_links_and_caps_shrink(self):
         # positive control on a scratch skill: SKILL.md -> a.md -> b.md

@@ -10,6 +10,7 @@ description: >-
 
 # build-loop
 
+Read `references/readback.md` fully before compiling, approving or evaluating the installed compressed copy.
 ## Codex-only mode
 
 Use Codex for every role on owner request or when Vigil reports **2% or less** of Claude’s weekly budget. Send a defaulted confirmation; keep working. Read `references/codex-only.md` fully to switch, review and clear this mode.

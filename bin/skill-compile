@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Generate build-loop with BabelTele and require independent readback approval."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+QUESTIONS = {f"Q{i:02d}" for i in range(1, 13)}
+CAP = 1700
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+def word_count(text):
+    return len("\n".join(line for line in text.splitlines() if not line.strip().startswith("emoji:")).split())
+
+def paths(root):
+    return root / "skills/build-loop/SKILL.md", root / "compiled/build-loop/SKILL.md", root / "compiled/build-loop/readback.json"
+
+def fingerprints(root):
+    source, compiled, _ = paths(root)
+    tree = source.parent
+    h = hashlib.sha256()
+    for path in sorted(p for p in tree.rglob("*") if p.is_file() and "__pycache__" not in p.parts and not p.name.endswith(".pyc")):
+        h.update(str(path.relative_to(tree)).encode() + b"\0" + digest(path.read_bytes()).encode() + b"\n")
+    return {"source_sha256": digest(source.read_bytes()), "source_tree_sha256": h.hexdigest(), "compiled_sha256": digest(compiled.read_bytes())}
+
+def validate_copies(root):
+    source, compiled, _ = paths(root)
+    for path in (source, compiled):
+        if word_count(path.read_text()) > CAP:
+            raise ValueError(f"{path}: exceeds {CAP}-word cap")
+    if word_count(compiled.read_text()) >= word_count(source.read_text()):
+        raise ValueError("compiled entrypoint must be shorter than source")
+    if source.read_text().split("\n---\n", 1)[0] != compiled.read_text().split("\n---\n", 1)[0]:
+        raise ValueError("compiled frontmatter differs from source")
+
+def required_text(obj, key):
+    if not isinstance(obj.get(key), str) or not obj[key].strip():
+        raise ValueError(f"missing {key}")
+    return obj[key]
+
+def valid_hash(value):
+    return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+def validate_evidence(root, evidence):
+    validate_copies(root)
+    hashes = fingerprints(root)
+    for key, value in hashes.items():
+        if evidence.get(key) != value:
+            raise ValueError(f"stale or missing {key}")
+    required_text(evidence, "assessor")
+    assessor_id = required_text(evidence, "assessor_run_id")
+    runs = evidence.get("runs")
+    if not isinstance(runs, list) or len(runs) != 4:
+        raise ValueError("need four independent source/compiled short/long runs")
+    seen, ids, settings = {}, {assessor_id}, set()
+    for run in runs:
+        run_id = required_text(run, "run_id")
+        if run_id in ids:
+            raise ValueError("readback and assessor run IDs must be distinct")
+        ids.add(run_id)
+        settings.add((required_text(run, "model"), required_text(run, "effort")))
+        key = (run.get("copy"), run.get("context"))
+        if key in seen or key[0] not in {"source", "compiled"} or key[1] not in {"short", "long"}:
+            raise ValueError("duplicate or invalid copy/context")
+        padding = run.get("padding_tokens")
+        if type(padding) is not int or (key[1] == "short" and padding != 0) or (key[1] == "long" and padding < 8192):
+            raise ValueError("short needs zero padding; long needs at least 8192 tokens")
+        if not valid_hash(run.get("padding_sha256")):
+            raise ValueError("missing padding content hash")
+        if type(run.get("loaded_tokens")) is not int or run["loaded_tokens"] <= 0:
+            raise ValueError("loaded_tokens must be a measured positive integer")
+        answers = run.get("answers")
+        if not isinstance(answers, dict) or set(answers) != QUESTIONS:
+            raise ValueError("each run must answer Q01-Q12")
+        for question, answer in answers.items():
+            if not isinstance(answer, dict) or answer.get("pass") is not True:
+                raise ValueError(f"{run_id} {question}: readback did not pass")
+            required_text(answer, "answer")
+            required_text(answer, "reason")
+        seen[key] = run
+    if len(settings) != 1:
+        raise ValueError("all runs must use the same model and effort")
+    for context in ("short", "long"):
+        source, compiled = seen[("source", context)], seen[("compiled", context)]
+        if (source["padding_tokens"], source["padding_sha256"]) != (compiled["padding_tokens"], compiled["padding_sha256"]):
+            raise ValueError("paired runs need identical padding")
+        if compiled["loaded_tokens"] >= source["loaded_tokens"]:
+            raise ValueError("compiled loaded tokens must drop")
+    return hashes
+
+def candidate(root):
+    source, compiled, manifest = paths(root)
+    if word_count(source.read_text()) > CAP:
+        raise ValueError("source exceeds word cap")
+    front, body = source.read_text().split("\n---\n", 1)
+    result = subprocess.run(["babeltele", "compress"], input=body, text=True, capture_output=True, check=True)
+    if not result.stdout.strip():
+        raise ValueError("babeltele returned no compiled text")
+    compiled.parent.mkdir(parents=True, exist_ok=True)
+    # Invalidate approval even when validation of the replacement fails.
+    manifest.unlink(missing_ok=True)
+    compiled.write_text(front + "\n---\n" + result.stdout.strip() + "\n")
+    validate_copies(root)
+    print(json.dumps(fingerprints(root), indent=2))
+    print("Candidate only: independent readback approval required before installation.")
+
+def approve(root, evidence_path):
+    evidence_bytes = evidence_path.read_bytes()
+    evidence = json.loads(evidence_bytes)
+    hashes = validate_evidence(root, evidence)
+    summary = {**hashes, "schema": 1, "assessor": evidence["assessor"], "assessor_run_id": evidence["assessor_run_id"], "evidence_sha256": digest(evidence_bytes), "runs": []}
+    for run in evidence["runs"]:
+        row = {key: run[key] for key in ("run_id", "model", "effort", "copy", "context", "padding_tokens", "padding_sha256", "loaded_tokens")}
+        row["answers"] = {q: {"pass": True, "answer_sha256": digest(a["answer"].encode()), "reason_sha256": digest(a["reason"].encode())} for q, a in run["answers"].items()}
+        summary["runs"].append(row)
+    _, _, manifest = paths(root)
+    manifest.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
+    check(root)
+
+def check(root):
+    validate_copies(root)
+    _, _, manifest = paths(root)
+    evidence = json.loads(manifest.read_text())
+    if evidence.get("schema") != 1 or not valid_hash(evidence.get("evidence_sha256")):
+        raise ValueError("missing approval schema or evidence hash")
+    # Validate the same run contract without storing private answers in the repo.
+    for run in evidence.get("runs", []):
+        for answer in run.get("answers", {}).values():
+            if not valid_hash(answer.get("answer_sha256")) or not valid_hash(answer.get("reason_sha256")):
+                raise ValueError("missing readback response or assessment hash")
+            answer["answer"], answer["reason"] = answer["answer_sha256"], answer["reason_sha256"]
+    validate_evidence(root, evidence)
+    print("skill-compile: approved hashes, caps, token reduction and readback evidence match")
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("candidate")
+    app = sub.add_parser("approve")
+    app.add_argument("evidence", type=Path)
+    sub.add_parser("check")
+    args = parser.parse_args()
+    try:
+        if args.command == "candidate":
+            candidate(ROOT)
+        elif args.command == "approve":
+            approve(ROOT, args.evidence)
+        else:
+            check(ROOT)
+    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+        print(f"skill-compile: blocked: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
