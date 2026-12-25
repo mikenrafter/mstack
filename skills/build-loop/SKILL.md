@@ -171,8 +171,7 @@ substitute no model. `references/sol.md`.
 ## 8–9. Usage limits and concurrency
 
 On a usage limit: save partial work, wait for the reset, probe, resume; never
-restart. The cap is §2. Heavy work runs on ephemeral compute, the few local
-jobs through qex; `capable-hosts` owns placement. Extra implementers get their own worktree; forbid `git
+restart. The cap is §2. `capable-hosts` owns heavy-work placement. Extra implementers get their own worktree; forbid `git
 stash`. `references/budget.md`, `references/scoping.md`.
 
 ## 10. Keepalive and low-budget conduct
