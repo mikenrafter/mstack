@@ -36,6 +36,13 @@ that file; a local edit here is overwritten on the next apply.
   handles only the edge. Watch for guesses a program could replace, and for
   problems big enough to found a company on; raise those at a break as one
   visual card (`legible-cores` skill).
+  When a core answers "inconclusive" or "unsupported" on work in progress, raise it
+  in your next reply to the owner: what it could not judge, and an augmentation that
+  would let it. Start the augmentation only on the owner's go-ahead (owner, 2026-12-26:
+  "whenever a legible core shows inconclusive for something that you are working on,
+  please raise it to me... wait for my go-ahead"). Test: the first reply after an
+  "inconclusive" result names the gap and a suggested augmentation and asks; no
+  augmentation run starts before the owner says yes.
 - When the owner asks any agent to update mstack, phoe-nix or a skill, do it
   globally and finish the job (owner, 2026-11-21): edit in mstack, commit there,
   publish (below), then install through nix-scout from the phoe-nix checkout

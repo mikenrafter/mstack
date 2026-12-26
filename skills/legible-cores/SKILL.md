@@ -58,6 +58,9 @@ Signals that an inference loop wants a core:
   structural, not a slip.
 - The owner explains the same state of the world twice.
 - A prose rule keeps failing and a check would hold it (`retro` §4).
+- A core answers "inconclusive" or "unsupported" on the work at hand. Raise it to
+  the owner at once with the augmentation that would let it judge the case, and wait
+  for a go-ahead before building it (owner, 2026-12-26).
 
 The test for bitter-lesson resistance: **would a model ten times smarter
 still need this?** If it would still need the measurement (it can't see the
