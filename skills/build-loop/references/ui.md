@@ -92,15 +92,14 @@ Allowed runtime environments: <named emulators or devices>
 - **Mock-up:** the signed-off version, never an earlier one. Read its CSS for sizes and colours.
   Read `ui-signoff.md` for which mock-up details a sign-off binds.
 - **Original screen:** the screen this replaces or extends, at the base SHA.
-- **Prior pilots and landed features:** search for them; don't rely on memory. `git branch -a
+- **Prior pilots and landed features:** search for them. `git branch -a
   | grep -i pilot`, and `git log --all -i --grep=<feature>` for each control the mock-up shows
   (chart, toggle, list row, editor). Name each one, or write `none found: <what you searched>`.
 - **Take from it:** the concrete widgets, painters or styles to reuse.
 
 Require a running build screenshot from an emulator or device for every
 mock-up state. Name the permitted environments in the brief. A Boat
-emulator is separate from the owner's device and may be listed when the
-owner reserves installation on their own device.
+emulator may be listed when the owner reserves installation for their own device.
 
 ## Implementer duties
 
@@ -122,6 +121,8 @@ table, and writes `fidelity-review.md` (owner, 2026-11-28). Neon answers in chat
 orchestrator saves the file. It ranks differences by how much the owner
 would notice. Fix the top ones before the owner looks. The orchestrator compares at least one pair
 itself, and never forwards screenshots it hasn't compared.
+
+Read [Components first](fidelity-components.md) in full before any fidelity review.
 
 Screenshots show looks, not behaviour. A build also waits for the real-path coverage list
 (`phases.md` §5): each added interaction named with the autonomous test that runs it on its
