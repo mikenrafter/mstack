@@ -246,3 +246,60 @@ why = "How organizations adopt agents; read partly to disagree with (owner added
 sources = [
   { kind = "feed", url = "https://www.oneusefulthing.org/feed", notes = "added 2026-12-19 by owner approval (Dec 18 review: add as a watched source)" },
 ]
+
+[[person]]
+name = "Blood language (anomalyco)"
+slug = "blood"
+why = "Pre-alpha systems language: incremental checks, functions that declare the services they use, property tests and model checking built in; a candidate language for new projects"
+sources = [
+  { kind = "github_repo", url = "anomalyco/blood", notes = "added 2026-12-25 by owner approval (Dec 25 review v4 star: \"And to my watchlist for new projects.\")" },
+  { kind = "feed", url = "https://github.com/anomalyco/blood/releases.atom", notes = "added 2026-12-25 by owner approval: near-daily pre-alpha releases (v0.0.23 on 2026-12-25)" },
+]
+
+[[person]]
+name = "Rattle language (Anthropic)"
+slug = "rattle"
+why = "Rust-like, dependently typed research language with contracts and a verified backend down to x86; a candidate language for new projects and a source of contract ideas"
+sources = [
+  { kind = "github_repo", url = "anthropics/rattle", notes = "added 2026-12-25 by owner approval (Dec 25 review v4 star: \"same as blood.\"); research preview, not accepting contributions" },
+]
+
+[[person]]
+name = "theseus (chessai)"
+slug = "theseus"
+why = "Reversible language, compiler and energy model with Lean-proved guarantees and a build that refuses sorry or stray axioms"
+sources = [
+  { kind = "github_repo", url = "chessai/theseus", notes = "added 2026-12-25 by owner approval (Dec 25 review v4 star: \"Add to Watchlist\")" },
+]
+
+[[person]]
+name = "martel (y0usaf)"
+slug = "martel"
+why = "Pure-Lean monorepo whose check asks every reachable definition for a promise or a real theorem, rfl-only proofs excluded; a verified comment remover"
+sources = [
+  { kind = "github_repo", url = "y0usaf/martel", notes = "added 2026-12-25 by owner approval (Dec 25 review v4 star: \"Add to Watchlist\")" },
+]
+
+[[person]]
+name = "NightMonkey (Bytecode Alliance)"
+slug = "nightmonkey"
+why = "Ahead-of-time JavaScript-to-WebAssembly compiler: optimistic whole-program types with guarded fallbacks"
+sources = [
+  { kind = "github_repo", url = "bytecodealliance/nightmonkey", notes = "added 2026-12-25 by owner approval (Dec 25 review v4 star: \"add to watchlist\")" },
+]
+
+[[person]]
+name = "CodeSociety"
+slug = "codesociety"
+why = "Developer community site (Rwanda); watched at the owner's request for what the community publishes"
+sources = [
+  { kind = "github_repo", url = "Edouard144/CodeSociety", notes = "added 2026-12-25 by owner approval (Dec 25 review v4 star: \"and to watch list.\")" },
+]
+
+[[person]]
+name = "Sparcl (Kazutaka Matsuda)"
+slug = "sparcl"
+why = "Partially invertible computation with linear types (ICFP 2020); pairs with theseus on reversible programs"
+sources = [
+  { kind = "github_repo", url = "kztk-m/sparcl", notes = "added 2026-12-25 by owner approval (Dec 25 review v4 star: \"pad to watchlist\", read as add to watchlist)" },
+]
