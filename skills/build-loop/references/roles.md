@@ -17,17 +17,18 @@ Read all of [model eligibility](model-policy.md) before assignments: minimums, b
 
 ## 2. Role rules
 
-- **B1 Alternate, leaning on Sol for red.** Outside low budget, the implementer
-  and Sol alternate; green's author never wrote its red.
+- **B1 Alternate, leaning on Sol for red.** Outside low budget, Sol, Astra (high),
+  Opus and Sonnet take turns implementing, unordered; Codex-only: Sol and
+  Astra (owner, 2026-12-28). Green's author never wrote its red.
   Lean on Sol for red (owner, 2026-11-27): its tests are more adversarial.
   Usually Sol writes red, Sonnet green; occasionally give Sonnet red (small or familiar
   features, Sol near its limit). Fix rounds alternate: whoever did
   not write the first build writes the round-1 fixes. Pass `--author` to the ledger.
-- **B2 Poor scope.** Ask for detail first. Occasionally an Opus agent on high
-  effort implements instead of Sonnet; say why.
+- **B2 Poor scope.** Ask for detail first. An Opus agent on high effort may
+  implement instead of Sonnet; say why.
 - **B3 Fable.** A T3 delegate (`orchestrator_capabilities` lists the version;
-  the Agent tool's `fable` alias returns 404 here), effort high. Never swap
-  versions silently; tell the owner.
+  the Agent tool's `fable` alias returns 404 here), effort high. Tell the owner
+  before swapping versions.
 - **R2 Authors.** A reviewer never reviews code it wrote.
 - **B6 Effort (owner, 2026-11-22).** Set one effort per run
   at delegation (T3 `target.options`; Sol CLI `model_reasoning_effort`).
