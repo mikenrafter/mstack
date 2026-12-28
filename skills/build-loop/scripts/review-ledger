@@ -115,8 +115,9 @@ TIER2_CAP = 2          # one full pass + one diff-only re-review
 # round is large and the review ends one round early (owner 2026-12-17, SB 2/3/3a/7; soft cap).
 FIX_LINES_PER_FINDING = 200
 DISPUTE_CAP = 2        # replies on one disputed finding before the user decides
-# Tier-1 reviewers outside the Fable round (owner 2026-11-21: Neon joins the pool).
-TIER1_REVIEWERS = ("sol", "opus", "neon")
+# Tier-1 reviewers outside the Fable round (owner 2026-11-21: Neon joins the pool;
+# owner 2026-12-28: "in order to oscillate, use Astra in your rotation").
+TIER1_REVIEWERS = ("sol", "astra", "opus", "neon")
 TIER1_POOL = ", ".join(TIER1_REVIEWERS[:-1]) + " or " + TIER1_REVIEWERS[-1]
 BLOCKING_SEVERITIES = {"blocker", "should"}
 CLOSED = {"resolved", "declined", "pre-existing", "repeat", "escaped", "discarded"}

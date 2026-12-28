@@ -42,7 +42,7 @@ def names(value):
 PR_BODY_CHECK = Path(__file__).resolve().parents[3] / "pr-stacks" / "scripts" / "pr-body-check"
 # The executed model ids recorded for each role in these fixtures (T3 run records name these, not roles).
 MODEL_IDS = {"sol": "gpt-6.1-sol", "opus": "claude-opus-5-5", "fable": "claude-fable-5-2",
-             "sonnet": "claude-sonnet-5-5", "neon": "gemini-4-neon"}
+             "sonnet": "claude-sonnet-5-5", "neon": "gemini-4-neon", "astra": "gpt-6.3-astra"}
 
 class V2(Ledger):
     """Ledger driver with --author and the v2 commands. Exit codes and stderr are captured."""
@@ -167,13 +167,29 @@ class Reviewer(unittest.TestCase):
         self.assertEqual(code, 2, err)
         self.assertIn("author", err.lower())
 
+    def test_astra_reviews_tier1_rounds_outside_the_fable_round(self):
+        # why: owner 2026-12-28: "in order to oscillate, use Astra in your rotation".
+        # proves: Astra accepted at rounds 1 and 2, refused at the Fable round, refused when it wrote the code
+        # catches: a pool without Astra, or Astra leaking into the Fable round
+        L = ledger(self)
+        L.rnd_ok("sha1", BELOW, "astra", "sonnet")
+        L.rnd_ok("sha2", BELOW, "astra", "sol")
+        self.assertIn("reviewer: fable", L.nxt())
+        code, _, err = L.rnd("sha3", BELOW, "astra", "sol")
+        self.assertEqual(code, 2, err)
+        self.assertIn("fable", err)
+        M = ledger(self)
+        code, _, err = M.rnd("sha1", BELOW, "astra", "astra")
+        self.assertEqual(code, 2, err)
+        self.assertIn("author", err.lower())
+
     def test_tier1_advice_names_neon_in_the_pool(self):
         # why: `next` tells the orchestrator who may review; Neon must be offered, not only accepted.
         # catches: enforcement updated but the advice text still saying "sol or opus"
         L = ledger(self)
-        self.assertIn("reviewer: sol, opus or neon", L.nxt())
+        self.assertIn("reviewer: sol, astra, opus or neon", L.nxt())
         L.rnd_ok("sha1xxxxxxxxxxxx", BELOW, "sol", "sonnet")
-        self.assertIn("reviewer: sol, opus or neon, not the author bundle of the fixes since sha1xxxxxx", L.nxt())
+        self.assertIn("reviewer: sol, astra, opus or neon, not the author bundle of the fixes since sha1xxxxxx", L.nxt())
 
     def test_round3_after_two_below_bar_rounds_is_fable(self):
         # why: Fable makes the ship call when A-model rounds stall (A1).
@@ -206,7 +222,7 @@ class Reviewer(unittest.TestCase):
         # catches: a next() that prints the last round's authors, or a bare "sol or opus" with no author clause
         L = ledger(self)
         line = L.nxt()  # no round yet: no author recorded
-        self.assertIn("reviewer: sol, opus or neon", line)
+        self.assertIn("reviewer: sol, astra, opus or neon", line)
         self.assertNotRegex(line, r"\bnot (sonnet|sol|opus|fable)\b")
         for author, reviewer in (("sonnet", "sol"), ("sol", "opus"), ("sonnet,sol", "opus"), ("opus", "sol")):
             M = ledger(self)
@@ -214,7 +230,7 @@ class Reviewer(unittest.TestCase):
             out = M.nxt()
             self.assertIn("round 2", out)
             self.assertNotIn("fable", out)
-            self.assertIn("reviewer: sol, opus or neon, not the author bundle of the fixes since sha1xxxxxx", out)
+            self.assertIn("reviewer: sol, astra, opus or neon, not the author bundle of the fixes since sha1xxxxxx", out)
             self.assertNotRegex(out, r"\bnot (sonnet|sol|opus|fable)\b", f"author {author!r} leaked: {out!r}")
 
     def test_rounds_after_a_pivot_are_a_models_again_through_round_5(self):
@@ -228,12 +244,12 @@ class Reviewer(unittest.TestCase):
         L.run("new-approach", "--mechanism", "regex parsing of Rust")
         out4 = L.nxt()  # the 4th round
         self.assertTrue(out4.startswith("ROUND"), out4)
-        self.assertIn("reviewer: sol, opus or neon", out4)
+        self.assertIn("reviewer: sol, astra, opus or neon", out4)
         self.assertNotIn("fable", out4)
         L.rnd_ok("sha4", BELOW, "sol", "sonnet")
         out5 = L.nxt()  # the 5th round
         self.assertTrue(out5.startswith("ROUND"), out5)
-        self.assertIn("reviewer: sol, opus or neon, not the author bundle of the fixes since sha4", out5)
+        self.assertIn("reviewer: sol, astra, opus or neon, not the author bundle of the fixes since sha4", out5)
         self.assertNotIn("fable", out5)
 
     def test_passing_rounds_1_and_2_go_to_tier2_with_opus_reviewer(self):
