@@ -85,9 +85,19 @@ def boat(*args, timeout=360, check=True):
     return p
 
 
+def exec_result(stdout):
+    # `boat exec` can print progress events before its result line (seen after a
+    # resume), so take the last JSON line that carries an exit code.
+    lines=[json.loads(line) for line in stdout.splitlines() if line.strip().startswith('{')]
+    if not lines:
+        raise ValueError('boat exec printed no JSON result: '+stdout.strip()[:200])
+    finished=[d for d in lines if 'exitCode' in d or 'exit_code' in d]
+    return (finished or lines)[-1]
+
+
 def remote(sb, code, *args, timeout=300):
     p=boat('exec',sb,'--timeout',str(timeout),'--','python3','-c',code,*args,timeout=timeout+30)
-    d=json.loads(p.stdout)
+    d=exec_result(p.stdout)
     if d.get('exitCode',d.get('exit_code',0)) or d.get('timedOut'):
         raise RuntimeError(d.get('stderr') or d.get('stdout') or str(d))
     if d.get('stdoutTruncated'):
@@ -135,7 +145,8 @@ def wait_for_home(sb):
         raise InfrastructureError('Invalid BOAT_RUN_LAZYFS_TIMEOUT_S: '+str(error)) from error
     print(f'WAIT /home/user lazyfs retirement (timeout {seconds:g}s)',flush=True)
     try:
-        result=json.loads(remote(sb,WAIT_FOR_HOME,str(seconds),timeout=math.ceil(seconds)+30))
+        out=remote(sb,WAIT_FOR_HOME,str(seconds),timeout=math.ceil(seconds)+30)
+        result=json.loads((out.strip().splitlines() or ['{}'])[-1])
         if result.get('infrastructure_error'):
             raise InfrastructureError(result['infrastructure_error'])
         if result.get('ready') is not True:
@@ -548,13 +559,13 @@ def main(argv=None):
     if re.search(r"(^|\s)nix(?:\s|$)", args.shell):
         with lock(logs/('.nix-'+sb),300):
             p=boat('exec',sb,'--timeout','60','--','bash','-lc','. /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh; nix store ping',check=False)
-            try: healthy=json.loads(p.stdout).get('exitCode')==0
+            try: healthy=exec_result(p.stdout).get('exitCode')==0
             except ValueError: healthy=False
             if not healthy:
                 busy=remote(sb,"import pathlib,os; root='/home/user/runs/'; busy=list(pathlib.Path('/home/user/runs').glob('*.lock'));\nfor p in pathlib.Path('/proc').glob('[0-9]*/cwd'):\n try:\n  if os.readlink(p).startswith(root): busy.append(p)\n except OSError: pass\nprint(len(busy))").strip()
                 if busy!='0': raise RuntimeError('Nix daemon unavailable while another run is active; refusing to restart it')
                 p=boat('exec',sb,'--timeout','120','--','bash','-lc','sudo systemctl stop nix-daemon.service nix-daemon.socket; sudo rm -f /nix/var/nix/daemon-socket/socket; sudo systemctl start nix-daemon.socket nix-daemon.service; sleep 3; sudo chmod 666 /nix/var/nix/daemon-socket/socket; . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh; nix store ping')
-                if json.loads(p.stdout).get('exitCode')!=0: raise RuntimeError('Nix daemon does not answer: '+p.stdout)
+                if exec_result(p.stdout).get('exitCode')!=0: raise RuntimeError('Nix daemon does not answer: '+p.stdout)
     root='/home/user/runs/'+name
     with lock(logs/('.lock-'+sb+'-'+name),float(os.environ.get('BOAT_RUN_LOCK_WAIT_S','3600'))),tempfile.TemporaryDirectory(prefix='boat-run-') as temp:
         token=uuid.uuid4().hex; stage='/home/user/.boat-run/'+token

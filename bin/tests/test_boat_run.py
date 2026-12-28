@@ -17,6 +17,25 @@ with patch.dict(os.environ):
     BOAT_RUN = runpy.run_path(str(RUNNER))
 
 
+class ExecResultTest(unittest.TestCase):
+    def test_progress_line_before_result_is_skipped(self):
+        stdout = '{"type":"started","commandId":"cmd_1","pid":42}\n{"commandId":"cmd_1","exitCode":0,"stdout":"{\\"ready\\": true}\\n"}\n'
+        self.assertEqual(BOAT_RUN["exec_result"](stdout)["exitCode"], 0)
+
+    def test_single_result_line(self):
+        self.assertEqual(BOAT_RUN["exec_result"]('{"exitCode":3}')["exitCode"], 3)
+
+    def test_no_json_is_an_error(self):
+        with self.assertRaises(ValueError):
+            BOAT_RUN["exec_result"]("resuming sandbox...\n")
+
+    def test_probe_output_with_a_leading_line_still_reads_the_verdict(self):
+        gate = BOAT_RUN["wait_for_home"]
+        remote = Mock(return_value='welcome\n{"ready": true}\n')
+        with patch.dict(gate.__globals__, remote=remote):
+            gate("sandbox")
+
+
 class HomeReadyTest(unittest.TestCase):
     def probe(self, sources, timeout=5, times=(0,)):
         output = io.StringIO()
