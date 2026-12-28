@@ -15,6 +15,8 @@ are reused. BOAT_RUN_SYNC=full forces the full tar transfer fallback.
 Suite mode partitions files by saved durations and runs known timeout files last.
 --test-timeout (or BOAT_RUN_TEST_TIMEOUT) defaults to 120s, enforced by a
 private test_api overlay in suite mode only. Focused runs use stock test_api.
+BOAT_RUN_LAZYFS_TIMEOUT_S defaults to 1200s: jobs wait for /home/user to
+retire ascii-lazyfs after resume, or stop with infrastructure exit 2.
 One argument is a shell string; multiple arguments are quoted argv.
 
 Subset suites: --suite with paths after `--` runs only those test files (a file,
@@ -43,6 +45,7 @@ import fcntl
 import gzip
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -90,6 +93,55 @@ def remote(sb, code, *args, timeout=300):
     if d.get('stdoutTruncated'):
         raise RuntimeError('Boat truncated command output')
     return d.get('stdout') or ''
+
+
+class InfrastructureError(RuntimeError):
+    """The sandbox is not safe to run the job; this is not a test failure."""
+
+
+# The resume overlay can retain open SQLite files as mounts during retirement,
+# making later deletes fail with EBUSY. Probe inside the sandbox before any job.
+WAIT_FOR_HOME = r'''
+import json,subprocess,sys,time
+timeout=float(sys.argv[1])
+deadline=time.monotonic()+timeout
+while True:
+    try:
+        mount=subprocess.run(['findmnt','-n','-o','SOURCE,FSTYPE','--target','/home/user'],capture_output=True,text=True,timeout=10)
+    except (OSError,subprocess.SubprocessError) as error:
+        result={'infrastructure_error':'Cannot inspect /home/user mount: '+str(error)}
+        break
+    if mount.returncode or not mount.stdout.strip():
+        result={'infrastructure_error':'Cannot inspect /home/user mount: '+(mount.stderr.strip() or 'empty or failed findmnt result')}
+        break
+    if 'ascii-lazyfs' not in mount.stdout:
+        result={'ready':True}
+        break
+    remaining=deadline-time.monotonic()
+    if remaining<=0:
+        result={'infrastructure_error':f'/home/user still uses ascii-lazyfs after {timeout:g}s; job not started'}
+        break
+    time.sleep(min(2,remaining))
+print(json.dumps(result))
+'''
+
+
+def wait_for_home(sb):
+    try:
+        seconds=float(os.environ.get('BOAT_RUN_LAZYFS_TIMEOUT_S','1200'))
+        if not math.isfinite(seconds) or seconds<=0:
+            raise ValueError('must be a finite positive number')
+    except ValueError as error:
+        raise InfrastructureError('Invalid BOAT_RUN_LAZYFS_TIMEOUT_S: '+str(error)) from error
+    print(f'WAIT /home/user lazyfs retirement (timeout {seconds:g}s)',flush=True)
+    try:
+        result=json.loads(remote(sb,WAIT_FOR_HOME,str(seconds),timeout=math.ceil(seconds)+30))
+        if result.get('infrastructure_error'):
+            raise InfrastructureError(result['infrastructure_error'])
+        if result.get('ready') is not True:
+            raise InfrastructureError('Mount readiness probe returned no confirmation')
+    except (RuntimeError,ValueError,OSError,subprocess.SubprocessError) as error:
+        raise InfrastructureError(str(error)) from error
 
 
 def upload(sb, path, content):
@@ -491,6 +543,7 @@ def main(argv=None):
     active_sandbox=sb; active_owned=args.own
     print(f'BOAT sandbox={sb} name={name}',flush=True)
     boat('extend',sb,'--ttl',os.environ.get('BOAT_RUN_TTL_S','7200'))
+    wait_for_home(sb)
     # Ping first; a healthy daemon must never be restarted under another job.
     if re.search(r"(^|\s)nix(?:\s|$)", args.shell):
         with lock(logs/('.nix-'+sb),300):
@@ -627,6 +680,10 @@ def idle_if_free(sb,owned=False):
 
 if __name__=='__main__':
     try: sys.exit(main())
+    except InfrastructureError as e:
+        print('boat-run: '+str(e),file=sys.stderr)
+        print('RESULT: INFRASTRUCTURE_ERROR (exit 2) '+result_timeout_label)
+        sys.exit(2)
     except (RuntimeError,ValueError,OSError,subprocess.SubprocessError) as e:
         print('boat-run: '+str(e),file=sys.stderr)
         print('RESULT: FAIL (exit 3) '+result_timeout_label)

@@ -48,6 +48,9 @@ example `| python3 -c 'import json,sys; d=json.loads(sys.stdin.readline()); prin
 
 ## Gotchas seen here
 
+- **Lazyfs after resume.** Its switch can leave open SQLite files mounted;
+  deletes fail with EBUSY. `boat-run` waits up to 1,200 seconds before jobs,
+  then reports an infrastructure error. Override with `BOAT_RUN_LAZYFS_TIMEOUT_S`.
 - **Nix socket after resume.** The first Nix call after `resume` fails with
   "Permission denied" on the daemon socket. A plain restart can leave the
   socket at mode 0644, and a `chmod 666` alone later gives "Connection refused"
