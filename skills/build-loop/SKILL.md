@@ -39,7 +39,7 @@ Use Codex for every role on owner request or when Vigil reports **2% or less** o
 | `references/bars.md` | At `review-ledger init`, to choose the bar (§6a). |
 | `references/bots.md` | When a PR bot posts (§6e). |
 | `references/sol.md` | Before the first Sol run (§7). |
-| `references/quirks.md`, `quirks-sol.md`, `quirks-neon.md` | Briefs to that model. |
+| `references/quirks.md`, `quirks-sol.md`, `quirks-astra.md`, `quirks-neon.md` | Before any brief to that model; read its file in full. |
 | `references/estimates.md` | Every ETA. |
 | `references/slices.md`, `slice-gate.md` | Before red from the structural round on. |
 | `references/threads.md` | Before continuing a thread. |
