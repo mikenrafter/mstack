@@ -91,6 +91,13 @@ def exec_result(stdout):
     lines=[json.loads(line) for line in stdout.splitlines() if line.strip().startswith('{')]
     if not lines:
         raise ValueError('boat exec printed no JSON result: '+stdout.strip()[:200])
+    # Long --timeout values switch boat exec to an attached stream: output
+    # arrives as stdout/stderr events and the exit event carries no output.
+    if any(d.get('type')=='attached' for d in lines):
+        end=next((d for d in reversed(lines) if d.get('type')=='exit'),{})
+        return {'exitCode':end.get('exitCode',1) if end else 1,'timedOut':not end,
+                'stdout':''.join(d.get('data','') for d in lines if d.get('type')=='stdout'),
+                'stderr':''.join(d.get('data','') for d in lines if d.get('type')=='stderr')}
     finished=[d for d in lines if 'exitCode' in d or 'exit_code' in d]
     return (finished or lines)[-1]
 

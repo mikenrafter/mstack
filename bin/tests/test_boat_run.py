@@ -22,6 +22,18 @@ class ExecResultTest(unittest.TestCase):
         stdout = '{"type":"started","commandId":"cmd_1","pid":42}\n{"commandId":"cmd_1","exitCode":0,"stdout":"{\\"ready\\": true}\\n"}\n'
         self.assertEqual(BOAT_RUN["exec_result"](stdout)["exitCode"], 0)
 
+    def test_attached_stream_assembles_stdout_and_exit(self):
+        stdout = ('{"processId":1,"stderrOffset":0,"stdoutOffset":0,"type":"attached"}\n'
+                  '{"data":"{\\"ready\\": true}\\n","nextOffset":16,"type":"stdout"}\n'
+                  '{"exitCode":0,"signal":null,"status":"exited","type":"exit"}\n')
+        result = BOAT_RUN["exec_result"](stdout)
+        self.assertEqual(result["exitCode"], 0)
+        self.assertEqual(json.loads(result["stdout"]), {"ready": True})
+
+    def test_attached_stream_without_exit_is_not_success(self):
+        result = BOAT_RUN["exec_result"]('{"type":"attached"}\n{"data":"x","type":"stdout"}\n')
+        self.assertTrue(result["timedOut"])
+
     def test_single_result_line(self):
         self.assertEqual(BOAT_RUN["exec_result"]('{"exitCode":3}')["exitCode"], 3)
 
