@@ -109,7 +109,7 @@ Read `references/dispatch-form.md` fully and pass `bin/brief-check BRIEF.md` bef
 |---|---|---|
 | Orchestrator | `claude-opus-5-5` (you) | Specs, briefs with `capable-hosts` placement, mock-ups, verification, shipping, owner contact. |
 | Delegator | `claude-opus-5-6` | Runs the build. |
-| Implementer | `claude-opus-5-6`, or Gemini-plan Sonnet (`providers.md`), with Sol (B1) | Red tests, green code, fixes. |
+| Implementer | `claude-opus-5-6`, GPT-6.3 Astra (medium or high), or Gemini-plan Sonnet (`providers.md`) (B1) | Red tests, green code, fixes. |
 | Reviewer, rounds 1-2 | Sol, Opus or Neon | Scored fix rounds (§6). Reviews only, plus comment fixups. |
 | Reviewer, round 3 | Fable 5.2 or later | The "good enough to ship" call (§6). |
 | Reviewer, tier 2 | Fresh Opus (Fable if Opus wrote code) | One pass on the stable diff. |
@@ -154,10 +154,10 @@ review-only brief and no history. In `references/`: **6a** replies carry
 smallest fix, failing test first, never agree to end the loop; **6e** PR bots,
 `bot-triage guard` before each push; **A7** comment fixups only.
 
-## 7. Running Sol
+## 7. Running Codex models (Astra, Sol)
 
-T3 `delegate_task` first, then `codex`; no Sol route: report the blocker,
-substitute no model. `references/sol.md`.
+T3 `delegate_task` first, then `codex`; no route: report the blocker,
+substitute no model. `references/sol.md` (applies to Astra too).
 
 ## 8–9. Usage limits and concurrency
 

@@ -17,13 +17,12 @@ Read all of [model eligibility](model-policy.md) before assignments: minimums, b
 
 ## 2. Role rules
 
-- **B1 Alternate, leaning on Sol for red.** Outside low budget, Sol, Astra (high),
-  Opus and Sonnet take turns implementing, unordered; Codex-only: Sol and
-  Astra (owner, 2026-12-28). Green's author never wrote its red.
-  Lean on Sol for red (owner, 2026-11-27): its tests are more adversarial.
-  Usually Sol writes red, Sonnet green; occasionally give Sonnet red (small or familiar
-  features, Sol near its limit). Fix rounds alternate: whoever did
-  not write the first build writes the round-1 fixes. Pass `--author` to the ledger.
+- **B1 Alternate, leaning on Astra (owner, 2026-12-30).** Outside low budget,
+  GPT-6.3 Astra, Opus and Sonnet take turns implementing; Astra usually writes
+  red. Sol reviews and implements only on low Codex budget. Effort, version
+  limits and the rule's test: [model eligibility](model-policy.md). Green's
+  author never wrote its red; whoever did not write the first build writes the
+  round-1 fixes. Pass `--author` to the ledger.
 - **B2 Poor scope.** Ask for detail first. An Opus agent on high effort may
   implement instead of Sonnet; say why.
 - **B3 Fable.** A T3 delegate (`orchestrator_capabilities` lists the version;

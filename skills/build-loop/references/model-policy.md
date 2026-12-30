@@ -18,3 +18,15 @@ bundle separation rules continue to apply after model eligibility is checked.
 Owner ratings belong to the model version assessed. Benchmark observations
 must name that same version and their own capture date. Never relabel an old
 rating as evidence for a newer version.
+
+## Astra and Sol (owner, 2026-12-30)
+
+GPT-6.3 Astra is the default Codex implementer (red, green, fixes), at
+`medium` or `high` effort only. The preference covers GPT-6.3 only; a later
+Astra or Sol version takes the roles.md §2c trial first. GPT-6.1 Sol keeps a
+narrower place: cross-family reviewer in rounds 1–2, and implementer only
+when the Codex budget is low or Astra is unavailable. Codex-only mode: Astra
+implements, Sol reviews. Test: every Codex implementer brief names
+`gpt-6.3-astra` at medium or high; Sol appears only as a round 1–2 reviewer
+or, when vigil shows the Codex budget low, as implementer with that reason
+logged.

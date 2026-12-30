@@ -52,13 +52,13 @@ model name: a Claude model run through Antigravity draws on Antigravity's Claude
 
 - Low Claude 5-hour: wait until its reset or shift work to Sol for now.
 - Low Claude weekly: switch Claude's roles for the rest of the week, until its weekly reset.
-- Low Codex weekly: switch Sol's roles for the rest of the week, until its weekly reset.
+- Low Codex weekly: switch Codex roles for the rest of the week, until its weekly reset.
 - Low Antigravity pool: Neon's implementer and reviewer slots go back to Sonnet/Sol/Opus by their
   own budgets. The Pro plan carries about one busy Neon thread at a time.
 
 `vigil usage --json` gives each window's `resets_at`. An `unknown` window keeps current roles.
 
-Return to default roles (Sonnet and Sol alternating, Sol leaning to red, Opus orchestrating)
+Return to default roles (roles.md B1, Opus orchestrating)
 at the next phase boundary once all relevant windows have recovered. A 5-hour
 reset or `on_credits: false` alone does not clear a low weekly window. Say the
 switch in the next phase's role statement. The older `*-budget-*` advisories are retired

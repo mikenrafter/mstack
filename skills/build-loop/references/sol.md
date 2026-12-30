@@ -9,8 +9,9 @@
    and anything after a review round starts fresh with the prior review, ledger and objections. T3 children
    get no history, so every brief is self-contained. Before native Sol
    delegation, follow the harness routing instructions when applicable.
-   Sol is the usual red implementer, and takes green or fix rounds when Sonnet wrote red (B1): pass `--author sol`
-   to the ledger and do not let it review that diff.
+   Astra (GPT-6.3, medium or high) is the usual Codex implementer (B1, B1a); Sol implements only on low
+   Codex budget or when Astra is unavailable (B1b). Pass `--author astra` or `--author sol` to the ledger and
+   do not let the author review that diff.
 2. **Fallback when T3 is unavailable.** Run the `codex` binary directly:
    `codex exec -m <sol model> -c model_reasoning_effort=<B6 effort> -s workspace-write - < prompt`
    (read-only for pure review). Or use a project wrapper script that also
