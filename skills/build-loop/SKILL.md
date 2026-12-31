@@ -101,7 +101,7 @@ Assume the user is away: ask inline with a default and keep working.
 AskUserQuestion only on request: it blocks. Never block; take the safe default and log it as "Defaults taken" (`references/roles.md`).
 
 ## 2. Roles and budget
-Read `references/dispatch-form.md` fully and pass `bin/brief-check BRIEF.md` before every dispatch.
+Read `references/dispatch-form.md` fully and pass `brief-check BRIEF.md` (on PATH) before every dispatch.
 
 **Agent cap.** One working Claude agent and one Claude reviewer. Only the owner raises them, with an end condition. Order multiple requests. Before dispatch, state whether the run fits both the cap (`vigil status <hold>`) and the priority workstream. Otherwise queue it. Codex runs, commands and delegators don't count.
 

@@ -1,5 +1,5 @@
 # Dispatch form
-Use this form for every implementer and reviewer brief. Run `bin/brief-check BRIEF.md`
+Use this form for every implementer and reviewer brief. Run `brief-check BRIEF.md` (installed on PATH)
 before dispatch. It checks the header, not whether the promised dialogue happens.
 Read `dialogue.md` fully for exchanges, evidence and ledger recording.
 Read `scoping.md` fully for the thirty-minute flag and phase boundaries.

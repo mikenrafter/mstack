@@ -37,6 +37,7 @@ The main deployment is Linux/NixOS. Other platforms need dependency checks.
 
 | Tool and source | Purpose | First check and constraints |
 |---|---|---|
+| [brief-check](../bin/brief-check) | Check a build-loop dispatch header before delegation | `brief-check BRIEF.md` (installed on PATH by phoe-nix agent-integration); header clauses only, Python. |
 | [workq](../bin/workq) | Ordered session work and owner inbox | `workq --help`; per-session state, Python. |
 | [review-ledger](../skills/build-loop/scripts/review-ledger), [guide](tools/review-ledger.md) | Review phases, bars, findings and briefs | `python3 skills/build-loop/scripts/review-ledger --help`; Git. |
 | [bot-triage](../skills/build-loop/scripts/bot-triage) | Classify review-bot findings | `python3 skills/build-loop/scripts/bot-triage --help`; live use needs authenticated `gh`. |
