@@ -28,7 +28,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -38,6 +38,7 @@ INBOX = REPO / "research" / "practice-watch" / "inbox"
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state")) / "practice-watch"
 ATOM = "{http://www.w3.org/2005/Atom}"
 USER_AGENT = "practice-watch/1 (+personal feed reader)"
+BRANCH_LIMIT = 200
 MODEL_NAME = "ggml-base.en-q5_1.bin"
 MODEL_URL = (
     "https://huggingface.co/ggerganov/whisper.cpp/resolve/"
@@ -159,6 +160,46 @@ def poll_github_repo(source, since):
             "kind": "pull_request",
         })
     return items
+
+
+def poll_branch_dates(repo, cutoff):
+    """Check branch tips only; cap commit lookups and expose incomplete coverage."""
+    branches, page = [], 1
+    page_size = min(100, BRANCH_LIMIT)
+    while len(branches) <= BRANCH_LIMIT:
+        batch = gh_json(f"repos/{repo}/branches?per_page={page_size}&page={page}")
+        branches.extend(branch["name"] for branch in batch)
+        if len(batch) < page_size:
+            break
+        page += 1
+    complete = len(branches) <= BRANCH_LIMIT
+    rows = []
+    for branch in branches[:BRANCH_LIMIT]:
+        commit = gh_json(f"repos/{repo}/commits/{quote(branch, safe='')}")
+        date = iso_utc(commit["commit"]["committer"]["date"] or "")
+        if not date:
+            raise RuntimeError(f"branch {branch}: API returned no valid committer date")
+        rows.append({"branch": branch, "newest": date, "error": None})
+    newest = max(rows, key=lambda row: row["newest"], default=None)
+    coverage = f"checked {len(rows)} branches, cap {BRANCH_LIMIT}"
+    if not complete:
+        coverage += "; additional branches not checked"
+    if newest and newest["newest"] >= cutoff:
+        outcome = "changed"
+        reason = f"changed on branch {newest['branch']} at {newest['newest']}"
+    elif complete:
+        outcome = "quiet"
+        reason = f"quiet: no branch changed since {cutoff}"
+        reason += (f"; newest branch {newest['branch']} at {newest['newest']}"
+                   if newest else "; repository has no branches")
+    else:
+        outcome = "limited"
+        reason = f"branch check limited: no checked branch changed since {cutoff}"
+        if newest:
+            reason += f"; newest checked branch {newest['branch']} at {newest['newest']}"
+    return {"branches": len(rows), "branch_limit": BRANCH_LIMIT, "complete": complete,
+            "newest": newest, "rows": rows, "outcome": outcome,
+            "reason": f"{reason} ({coverage})"}
 
 
 def youtube_id(url):
@@ -465,7 +506,21 @@ def collect(args):
             else:
                 latest = status["newest"]
                 status["status"] = "recent" if latest and latest >= quiet_since else "no-date-in-21-days"
-                if latest is None:
+                if kind == "github_repo" and (latest is None or latest < quiet_since):
+                    try:
+                        branch_dates = poll_branch_dates(source["url"], quiet_since)
+                    except Exception as error:  # preserve the successful poll and expose missing branch evidence
+                        reason = str(error)[:300]
+                        status.update(outcome="inconclusive", reason=f"branch check failed: {reason}")
+                        status["branch_dates"] = {"branch_limit": BRANCH_LIMIT, "error": reason}
+                        failures.append({"person": person["slug"], "url": source["url"],
+                                         "kind": kind, "stage": "branch-dates", "error": reason})
+                    else:
+                        status["branch_dates"] = branch_dates
+                        status.update(outcome=branch_dates["outcome"], reason=branch_dates["reason"])
+                        status["status"] = {"quiet": "quiet", "changed": "recent",
+                                            "limited": "branch-cap-reached"}[branch_dates["outcome"]]
+                elif latest is None:
                     status.update(outcome="inconclusive", reason="poll returned no dated items")
             excluded = source.get("exclude", [])
             included = source.get("include", [])

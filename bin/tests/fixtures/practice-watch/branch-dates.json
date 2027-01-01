@@ -1,0 +1,286 @@
+{
+ "generated": "2027-01-01",
+ "source": "gh api branches + commits (read-only)",
+ "repos": {
+  "johnousterhout/aposd-vs-clean-code": {
+   "branches": 1,
+   "newest": {
+    "branch": "main",
+    "newest": "2025-04-15T21:44:56Z",
+    "error": null
+   },
+   "rows": [
+    {
+     "branch": "main",
+     "newest": "2025-04-15T21:44:56Z",
+     "error": null
+    }
+   ]
+  },
+  "poteto/verification-skill-example": {
+   "branches": 1,
+   "newest": {
+    "branch": "main",
+    "newest": "2026-07-30T20:07:46Z",
+    "error": null
+   },
+   "rows": [
+    {
+     "branch": "main",
+     "newest": "2026-07-30T20:07:46Z",
+     "error": null
+    }
+   ]
+  },
+  "KentBeck/ToolSeeds": {
+   "branches": 1,
+   "newest": {
+    "branch": "main",
+    "newest": "2026-11-02T00:07:53Z",
+    "error": null
+   },
+   "rows": [
+    {
+     "branch": "main",
+     "newest": "2026-11-02T00:07:53Z",
+     "error": null
+    }
+   ]
+  },
+  "mitsuhiko/agent-stuff": {
+   "branches": 4,
+   "newest": {
+    "branch": "main",
+    "newest": "2026-09-27T21:10:38Z",
+    "error": null
+   },
+   "rows": [
+    {
+     "branch": "main",
+     "newest": "2026-09-27T21:10:38Z",
+     "error": null
+    },
+    {
+     "branch": "assisted-review",
+     "newest": "2026-01-23T23:15:19Z",
+     "error": null
+    },
+    {
+     "branch": "claude/bash-interceptor-extension-QBCpk",
+     "newest": "2026-01-22T09:30:28Z",
+     "error": null
+    },
+    {
+     "branch": "claude/branched-review-extension-H0qll",
+     "newest": "2026-01-16T12:40:58Z",
+     "error": null
+    }
+   ]
+  },
+  "finiteloop/truss": {
+   "branches": 1,
+   "newest": {
+    "branch": "main",
+    "newest": "2026-12-04T17:41:26Z",
+    "error": null
+   },
+   "rows": [
+    {
+     "branch": "main",
+     "newest": "2026-12-04T17:41:26Z",
+     "error": null
+    }
+   ]
+  },
+  "mitchellh/vouch": {
+   "branches": 11,
+   "newest": {
+    "branch": "dependabot/github_actions/hustcer/setup-nu-3.28",
+    "newest": "2026-10-11T03:23:58Z",
+    "error": null
+   },
+   "rows": [
+    {
+     "branch": "dependabot/github_actions/hustcer/setup-nu-3.28",
+     "newest": "2026-10-11T03:23:58Z",
+     "error": null
+    },
+    {
+     "branch": "dependabot/github_actions/actions/checkout-7.0.1",
+     "newest": "2026-07-26T03:12:21Z",
+     "error": null
+    },
+    {
+     "branch": "main",
+     "newest": "2026-07-12T20:24:16Z",
+     "error": null
+    },
+    {
+     "branch": "push-vyozspnswnys",
+     "newest": "2026-02-19T21:22:26Z",
+     "error": null
+    },
+    {
+     "branch": "push-rqorzrlqtnnv",
+     "newest": "2026-02-19T18:17:12Z",
+     "error": null
+    },
+    {
+     "branch": "push-lvqrpluurllo",
+     "newest": "2026-02-19T18:09:30Z",
+     "error": null
+    },
+    {
+     "branch": "push-ltuvlqrnkpnv",
+     "newest": "2026-02-16T20:08:59Z",
+     "error": null
+    },
+    {
+     "branch": "vouch/d703df68-",
+     "newest": "2026-02-15T22:32:08Z",
+     "error": null
+    },
+    {
+     "branch": "vouch/e47ea4b0-",
+     "newest": "2026-02-15T22:28:40Z",
+     "error": null
+    },
+    {
+     "branch": "push-zxzyzqykmxvr",
+     "newest": "2026-02-15T22:26:28Z",
+     "error": null
+    },
+    {
+     "branch": "git",
+     "newest": "2026-02-15T21:49:56Z",
+     "error": null
+    }
+   ]
+  },
+  "Ataraxy-Labs/merge-laws": {
+   "branches": 1,
+   "newest": {
+    "branch": "main",
+    "newest": "2026-11-21T05:51:57Z",
+    "error": null
+   },
+   "rows": [
+    {
+     "branch": "main",
+     "newest": "2026-11-21T05:51:57Z",
+     "error": null
+    }
+   ]
+  },
+  "Ataraxy-Labs/skills": {
+   "branches": 1,
+   "newest": {
+    "branch": "main",
+    "newest": "2026-11-12T02:52:51Z",
+    "error": null
+   },
+   "rows": [
+    {
+     "branch": "main",
+     "newest": "2026-11-12T02:52:51Z",
+     "error": null
+    }
+   ]
+  },
+  "chessai/theseus": {
+   "branches": 13,
+   "newest": {
+    "branch": "claims-fixes",
+    "newest": "2026-11-18T00:54:30Z",
+    "error": null
+   },
+   "rows": [
+    {
+     "branch": "claims-fixes",
+     "newest": "2026-11-18T00:54:30Z",
+     "error": null
+    },
+    {
+     "branch": "master",
+     "newest": "2026-11-06T23:45:01Z",
+     "error": null
+    },
+    {
+     "branch": "explicit-simd",
+     "newest": "2026-11-06T21:21:29Z",
+     "error": null
+    },
+    {
+     "branch": "flat-domains",
+     "newest": "2026-11-06T20:57:33Z",
+     "error": null
+    },
+    {
+     "branch": "lane-bvexpr",
+     "newest": "2026-11-06T19:04:53Z",
+     "error": null
+    },
+    {
+     "branch": "packed-gate-tables",
+     "newest": "2026-11-06T17:32:25Z",
+     "error": null
+    },
+    {
+     "branch": "lane-parallel-sim",
+     "newest": "2026-11-06T07:33:46Z",
+     "error": null
+    },
+    {
+     "branch": "simd-base",
+     "newest": "2026-11-06T07:29:47Z",
+     "error": null
+    },
+    {
+     "branch": "packed-anf",
+     "newest": "2026-11-06T01:15:57Z",
+     "error": null
+    },
+    {
+     "branch": "type-system-soundness",
+     "newest": "2026-08-05T16:34:01Z",
+     "error": null
+    },
+    {
+     "branch": "add-into-prim",
+     "newest": "2026-08-05T05:35:07Z",
+     "error": null
+    },
+    {
+     "branch": "readme-figures",
+     "newest": "2026-08-04T22:20:43Z",
+     "error": null
+    },
+    {
+     "branch": "chessai/theseus-v2",
+     "newest": "2026-08-04T20:04:16Z",
+     "error": null
+    }
+   ]
+  },
+  "bytecodealliance/nightmonkey": {
+   "branches": 2,
+   "newest": {
+    "branch": "main",
+    "newest": "2026-11-24T18:31:43Z",
+    "error": null
+   },
+   "rows": [
+    {
+     "branch": "main",
+     "newest": "2026-11-24T18:31:43Z",
+     "error": null
+    },
+    {
+     "branch": "cfallin/nightmonkey",
+     "newest": "2026-09-23T19:03:04Z",
+     "error": null
+    }
+   ]
+  }
+ }
+}

@@ -11,6 +11,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from urllib.parse import unquote
 
 SCRIPT = Path(__file__).resolve().parent.parent / "practice-watch"
 loader = importlib.machinery.SourceFileLoader("practice_watch", str(SCRIPT))
@@ -43,6 +44,104 @@ class ParseFeed(unittest.TestCase):
 
     def test_unparseable_date_is_empty_not_an_error(self):
         self.assertEqual(watch.iso_utc("sometime last week"), "")
+
+
+class BranchDates(unittest.TestCase):
+    cutoff = "2026-12-11T00:00:00Z"
+
+    def test_reference_repositories_are_quiet_and_keep_the_newest_branch(self):
+        fixture = json.loads((SCRIPT.parent / "tests/fixtures/practice-watch/branch-dates.json").read_text())
+        for repo, record in fixture["repos"].items():
+            with self.subTest(repo=repo):
+                dates = {row["branch"]: row["newest"] for row in record["rows"]}
+
+                def api(endpoint):
+                    if "/branches?" in endpoint:
+                        return [{"name": name} for name in dates]
+                    branch = unquote(endpoint.split("/commits/", 1)[1])
+                    return {"commit": {"committer": {"date": dates[branch]}}}
+
+                with patch.object(watch, "gh_json", side_effect=api) as calls:
+                    result = watch.poll_branch_dates(repo, self.cutoff)
+                self.assertEqual(result["outcome"], "quiet")
+                self.assertEqual(result["newest"], record["newest"])
+                self.assertEqual(result["branches"], record["branches"])
+                self.assertTrue(result["complete"])
+                self.assertIn(f"quiet: no branch changed since {self.cutoff}", result["reason"])
+                self.assertIn(record["newest"]["branch"], result["reason"])
+                self.assertIn(record["newest"]["newest"], result["reason"])
+                self.assertEqual(calls.call_count, record["branches"] + 1)
+
+    def test_pagination_uses_committer_dates_and_encodes_branch_names(self):
+        names = [f"old-{n}" for n in range(100)]
+        def api(endpoint):
+            if "/branches?" in endpoint:
+                return [{"name": name} for name in
+                        (names if endpoint.endswith("&page=1") else ["feature/a #?"])]
+            date = self.cutoff if endpoint.endswith("feature%2Fa%20%23%3F") else "2026-01-01T00:00:00Z"
+            return {"commit": {"author": {"date": "2025-01-01T00:00:00Z"},
+                               "committer": {"date": date}}}
+        with patch.object(watch, "gh_json", side_effect=api) as calls:
+            result = watch.poll_branch_dates("owner/repo", self.cutoff)
+        self.assertEqual(result["outcome"], "changed")
+        self.assertEqual(result["newest"]["branch"], "feature/a #?")
+        self.assertEqual(result["branches"], 101)
+        self.assertTrue(result["complete"])
+        self.assertIn(f"changed on branch feature/a #? at {self.cutoff}", result["reason"])
+        self.assertIn("repos/owner/repo/branches?per_page=100&page=2",
+                      [call.args[0] for call in calls.call_args_list])
+
+    def test_cap_does_not_claim_quiet_for_unchecked_branches(self):
+        def api(endpoint):
+            if "/branches?" in endpoint:
+                return [{"name": "a"}, {"name": "b"}] if endpoint.endswith("&page=1") else [{"name": "c"}]
+            return {"commit": {"committer": {"date": "2026-01-01T00:00:00Z"}}}
+        with patch.object(watch, "BRANCH_LIMIT", 2), patch.object(watch, "gh_json", side_effect=api) as calls:
+            result = watch.poll_branch_dates("owner/repo", self.cutoff)
+        self.assertEqual(result["outcome"], "limited")
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["branches"], 2)
+        self.assertEqual(result["branch_limit"], 2)
+        self.assertIn("cap 2", result["reason"])
+        self.assertNotIn("quiet:", result["reason"])
+        self.assertEqual(calls.call_count, 4)
+
+
+    def test_recent_branch_proves_change_even_when_the_cap_limits_coverage(self):
+        with patch.object(watch, "BRANCH_LIMIT", 1), patch.object(watch, "gh_json", side_effect=[
+            [{"name": "feature/a"}], [{"name": "not-checked"}],
+            {"commit": {"committer": {"date": self.cutoff}}},
+        ]) as calls:
+            result = watch.poll_branch_dates("owner/repo", self.cutoff)
+        self.assertEqual(result["outcome"], "changed")
+        self.assertFalse(result["complete"])
+        self.assertIn("additional branches not checked", result["reason"])
+        self.assertIn("cap 1", result["reason"])
+        self.assertEqual(calls.call_count, 3)
+
+    def test_exact_cap_can_still_prove_quiet_and_recent_branch_can_prove_change(self):
+        for recent in (False, True):
+            with self.subTest(recent=recent):
+                def api(endpoint):
+                    if "/branches?" in endpoint:
+                        return [{"name": "a"}, {"name": "b"}] if endpoint.endswith("&page=1") else []
+                    date = self.cutoff if recent else "2026-01-01T00:00:00Z"
+                    return {"commit": {"committer": {"date": date}}}
+                with patch.object(watch, "BRANCH_LIMIT", 2), patch.object(watch, "gh_json", side_effect=api):
+                    result = watch.poll_branch_dates("owner/repo", self.cutoff)
+                self.assertTrue(result["complete"])
+                self.assertEqual(result["outcome"], "changed" if recent else "quiet")
+
+    def test_empty_repository_and_invalid_commit_response(self):
+        with patch.object(watch, "gh_json", return_value=[]):
+            result = watch.poll_branch_dates("owner/empty", self.cutoff)
+        self.assertEqual(result["outcome"], "quiet")
+        self.assertIsNone(result["newest"])
+        with patch.object(watch, "gh_json", side_effect=[
+            [{"name": "main"}], {"commit": {"committer": {"date": "not a date"}}},
+        ]):
+            with self.assertRaisesRegex(RuntimeError, "main.*committer date"):
+                watch.poll_branch_dates("owner/repo", self.cutoff)
 
 
 class Fetch(unittest.TestCase):
@@ -97,6 +196,67 @@ class Fetch(unittest.TestCase):
         self.assertEqual(broken["outcome"], "error")
         self.assertEqual(broken["reason"], "feed unavailable")
         self.assertEqual([item["id"] for item in payload["items"]], ["undated"])
+
+
+    def test_repository_branch_evidence_is_reported_only_without_a_recent_date(self):
+        people = [{"slug": "watch", "sources": [
+            {"kind": "github_repo", "url": f"owner/{name}"}
+            for name in ("quiet", "changed", "broken", "dated", "old")
+        ]}]
+        old = "2000-01-01T00:00:00Z"
+        recent = watch.datetime.now(watch.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        def item(date):
+            return {"id": date, "url": "https://example.com/item", "title": "Commit",
+                    "published": date, "kind": "commit"}
+        def api(endpoint):
+            repo = endpoint.split("/")[1:3]
+            if repo[-1] == "broken":
+                raise RuntimeError("HTTP 403: rate limit exceeded")
+            if "/branches?" in endpoint:
+                return [{"name": "feature/other"}]
+            date = recent if repo[-1] == "changed" else old
+            return {"commit": {"committer": {"date": date}}}
+        with patch.object(watch, "load_sources", return_value=people), \
+                patch.object(watch, "poll_github_repo", side_effect=[[], [], [], [item(recent)], [item(old)]]), \
+                patch.object(watch, "gh_json", side_effect=api) as calls, \
+                patch("sys.stdout", new_callable=io.StringIO) as output:
+            watch.fetch(SimpleNamespace(days=3, person=None, dry_run=False,
+                                        captions=False, to_reader=False))
+        [record] = self.inbox.glob("*.json")
+        payload = json.loads(record.read_text())
+        quiet, changed, broken, dated, old_dated = payload["sources"]
+        self.assertEqual([entry["outcome"] for entry in payload["sources"]],
+                         ["quiet", "changed", "inconclusive", "ok", "quiet"])
+        self.assertIn("quiet: no branch changed since", output.getvalue())
+        self.assertIn("changed on branch feature/other at", output.getvalue())
+        self.assertEqual(quiet["branch_dates"]["newest"]["newest"], old)
+        self.assertIn("HTTP 403: rate limit exceeded", broken["reason"])
+        self.assertIn("HTTP 403: rate limit exceeded", output.getvalue())
+        self.assertEqual(payload["failures"][0]["stage"], "branch-dates")
+        self.assertNotIn("branch_dates", dated)
+        self.assertFalse(any("owner/dated/" in call.args[0] for call in calls.call_args_list))
+        self.assertEqual(len(payload["items"]), 1)
+
+
+    def test_failed_branch_commit_keeps_the_poll_and_reports_inconclusive(self):
+        people = [{"slug": "watch", "sources": [
+            {"kind": "github_repo", "url": "owner/repo", "path": "skills"}
+        ]}]
+        with patch.object(watch, "load_sources", return_value=people), \
+                patch.object(watch, "poll_github_repo", return_value=[]) as poll, \
+                patch.object(watch, "gh_json", side_effect=[
+                    [{"name": "feature/other"}], RuntimeError("HTTP 404: branch deleted"),
+                ]), patch("sys.stdout", new_callable=io.StringIO) as output:
+            watch.fetch(SimpleNamespace(days=3, person=None, dry_run=True,
+                                        captions=False, to_reader=False))
+        payload = json.loads(output.getvalue())
+        [source] = payload["sources"]
+        self.assertEqual(source["outcome"], "inconclusive")
+        self.assertIn("HTTP 404: branch deleted", source["reason"])
+        self.assertEqual(source["path"], "skills")
+        self.assertEqual(payload["failures"][0]["stage"], "branch-dates")
+        self.assertEqual(poll.call_args.args[0]["path"], "skills")
+        self.assertFalse(self.inbox.exists())
 
     def test_same_day_subset_keeps_previous_items_and_failures(self):
         # A follow-up poll of one person cannot erase the digest's earlier batch.
