@@ -17,12 +17,15 @@ The orchestrator mirrors the delegator's agentpace plan in its own thread (owner
 orchestrator:delegator interface"). Put both halves in the delegator's brief.
 
 - Delegator: keep one plan file current (`agentpace plan start`, `done`, `add`, `scope` as runs
-  start, end or change). End every message to the orchestrator with
-  `agentpace: <plan> · updated <UTC> · commit <MT> | P50 <MT> | slip P80 <MT>`. Publish no panels.
-- Orchestrator: on each delegator report, and at least hourly while it runs, build
-  `agentpace eta <plan> --panel-html` into a new version under `<project>.research/agentpace/`,
-  open it with `open_mockup`, and give the owner the same three times.
+  start, end or change). End every message to the orchestrator with the three times from
+  `agentpace eta <plan>` (commit, P50, slip P80), in this form:
+  `agentpace: <plan> · updated 14:05 UTC · commit Fri 12:56 MT (19:56 UTC) | P50 14:01 MT (21:01 UTC) | slip P80 18:58 MT (01:58 UTC)`.
+  Generate no panels, not even for yourself.
+- Orchestrator: on each delegator report, and at least hourly while it runs even without a report,
+  run `agentpace eta <plan> --panel-html <project>.research/agentpace/<name>/vN/index.html` with
+  the next N, open that file with `open_mockup`, and give the owner the same three times in
+  Mountain time (UTC).
 
-Test: every delegator report is followed by a new panel version in the orchestrator's thread, no
-older than the plan file's last write, and the orchestrator's reply names commit, P50 and slip P80
-in Mountain time (UTC).
+Test: every delegator report, and every hour without one while the delegator runs, is followed by a
+new panel version in the orchestrator's thread, no older than the plan file's last write, and the
+orchestrator's reply names commit, P50 and slip P80 in Mountain time (UTC).
