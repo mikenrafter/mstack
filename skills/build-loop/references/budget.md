@@ -126,6 +126,11 @@ for suites, single heavy files, builds and agent jobs, plus a log of actuals.
   or orphaned processes eating CPU or memory, swap pressure, a stuck job. Do not
   kill processes you did not start without the user's OK.
 - When the job ends, add a row to TIMINGS.md (took vs expected, contention).
+- **Checks finish within 10 minutes** (owner, 2027-01-01). Past that, vigil
+  wakes you (`slow_check`). Answer with the cause and a fix that keeps every
+  check the slow run enforced, or say why the suite is that large and run it
+  less often. Never extend an estimate without a cause. On `host_overload`,
+  move heavy work to Boat.
 
 Wait in the background (owner 2026-11-13): `vigil keepalive <watch_id>
 --orchestrator` with `run_in_background` and a timeout of at least
