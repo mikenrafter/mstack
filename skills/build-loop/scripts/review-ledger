@@ -41,7 +41,7 @@ Reply format (the brief asks for it):
 
 Also read: an id of any letter (T1, F3); a finding in bold, as a list item, or as a heading such as
 `### S1 [major] needed for bar: yes - claim` with its location and `Smallest fix:` in the lines below;
-`R7-2: <file>:<line>: claim; needed for bar: yes|no`; Markdown links as locations; and `S1 closed.`.
+`R7-2: <file>:<line>: claim; needed for bar: yes|no`; Markdown links as locations; and a bare `S1 closed.`.
 major counts as should; minor as should when needed for the bar, else nit. `round` exits 2, quotes the
 lines and records nothing when a line looks like a finding and has none of these forms.
 
@@ -346,18 +346,22 @@ LOCATION_LINE = re.compile(r"^\s*(?:Locations?:\s*|(?=`[\w./-]+:\d|\[[^\]]*\]\([
 WORKTREE_ROOT = re.compile(r"^/.*?/(?:\.t3/worktrees/[^/]+/[^/]+|[^/]+\.worktrees/[^/]+)/")
 FIX_LINE = re.compile(r"(?:^\s*Fix|Smallest fix):\s*(?P<fix>.+)", re.I)
 RESOLUTION = re.compile(LINE_LEAD + rf"(?P<id>{FINDING_ID})(?:\*\*)?:?(?:\*\*)?\s+"
-                        r"(?P<st>resolved\b|still open\b|closed(?=\s*(?:[.:;(]|$)))[.:;]?\s*(?P<why>.*)$", re.I)
-# Lines that look like a finding although no form above reads them.
+                        r"(?P<st>resolved\b|still open\b|closed(?=[.*]*\s*$))[.:;]?\s*(?P<why>.*)$", re.I)
+# Lines that look like a finding although no form above reads them. Only what starts the line counts: a
+# sentence may mention a severity, a location or the "needed for bar" marker.
+ANY_LEAD = r"^\s*(?:#{1,6}\s+|[-*\u2022]\s+|\d+[.)]\s+)?(?:\*\*)?"
+ID_PREFIX = rf"{FINDING_ID}(?:\*\*)?\s*(?:[:.(\u2014\u2013-]|\[)(?:\*\*)?"
+SEVERITY = r"(?:blocker|should|nit|major|minor|critical)"
+FILE_LINE = r"`?(?:\[[^\]]*\]\([^()\s:]+:\d+\)|(?=[\w./-]*[./])[\w./-]+:\d+)"
 UNREAD_HEAD = re.compile(
-    r"^\s*(?:#{1,6}\s+|[-*\u2022]\s+|\d+[.)]\s+)?(?:\*\*)?"
-    rf"(?:{FINDING_ID}(?:\*\*)?\s*[:.\u2014\u2013-]?\s*)?\[[^\]]*\b(?:blocker|should|nit|major|minor|critical|high|medium|low|P\d)\b[^\]]*\]"
-    r"|needed for bar:\s*(?:yes|no)\b(?!\s*\|)", re.I)
+    ANY_LEAD + rf"(?:(?:{ID_PREFIX}\s*|{FINDING_ID}(?:\*\*)?\s+)?\[[^\]]*\b(?:{SEVERITY}|high|medium|low|P\d)\b[^\]]*\]"
+    rf"|(?:{ID_PREFIX}\s*)?{SEVERITY}\b(?:\*\*)?\s*(?:[:\u2014\u2013(]|-\s|{FILE_LINE}|$)"
+    rf"|{ID_PREFIX}.*\bneeded for bar:\s*(?:yes|no)\b)", re.I)
+# A location that starts a line: a finding, unless the line details a heading finding or answers a known id.
+LOCATED = re.compile(ANY_LEAD + rf"(?:(?P<id>{FINDING_ID})(?:\*\*)?\s*[:.\u2014\u2013-]?(?:\*\*)?\s*)?{FILE_LINE}", re.I)
 # Weaker signs, which count only when a reply that does not approve gave no finding at all.
-FINDING_HINT = re.compile(
-    rf"^\s*(?:#{{1,6}}\s+|[-*\u2022]\s+|\d+[.)]\s+)?(?:\*\*)?(?:{FINDING_ID}\b(?:\*\*)?\s*[:.(\u2014\u2013-]"
-    r"|(?:blocker|should|nit|major|minor|critical)\b(?:\*\*)?\s*[:\u2014\u2013-])"
-    r"|^\s*(?:#{1,6}|[-*\u2022]|\d+[.)])\s.*[\w/-]\.\w+:\d+", re.I)
-ID_LED = re.compile(LINE_LEAD + rf"(?P<id>{FINDING_ID})\b")
+FINDING_HINT = re.compile(ANY_LEAD + rf"{ID_PREFIX}|^\s*(?:#{{1,6}}|[-*\u2022]|\d+[.)])\s.*[\w/-]\.\w+:\d+", re.I)
+ID_LED = re.compile(LINE_LEAD + rf"(?P<id>{FINDING_ID})\b(?P<sep>(?:\*\*)?\s*[:.\u2014\u2013])?")
 # major and minor are not in the brief's vocabulary. "should" is its word for a bug that must be fixed.
 SEVERITY_WORDS = {"major": "should", "minor": "nit"}
 SCORE = re.compile(r"SCORE:\s*(\d+(?:\.\d+)?)\s*/\s*10", re.I)
@@ -650,25 +654,31 @@ def add_detail(finding, body):
 
 
 def read_reply_lines(text):
-    """(findings, resolutions, lines outside the stashes that are neither)."""
-    findings, resolutions, rest, body = [], [], [], None
-    bodies = []
+    """(findings, resolutions, rest): rest holds (line, is_detail) for every other line outside the stashes.
+    A detail line lies under a finding written as a heading, or gives the place (a location line or a list)
+    of a finding that names none itself."""
+    findings, resolutions, rest, bodies = [], [], [], []
+    body, under_heading = None, False
     for line in split_stashes(text)[0]:
         r = RESOLUTION.match(line)
         f = None if r else parse_finding(line)
         if r:
             state = "still open" if r["st"].lower() == "still open" else "resolved"
-            resolutions.append((r["id"].upper(), state, r["why"].strip()))
+            resolutions.append((r["id"].upper(), state, r["why"].strip(" *.")))
             body = None
         elif f:
             findings.append(f)
-            body = []
+            body, under_heading = [], line.lstrip().startswith("#")
             bodies.append(body)
+        elif SCORE.search(line) or SCORE_CONCERN.search(line) or VERDICT.search(line):
+            body = None
         else:
-            rest.append(line)
-            if re.match(r"\s*#{1,6}\s", line) or SCORE.search(line) or SCORE_CONCERN.search(line) or VERDICT.search(line):
+            if re.match(r"\s*#{1,6}\s", line):
                 body = None
-            elif body is not None:
+            is_location = (body is not None and not findings[-1]["where"]
+                           and bool(BULLET.match(line) or (LOCATION_LINE.match(line) and not any(map(str.strip, body)))))
+            rest.append((line, body is not None and (under_heading or is_location)))
+            if body is not None:
                 body.append(line)
     for finding, lines in zip(findings, bodies):
         add_detail(finding, lines)
@@ -686,24 +696,30 @@ def parse_reply(text):
     return score, verdict, findings, resolutions
 
 
-def unread_findings(text):
-    """Reply lines that look like findings and were not read as one; `round` refuses a reply with any."""
+def unread_findings(text, known=()):
+    """Reply lines that look like findings and were not read as one; `round` refuses a reply with any.
+    A location after an id in `known` is an answer to that finding, not a new one."""
     _, verdict, findings, _ = parse_reply(text)
     _, nits, hard, _ = split_sections(text)
-    rest = [line for line in read_reply_lines(text)[2]
-            if not (SCORE.search(line) or SCORE_CONCERN.search(line) or VERDICT.search(line))]
-    unread = [line for line in rest if UNREAD_HEAD.search(line)]
-    if not (unread or findings or nits or hard) and verdict != "APPROVE":
-        unread = [line for line in rest if FINDING_HINT.search(line)]
-    return [line.strip() for line in unread]
+    rest = read_reply_lines(text)[2]
+
+    def unread(line, is_detail):
+        located = None if is_detail else LOCATED.match(line)
+        return UNREAD_HEAD.match(line) or (located and (located["id"] or "").upper() not in known)
+
+    lines = [line for line, is_detail in rest if unread(line, is_detail)]
+    if not (lines or findings or nits or hard) and verdict != "APPROVE":
+        lines = [line for line, _ in rest if FINDING_HINT.search(line)]
+    return [line.strip() for line in lines]
 
 
 def undecided_ids(text, known):
-    """Known finding ids that start a line of the reply without a readable answer."""
+    """Ids that start a line of the reply without a readable answer: known ones, and others written `F3: ..`."""
     findings, resolutions, rest = read_reply_lines(text)
     answered = {fid for fid, _, _ in resolutions} | {f["id"] for f in findings}
-    led_by = [m["id"].upper() for m in map(ID_LED.match, rest) if m]
-    return [fid for fid in dict.fromkeys(led_by) if fid in known and fid not in answered]
+    led_by = [m["id"].upper() for m in (ID_LED.match(line) for line, _ in rest)
+              if m and (m["sep"] or m["id"].upper() in known)]
+    return [fid for fid in dict.fromkeys(led_by) if fid not in answered]
 
 
 def blocking(f):
@@ -833,6 +849,16 @@ def below_bar(led, r):
     return [(c, scores.get(c), b) for c, b in held.items() if scores.get(c) is None or scores[c] < b]
 
 
+def held_by(led, r):
+    """" (legibility 6 < 7, S3 open)": what keeps this round from passing, or "" when nothing does."""
+    held = [f"{c} {score:g} < {bar:g}" for c, score, bar in below_bar(led, r) if score is not None]
+    still_open = [fid for fid, f in led["findings"].items() if blocking(f)]
+    if still_open:
+        more = len(still_open) - 5
+        held.append(", ".join(still_open[:5]) + " open" + (f" and {more} more" if more > 0 else ""))
+    return f" ({', '.join(held)})" if held else ""
+
+
 def round_meets_bar(led, r):
     return not below_bar(led, r)
 
@@ -956,12 +982,7 @@ def _next_step(led):
                 return "ROUND", f"tier 2 round 1 (full diff, fresh {reviewer.title()}); reviewer: {reviewer}"
             return "ROUND", "tier 2 round 1 (full diff, fresh Opus)"
         if len(t1) >= tier1_total_cap(led):
-            held = [fid for fid, f in led["findings"].items() if blocking(f)]
-            low = ", ".join([f"{c} {score:g} < {bar:g}" for c, score, bar in below_bar(led, last) if score is not None]
-                            + ([f"{', '.join(held[:5])} open" + (f" and {len(held) - 5} more" if len(held) > 5 else "")]
-                               if held else []))
-            return "STOP-STUCK", (f"tier 1 hit its {tier1_total_cap(led)}-round cap below the bar"
-                                  + (f" ({low})" if low else ""))
+            return "STOP-STUCK", f"tier 1 hit its {tier1_total_cap(led)}-round cap below the bar" + held_by(led, last)
         if len(t1_now) >= tier1_cap(led) or (pilot_phase(led) and len(t1) == 2 and len(t1_now) == 2):
             return "STEP-BACK", f"{len(t1_now)} rounds below the bar on this approach: ask for a step-back reply, then decide with the user"
         advice = ""
@@ -974,7 +995,7 @@ def _next_step(led):
     if passed:
         return "STOP-AGREED", f"tier 2 at {last['score']:g}/10, {bar_summary(led)}, nothing blocking"
     if len(t2) >= TIER2_CAP:
-        return "STOP-STUCK", "tier 2 re-review used; show both sides to the user"
+        return "STOP-STUCK", "tier 2 re-review used; show both sides to the user" + held_by(led, last)
     return "ROUND", f"tier 2 re-review (diff-only since {last['sha'][:10]})" + (f"; reviewer: {last['reviewer']}" + (f"+{last['reviewer_bundle']}" if last.get("reviewer_bundle") else "") if v2 else "")
 
 
@@ -2197,7 +2218,7 @@ def cmd_round(a):
                                  + ("; " + fix_note(fix) if fix and fix["large"] else "")))
     text = Path(a.reply).read_text()
     score, verdict, findings, resolutions = parse_reply(text)
-    unread = unread_findings(text)
+    unread = unread_findings(text, led["findings"])
     if unread:
         sys.exit(_refuse(f"{len(unread)} line(s) of the reply look like findings but cannot be read; nothing was "
                          "recorded:\n" + "\n".join("  > " + line for line in unread)
@@ -2308,7 +2329,9 @@ def cmd_round(a):
           f"{len(resolutions)} resolutions" + (f"; closed as repeats: {', '.join(repeats)}" if repeats else "")
           + (f"; stashed {len(nits)} nits, {len(hard)} hardening" if nits or hard else ""))
     if undecided:
-        print("note: " + ", ".join(f"{fid} (stays {led['findings'][fid]['status']})" for fid in undecided)
+        print("note: " + ", ".join(
+            f"{fid} (stays {led['findings'][fid]['status']})" if fid in led["findings"] else f"{fid} (not in the ledger)"
+            for fid in undecided)
               + " discussed without an answer this tool reads; if settled, use `outcome <id> resolved`")
     if fix and fix["large"]:
         print("warning: " + fix_note(fix) + " (accepted: the budget is a soft cap, references/review.md)")

@@ -114,8 +114,8 @@ S1 [blocker|should|nit] [needed for bar: yes|no] [class: <slug>] [concern: <name
 - a Markdown link to `<path>:<line>` as the location.
 
 `major` counts as should. `minor` counts as should when needed for the bar, else as nit.
-If a line looks like a finding and has none of these forms, `round` exits 2, quotes it and
-records nothing. Reword the line in the reply file and record the round again.
+If a line starts like a finding (a severity, a `<file>:<line>`, or an id with either one or
+the needed-for-bar marker) and has none of these forms, `round` exits 2, quotes it and records nothing. Reword the line in the reply file and record the round again.
 
 Then the stash sections, one `- ` line per item:
 
@@ -129,8 +129,8 @@ HARDENING-STASH:
 **Later rounds.** Send the round-1 brief, the ledger, `git diff
 <last-reviewed-sha>`, and the open ids. Tell the reviewer: mark each open id
 `resolved` or `still open: <reason>`; raise new findings only on the new diff
-or with new evidence. `S1 closed.` also resolves. A qualified answer ("closed in the
-code, unproved") does not: `round` names those ids in a note, and you settle them with `outcome`.
+or with new evidence. A bare `S1 closed.` also resolves; with anything after it, it does
+not. `round` names such ids in a note, and you settle them with `outcome`.
 
 **Tier 2 brief.** The round-1 brief plus the full ledger with outcomes, and:
 "Tier 1 reached <score>. Do not re-raise ledger items. Look for what tier 1
