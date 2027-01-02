@@ -97,6 +97,7 @@ hardening stash, with the bars of the stage after the one it was filed in; that 
 phase (phase counter, fresh round caps and checkpoint, full-diff brief). Earlier rounds stay.
 """
 import argparse
+import functools
 import copy
 import csv
 import datetime
@@ -2667,7 +2668,8 @@ def cmd_threat_model(a):
           f"from facts {led.get('threat_facts') or 'none stated'}")
 
 
-def main(argv=None):
+@functools.cache
+def build_parser():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("-l", "--ledger")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -2753,6 +2755,11 @@ def main(argv=None):
     sub.add_parser("hardening").add_argument("--from", dest="from_ledgers", nargs="*")
     sub.add_parser("threat-model").add_argument("--confirm", action="store_true",
                                                 help="the owner confirmed an inferred model")
+    return p
+
+
+def main(argv=None):
+    p = build_parser()
     a = p.parse_args(argv)
     if a.cmd != "hotspots" and not a.ledger:
         p.error("-l/--ledger is required")

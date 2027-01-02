@@ -73,6 +73,26 @@ class Ledger:
     def data(self):
         return json.loads(Path(self.path).read_text())
 
+class MainParser(unittest.TestCase):
+    def test_consecutive_main_calls_parse_subcommands_and_flags_independently(self):
+        calls = []
+        with mock.patch.object(rl, "cmd_init", side_effect=calls.append), \
+             mock.patch.object(rl, "cmd_hotspots", side_effect=calls.append):
+            rl.main(["-l", "first.json", "init", "--repo", "r", "--base", "base",
+                     "--intent", "check parser state", "--category", "test",
+                     "--category", "logic", "--paths", "a.py", "b.py"])
+            first = calls[-1]
+            rl.main(["hotspots", "--repo", "other", "--top", "2", "--json"])
+            second = calls[-1]
+        self.assertIsNot(first, second)
+        self.assertEqual((first.cmd, first.ledger, first.category, first.paths),
+                         ("init", "first.json", ["test", "logic"], ["a.py", "b.py"]))
+        self.assertEqual((second.cmd, second.repo, second.top, second.json, second.ledger),
+                         ("hotspots", "other", 2, True, None))
+        self.assertFalse(hasattr(second, "category"))
+        self.assertFalse(hasattr(second, "paths"))
+        self.assertFalse(hasattr(first, "json"))
+
 
 BUG = "S1 [should] [needed for bar: yes] [class: null deref] lib/a.dart:12, lib/b.dart:9 user may be null. Fix: guard"
 
