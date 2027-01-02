@@ -77,6 +77,134 @@ class B(unittest.TestCase):
         self.assertIn("Slow", result.stderr)
         self.assertIn("push blocked", result.stderr)
 
+    def test_class_deadline_stops_children_holding_stderr_open(self):
+        import signal
+        with tempfile.TemporaryDirectory() as temporary:
+            pid_file = Path(temporary) / "child.pid"
+            source = f"""import os,subprocess,sys,time,unittest
+from pathlib import Path
+class Slow(unittest.TestCase):
+ def test_child(self):
+  child = subprocess.Popen([sys.executable, '-c', 'import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(12.5)'])
+  Path({str(pid_file)!r}).write_text(str(child.pid))
+  time.sleep(12.5)
+"""
+            try:
+                result = self.runner({"test_child.py": source}, deadline=.5)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("class deadline", result.stderr)
+                self.assertIn("push blocked", result.stderr)
+                state = subprocess.run(["ps", "-o", "stat=", "-p", pid_file.read_text()],
+                                       capture_output=True, text=True, timeout=2).stdout.strip()
+                self.assertTrue(not state or state.startswith("Z"), state)
+            finally:
+                if pid_file.exists():
+                    try:
+                        os.kill(int(pid_file.read_text()), signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+
+    def test_interrupt_stops_workers_and_their_children(self):
+        import signal
+        import time
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = """import os,subprocess,sys,time,unittest
+from pathlib import Path
+def wait(name):
+ child = subprocess.Popen([sys.executable, '-c', 'import signal,time; signal.signal(signal.SIGINT, signal.SIG_IGN); time.sleep(12.5)'])
+ Path(__file__).with_name(name).write_text(f'{os.getpid()} {child.pid}')
+ time.sleep(12.5)
+class First(unittest.TestCase):
+ def test_wait(self): wait('first.pid')
+class Second(unittest.TestCase):
+ def test_wait(self): wait('second.pid')
+"""
+            (root / "test_wait.py").write_text(source)
+            process = subprocess.Popen([sys.executable, "-I", str(ROOT / "tests/run_suites.py"), str(root)],
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                       start_new_session=True,
+                                       env={**os.environ, "MSTACK_PREPUSH_WORKERS": "2"})
+            pids = []
+            try:
+                deadline = time.monotonic() + 5
+                paths = [root / "first.pid", root / "second.pid"]
+                while not all(path.exists() and path.read_text() for path in paths):
+                    if time.monotonic() > deadline:
+                        self.fail("both workers did not start")
+                    time.sleep(.01)
+                pids = [int(pid) for path in paths for pid in path.read_text().split()]
+                os.killpg(process.pid, signal.SIGINT)
+                _, stderr = process.communicate(timeout=4)
+                self.assertNotEqual(process.returncode, 0)
+                self.assertIn("push blocked", stderr)
+                for pid in pids:
+                    state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)],
+                                           capture_output=True, text=True, timeout=2).stdout.strip()
+                    self.assertTrue(not state or state.startswith("Z"), (pid, state))
+            finally:
+                for pid in [process.pid, *pids]:
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                process.communicate(timeout=2)
+
+    def test_dead_worker_preserves_completed_failure_output(self):
+        import concurrent.futures
+        from concurrent.futures.process import BrokenProcessPool
+        import contextlib
+        import io
+        spec = importlib.util.spec_from_file_location("suite_runner", ROOT / "tests/run_suites.py")
+        runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runner)
+        broken = concurrent.futures.Future()
+        broken.set_exception(BrokenProcessPool("worker exited"))
+        failed = concurrent.futures.Future()
+        failed.set_result((1, 1, "AssertionError: completed failure survives", ["Failure.test_bad"],
+                           .01, 0, (0, 0, 0), (0, 0, 0), .01, []))
+        jobs = [{"index": index, "directory": "fixture", "pattern": "test_fixture.py",
+                 "class": name} for index, name in enumerate(("Dead", "Failure"))]
+        runner.SUITES[:] = [[type(job["class"], (), {})()] for job in jobs]
+        pool = mock.Mock()
+        pool.submit.side_effect = [broken, failed]
+        pool._processes = {}
+        output = io.StringIO()
+        with mock.patch.object(runner, "prepare", return_value=jobs), \
+             mock.patch.object(runner.concurrent.futures, "ProcessPoolExecutor", return_value=pool), \
+             mock.patch.object(runner.concurrent.futures, "wait", return_value=([broken, failed], [])), \
+             mock.patch.dict(os.environ, {"MSTACK_TEST_IDS_FILE": "", "MSTACK_TEST_TIMINGS_FILE": ""}), \
+             contextlib.redirect_stderr(output):
+            code = runner.main(["fixture"])
+        text = output.getvalue()
+        self.assertNotEqual(code, 0)
+        self.assertIn("inconclusive: a test worker died", text)
+        self.assertIn("AssertionError: completed failure survives", text)
+        self.assertIn("fixture/test_fixture.py::Failure failed", text)
+        self.assertNotIn("no result: fixture/test_fixture.py::Failure", text)
+        self.assertIn("no result: fixture/test_fixture.py::Dead", text)
+        self.assertIn("1 tests", text)
+        source = """import os,unittest
+class AFailure(unittest.TestCase):
+ def test_bad(self): self.fail('completed failure survives')
+class ZDead(unittest.TestCase):
+ def test_die(self): os._exit(17)
+"""
+        with mock.patch.dict(os.environ, {"MSTACK_PREPUSH_WORKERS": "1"}):
+            result = self.runner({"test_failure.py": source})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("AssertionError: completed failure survives", result.stderr)
+        self.assertIn("inconclusive: a test worker died", result.stderr)
+        self.assertIn("no result:", result.stderr)
+        self.assertNotRegex(result.stderr, r"no result: .*::AFailure")
+
+    def test_no_directories_blocks(self):
+        result = subprocess.run([sys.executable, "-I", str(ROOT / "tests/run_suites.py")],
+                                capture_output=True, text=True, timeout=3)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("inconclusive: no tests found", result.stderr)
+        self.assertIn("push blocked", result.stderr)
+
     def test_in_process_deadline_interrupts_and_restores_timer(self):
         import signal
         with tempfile.TemporaryDirectory() as temporary:

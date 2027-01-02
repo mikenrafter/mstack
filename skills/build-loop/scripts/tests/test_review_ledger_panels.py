@@ -97,9 +97,11 @@ class ReviewLedgerPanels(unittest.TestCase):
 
     def put(self):
         try:
-            return self.requests.get(timeout=3)
+            request = self.requests.get(timeout=3)
         except queue.Empty:
             self.fail("no PUT received")
+        self.received = request[3]
+        return request
 
     def test_export_draws_comparison_and_escapes_review_text(self):
         # why: the offline view must show which concern missed its bar and when a finding was fixed.
@@ -186,16 +188,15 @@ class ReviewLedgerPanels(unittest.TestCase):
         # why: a server that never answers must neither hold the CLI nor keep its connection open.
         # catches: calls the HTTP client synchronously or leaves its default unbounded timeout.
         self.server(stall=True)
-        start = time.monotonic()
         result = self.record(FIRST)
-        # Under 1.5 s still proves the CLI did not wait for the 2 s worker timeout; 1 s failed on a loaded host.
-        self.assertLess(time.monotonic() - start, 1.5)
+        returned = time.monotonic()
         self.assertIn("NEXT:", result.stdout)
         self.assertEqual(self.put()[2]["data"]["rounds"][0]["name"], "R1")
         try:
             elapsed = self.disconnected.get(timeout=3)
         except queue.Empty:
             self.fail("worker kept the stalled connection open")
+        self.assertLess(returned - self.received, elapsed / 2)
         self.assertAlmostEqual(elapsed, 2, delta=0.35)
 
     def test_rate_limit_retries_after_backoff(self):

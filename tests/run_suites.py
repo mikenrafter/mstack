@@ -5,6 +5,7 @@ import queue
 import contextlib
 import multiprocessing
 import resource
+import signal
 import tempfile
 import json
 import os
@@ -97,6 +98,8 @@ def prepare(directories):
 def initialize_worker(start_queue):
     global START_QUEUE
     START_QUEUE = start_queue
+    # The parent receives terminal interrupts and stops every worker group.
+    os.setsid()
     # Nested hook fixtures must not overwrite the outer run's evidence.
     os.environ.pop("MSTACK_TEST_IDS_FILE", None)
     os.environ.pop("MSTACK_TEST_TIMINGS_FILE", None)
@@ -123,17 +126,25 @@ def run_class(index):
 
 
 def stop_workers(pool):
-    # Python 3.13 has no public terminate_workers API. Retain handles before
-    # shutdown so timed-out or crashed jobs cannot hold the hook open.
+    # Keep handles even when a dead worker has left children holding hook pipes.
     processes = list((pool._processes or {}).values())
+
+    def signal_group(process, signum):
+        try:
+            os.killpg(process.pid, signum)
+        except ProcessLookupError:
+            # An interrupt can arrive before initialize_worker creates the group.
+            if process.is_alive():
+                os.kill(process.pid, signum)
+
     for process in processes:
-        if process.is_alive():
-            process.terminate()
+        signal_group(process, signal.SIGTERM)
     for process in processes:
         process.join(timeout=1)
-        if process.is_alive():
-            process.kill()
-            process.join(timeout=1)
+    # Children can ignore SIGTERM, including after their worker has exited.
+    for process in processes:
+        signal_group(process, signal.SIGKILL)
+        process.join(timeout=1)
     pool.shutdown(wait=True, cancel_futures=True)
 
 
@@ -142,6 +153,8 @@ def main(directories):
     STARTED = time.monotonic()
     try:
         jobs = prepare(directories)
+        if not jobs:
+            raise NoTestsFound("inconclusive: no tests found; push blocked")
     except NoTestsFound as error:
         print(f"pre-push: {error}", file=sys.stderr)
         return 1
@@ -156,8 +169,27 @@ def main(directories):
         initializer=initialize_worker, initargs=(starts,))
     pending = {}
     aborted = False
+
+    def collect_result(future):
+        job = pending[future]
+        index, code, output, ran_ids, elapsed, offset, load, end_load, cpu, skips = future.result()
+        del pending[future]
+        received.add(index)
+        running.pop(index, None)
+        ids.extend(f"{job['directory']}:{test_id}" for test_id in ran_ids)
+        skipped.extend(skips)
+        timings.append({**job, "wall_s": elapsed, "start_s": offset,
+                        "end_s": offset + elapsed, "load_start": load,
+                        "load_end": end_load, "cpu_s": cpu})
+        if code:
+            failures.append(index)
+            print("\n".join(output.splitlines()[-25:]), file=sys.stderr)
+            print(f"pre-push: tests in {job['directory']}/{job['pattern']}"
+                  f"::{job['class']} failed; push blocked", file=sys.stderr)
+
     try:
-        pending = {pool.submit(run_class, job["index"]): job for job in jobs}
+        for job in jobs:
+            pending[pool.submit(run_class, job["index"])] = job
         while pending:
             while True:
                 try:
@@ -168,21 +200,7 @@ def main(directories):
             done, _ = concurrent.futures.wait(
                 pending, timeout=0.02, return_when=concurrent.futures.FIRST_COMPLETED)
             for future in done:
-                job = pending[future]
-                index, code, output, ran_ids, elapsed, offset, load, end_load, cpu, skips = future.result()
-                del pending[future]
-                received.add(index)
-                running.pop(index, None)
-                ids.extend(f"{job['directory']}:{test_id}" for test_id in ran_ids)
-                skipped.extend(skips)
-                timings.append({**job, "wall_s": elapsed, "start_s": offset,
-                                "end_s": offset + elapsed, "load_start": load,
-                                "load_end": end_load, "cpu_s": cpu})
-                if code:
-                    failures.append(index)
-                    print("\n".join(output.splitlines()[-25:]), file=sys.stderr)
-                    print(f"pre-push: tests in {job['directory']}/{job['pattern']}"
-                          f"::{job['class']} failed; push blocked", file=sys.stderr)
+                collect_result(future)
             overdue = [index for index, started in running.items()
                        if index not in received and time.monotonic() - started > class_timeout]
             if overdue:
@@ -192,8 +210,16 @@ def main(directories):
     except BrokenProcessPool:
         print("pre-push: inconclusive: a test worker died", file=sys.stderr)
         aborted = True
+    except KeyboardInterrupt:
+        print("pre-push: inconclusive: test run interrupted", file=sys.stderr)
+        aborted = True
     finally:
         if aborted:
+            # A broken future may be visited before an already completed failure.
+            for future in list(pending):
+                if (future.done() and not future.cancelled()
+                        and future.exception() is None):
+                    collect_result(future)
             for job in jobs:
                 if job["index"] not in received:
                     classes = ", ".join(sorted({test.__class__.__qualname__
