@@ -60,12 +60,6 @@ class RealReplies(unittest.TestCase):
         self.assertEqual(fable[0]["where"], [source + "MicSource.kt:55"])
         self.assertEqual(fable[5]["where"], [])  # F6 lists six places in its items and has no location line
 
-    def test_closures_are_read_only_when_they_say_so_plainly(self):
-        # why: fable round 2 writes "- **F1** closed."; "F2 closed in the code, unproved" is a qualified answer.
-        # catches: every mention of "closed" resolving a finding
-        resolved = {fid for fid, state, _ in parse("fable-r10-2")[3] if state == "resolved"}
-        self.assertEqual(resolved, {"F1", "F4", "F5", "F7", "F8"})
-
 
 class ReplyShapes(unittest.TestCase):
     def test_other_written_forms_of_one_finding(self):
@@ -124,6 +118,119 @@ class ReplyShapes(unittest.TestCase):
                  "N1 [should] [needed for bar: yes] b.py:2 worse")
         self.assertEqual(list(L.data()["findings"]), ["R10-1", "S1"])
         self.assertIn("Number new findings from S2 up", L.run("brief"))
+
+
+MIXED_REPLY = """# Layer 3, round 2
+
+Reviewed `abc..def`. For the findings below, "needed for bar: yes" means it must be fixed before approval.
+The retry at a.py:12 is the part I read twice.
+
+## Findings
+
+### S4 [minor] needed for bar: no - the helper name is vague
+
+`lib/a.py:40`
+
+Smallest fix: rename it.
+
+S5 [should] [needed for bar: yes] lib/c.py:7 the cache outlives its owner. Fix: scope it
+%s
+## Earlier findings
+
+- **S1:** the guard now covers both callers, see lib/b.py:9.
+- S2 closed (pending device validation).
+
+## Validation
+
+- `python3 -m unittest`: 12 passed.
+
+VERDICT: CHANGES
+SCORE[testability]: 7/10 (S5)
+"""
+HEADING_BLOCKER = """
+### Blocker: lib/b.py:4 still loses data
+
+The second writer wins after a reset.
+"""
+
+
+class ReviewRoundOne(unittest.TestCase):
+    """Sol's findings R1-1 to R1-4 on the first version of this parser."""
+
+    def test_only_a_bare_closed_resolves(self):
+        # why: R1-1: "closed (pending device validation)" closed a blocking finding without a note.
+        # catches: reading any text after "closed" as an explanation, in brackets or in a second sentence
+        for answer, status in (("S1 closed.", "resolved"), ("- **S1** closed", "resolved"),
+                               ("S1 closed (pending device validation).", "open"),
+                               ("S1 closed. Pending device validation.", "open"),
+                               ("S1: Closed: in the code, unproved", "open")):
+            with self.subTest(answer):
+                L = ledger(self)
+                L.rnd_ok("s1", f"SCORE: 6/10\nVERDICT: CHANGES\n{BUG}")
+                code, out, err = L.rnd("s2", f"SCORE: 9/10\nVERDICT: APPROVE\n{answer}")
+                self.assertEqual(code, 0, err)
+                self.assertEqual(L.data()["findings"]["S1"]["status"], status)
+                self.assertEqual("note: S1 (stays open)" in out, status == "open")
+
+    def test_unread_findings_are_told_from_prose_line_by_line(self):
+        # why: R1-2 lost a blocker beside a readable nit; R1-3 refused a sentence that quotes the marker.
+        # catches: a check that stops once something parsed, or one that matches the marker anywhere
+        nit = "S1 [nit] [needed for bar: no] a.py:1 rename"
+        cases = {  # line: refused
+            "### Blocker: b.py:4 still loses data": True,
+            "**Major** - the write is lost": True,
+            "b.py:4 still loses data": True,
+            "- `lib/b.py:4`: still loses data": True,
+            "S2: b.py:4 still loses data": True,
+            "S2 - low, needed for bar: yes": True,
+            'For the findings below, "needed for bar: yes" means it must be fixed before approval.': False,
+            "Nothing else is needed for bar: yes items are all listed.": False,
+            "The write at b.py:4 is fine.": False,
+            "Should the cache move, needed for bar: no longer applies.": False,
+            "At 12:30 the run ended.": False,
+        }
+        for first in (nit, BUG):
+            for line, refused in cases.items():
+                with self.subTest(line, first=first[:9]):
+                    L = ledger(self)
+                    code, _, err = L.rnd("s1", f"SCORE: 6/10\nVERDICT: CHANGES\n{first}\n{line}\n")
+                    self.assertEqual(code, 2 if refused else 0, err)
+                    self.assertEqual(f"> {line}" in err, refused)
+                    self.assertEqual(len(L.data()["rounds"]), 0 if refused else 1)
+
+    def test_a_full_mixed_reply(self):
+        # why: real replies mix prose, two finding forms, old ids and evidence; only the blocker is unreadable.
+        # catches: refusing or quoting any other line, or recording the reply without the blocker
+        L = ledger(self)
+        L.rnd_ok("s1", f"SCORE: 6/10\n{BUG}\nS2 [should] [needed for bar: yes] b.py:2 second")
+        code, _, err = L.rnd("s2", MIXED_REPLY % HEADING_BLOCKER)
+        self.assertEqual(code, 2)
+        self.assertEqual([line for line in err.splitlines() if line.startswith("  > ")],
+                         ["  > ### Blocker: lib/b.py:4 still loses data"])
+        code, out, err = L.rnd("s2", MIXED_REPLY % "")
+        self.assertEqual(code, 0, err)
+        self.assertIn("1 new", out)
+        self.assertIn("note: S1 (stays open), S2 (stays open)", out)
+        self.assertEqual(L.data()["findings"]["S5"]["where"], ["lib/c.py:7"])
+
+    def test_an_unknown_id_that_is_only_discussed_is_named(self):
+        # why: "F3: ..." may be another reviewer's stashed finding or a new one without a severity.
+        # catches: dropping it in silence because no ledger finding has that id
+        L = ledger(self)
+        code, out, err = L.rnd("s1", f"SCORE: 6/10\nVERDICT: CHANGES\n{BUG}\n- **F3:** the notice is redrawn too late")
+        self.assertEqual(code, 0, err)
+        self.assertIn("F3 (not in the ledger)", out)
+
+    def test_tier_two_stuck_names_the_concern(self):
+        # why: R1-4: the tier-two stop gave only the generic message.
+        # catches: the list added to the tier-one cap alone
+        L = V2(self, schema=None)
+        L.rnd_ok("s1", "SCORE: 8/10", author=None)
+        L.checkpoint()
+        for sha in ("s2", "s3"):
+            L.rnd_ok(sha, "SCORE[testability]: 7/10", "opus", author=None, tier=2)
+        self.assertEqual(L.head(), "STOP-STUCK")
+        self.assertIn("testability 7 < 8", L.nxt())
 
 
 class ConcernBars(RepoCase):
