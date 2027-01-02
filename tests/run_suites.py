@@ -25,6 +25,7 @@ MODULE_SECONDS = {
     "test_workq.py": 18.0,
     "test_review_ledger_replies.py": 16.1,
     "test_review_maintenance.py": 11.7,
+    "test_test_infrastructure.py": 20,
 }
 
 
@@ -185,12 +186,16 @@ def stop_workers(pool):
                 except ProcessLookupError:
                     pass
 
+    def join_all(seconds):
+        # One shared deadline, so N stuck workers cost one wait, not N.
+        deadline = time.monotonic() + seconds
+        for process in processes:
+            process.join(timeout=max(0, deadline - time.monotonic()))
+
     signal_groups(signal.SIGTERM)
-    for process in processes:
-        process.join(timeout=1)
+    join_all(1)
     signal_groups(signal.SIGKILL)
-    for process in processes:
-        process.join(timeout=1)
+    join_all(1)
     pool.shutdown(wait=True, cancel_futures=True)
 
 
@@ -227,7 +232,9 @@ def main(directories):
         raise KeyboardInterrupt
 
     for signum in abort_signals:
-        signal.signal(signum, interrupt)
+        # A signal the caller ignored (nohup) stays ignored.
+        if original_handlers[signum] is not signal.SIG_IGN:
+            signal.signal(signum, interrupt)
 
     def collect_result(future):
         job = pending[future]

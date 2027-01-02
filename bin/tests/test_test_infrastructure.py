@@ -157,6 +157,36 @@ class Second(unittest.TestCase):
             with self.subTest(signal=signum), mock.patch.object(signal, "SIGINT", signum):
                 self.test_interrupt_stops_workers_and_their_children()
 
+    def test_inherited_ignored_hangup_stays_ignored(self):
+        import signal
+        import time
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "test_wait.py").write_text(
+                "import time,unittest\nfrom pathlib import Path\n"
+                "class Wait(unittest.TestCase):\n"
+                " def test_wait(self):\n"
+                "  Path(__file__).with_name('started').write_text('1')\n"
+                "  time.sleep(1)\n")
+            process = subprocess.Popen(
+                [sys.executable, "-I", str(ROOT / "tests/run_suites.py"), str(root)],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+                preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_IGN))
+            try:
+                deadline = time.monotonic() + 5
+                while not (root / "started").exists():
+                    if time.monotonic() > deadline:
+                        self.fail("worker did not start")
+                    time.sleep(.01)
+                os.killpg(process.pid, signal.SIGHUP)
+                _, stderr = process.communicate(timeout=6)
+                self.assertEqual(process.returncode, 0, stderr)
+                self.assertIn("1 tests", stderr)
+            finally:
+                if process.poll() is None:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.communicate(timeout=2)
+
     def test_repeated_interrupt_does_not_interrupt_cleanup(self):
         import signal
         import time
