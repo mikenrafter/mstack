@@ -157,7 +157,7 @@ class ConcernBars(RepoCase):
         for flags in (("--bars", str(self.bars)), ("--bars", json.dumps(BRIEFED)), named):
             L, data = self.briefed(*flags)
             self.assertEqual(data["concerns"], BRIEFED)
-            L.rnd_ok("s1", score_lines(ROUND_4) + "\nVERDICT: APPROVE")
+            L.rnd_ok(self.base, score_lines(ROUND_4) + "\nVERDICT: APPROVE")
             self.assertEqual(L.head(), "CHECKPOINT")
         page = self.root / "page.html"
         L.run("html", str(page))
@@ -166,14 +166,14 @@ class ConcernBars(RepoCase):
 
     def test_one_concern_below_its_own_bar_ends_stuck_and_is_named(self):
         # why: 8 passes legibility (7) and fails architecture (9); only the second may hold the review.
-        # catches: judging by the lowest bar or the average, or a stop that does not say which concern failed
+        # catches: judging by the lowest bar or the average, or a stop that names neither the concern nor the open finding
         L, _ = self.briefed("--bars", str(self.bars))
-        for i, reviewer in enumerate(("sol", "opus", "fable", "sol", "opus")):
-            L.rnd_ok(f"s{i}", score_lines({**ROUND_4, "architecture": 8}) + "\nVERDICT: CHANGES", reviewer)
+        for reviewer in ("sol", "opus", "fable", "sol", "opus"):
+            L.rnd_ok(self.base, score_lines({**ROUND_4, "architecture": 8}) + f"\nVERDICT: CHANGES\n{BUG}", reviewer)
             if L.head() == "STEP-BACK":
                 L.run("new-approach", "--mechanism", "one owner")
         self.assertEqual(L.head(), "STOP-STUCK")
-        self.assertIn("architecture 8 < 9", L.nxt())
+        self.assertIn("architecture 8 < 9, S1, S2, S3, S4, S5 open)", L.nxt())
         self.assertNotIn("legibility", L.nxt())
 
     def test_bars_below_the_suggestion_need_a_reason_per_concern(self):
@@ -203,7 +203,8 @@ class ConcernBars(RepoCase):
         self.assertEqual(L.data()["concerns"]["docs"], 9)
 
     def test_a_ledger_without_concern_bars_still_uses_its_one_bar(self):
-        # why: old ledgers hold only "bar".
+        # why: old ledgers hold only "bar". Over the launch budget because this file covers two separate
+        #      defects, reply parsing and concern bars.
         # catches: a per-concern rule that passes when there are no concerns to check
         L = V2(self, schema=None)
         old = {k: v for k, v in L.data().items() if k not in ("concerns", "bar_table", "schema")}

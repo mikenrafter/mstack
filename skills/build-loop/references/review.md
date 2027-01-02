@@ -12,7 +12,8 @@ repeats, applies caps and prints briefs. Keep ledgers outside the repo.
 RL=<skill dir>/scripts/review-ledger; LED=/tmp/<change>.ledger.json
 $RL -l $LED init --repo <abs path> --base <sha> --intent "..." --checks "..." \
     --threat-model "<FILE|TEXT: Reach, Untrusted, Holds lines>" | --project-kind <kind> \
-    [--shape <shape> | <declared facts>] [--stage prototype|beta|production] [--category logic]
+    [--shape <shape> | <declared facts>] [--stage prototype|beta|production] [--category logic] \
+    [--bars <FILE|JSON: {"legibility": 7, "security": 9}>]   # only to set bars other than the suggested ones
 $RL -l $LED brief > brief.txt          # send to the reviewer
 $RL -l $LED round --tier 1 --reviewer sol --author sonnet --sha <reviewed sha> --reply reply.txt
 $RL -l $LED outcome S3 fixed|disagree|declined|pre-existing --evidence "file:line ..."
@@ -47,7 +48,8 @@ a 9; a PR with one finding can be a 6, and that one matters more.
 - Set the **bars** before round 1 with `review-ledger init` and put them in the
   brief. Each concern has its own bar (6 to 10) from the region's shape and stage;
   security comes from the threat model. A round passes when each concern's score
-  meets its own bar. Rules in `references/bars.md`.
+  meets its own bar. Rules in `references/bars.md`. If you write the brief yourself, give
+  `init` the same bars with `--bars`, so the ledger judges what the reviewer was told.
 - Every finding says `needed for bar: yes|no` (would the score reach its bar
   with this one left as is?) and may name its `[concern: x]`. Only `yes` findings must be fixed in this PR.
   `no` findings go to the feature's `HARDENING-STASH`; do not fix them this round.
@@ -103,6 +105,18 @@ The reply has one `SCORE[concern]: n/10` per listed concern,
 S1 [blocker|should|nit] [needed for bar: yes|no] [class: <slug>] [concern: <name>] <file>:<line>[, more instances] <claim>. Fix: <…>
 ```
 
+`round` also reads the forms reviewers have used instead:
+
+- any letter in the id (`T1`, `F3`), and a finding in bold or as a list item;
+- a heading, `### S1 [major] needed for bar: yes — <claim>`, with `Location: <file>:<line>`
+  and `Smallest fix: <…>` in the lines below it;
+- `R7-2: <file>:<line>: <claim>; needed for bar: yes|no`;
+- a Markdown link to `<path>:<line>` as the location.
+
+`major` counts as should. `minor` counts as should when needed for the bar, else as nit.
+If a line looks like a finding and has none of these forms, `round` exits 2, quotes it and
+records nothing. Reword the line in the reply file and record the round again.
+
 Then the stash sections, one `- ` line per item:
 
 ```
@@ -115,7 +129,8 @@ HARDENING-STASH:
 **Later rounds.** Send the round-1 brief, the ledger, `git diff
 <last-reviewed-sha>`, and the open ids. Tell the reviewer: mark each open id
 `resolved` or `still open: <reason>`; raise new findings only on the new diff
-or with new evidence.
+or with new evidence. `S1 closed.` also resolves. A qualified answer ("closed in the
+code, unproved") does not: `round` names those ids in a note, and you settle them with `outcome`.
 
 **Tier 2 brief.** The round-1 brief plus the full ledger with outcomes, and:
 "Tier 1 reached <score>. Do not re-raise ledger items. Look for what tier 1

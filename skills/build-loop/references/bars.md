@@ -140,6 +140,10 @@ concern. Each must meet its own bar. A lone `SCORE: n/10` counts for every
 concern. A finding names its concern (`[concern: x]`, or the class implies it).
 `--bar N` (an integer 6 to 10) sets every touched concern to N.
 
+**Your own bars.** `--bar concern=N` (repeatable), or `--bars FILE|JSON` with an object such as
+`{"legibility": 7, "security": 9}`, sets each named concern's bar. Without `--category`, only the
+named concerns are touched; with it, the others keep their suggested bars. Hardening never lowers a named bar.
+
 ## Recurrence: +1, capped at 9
 
 A class (canonical slugs; `review-ledger` lists them) is hot for a diff when, in the
@@ -184,4 +188,4 @@ evidence and never applies it. If it is not set up, do not set it up just to rat
 - Work leaving their control (upstream PRs, releases, public repos); disputes after
   two replies (§6d); legal or third-party exposure.
 
-`init` refuses a lower bar, or an unasked 10, without `--bar-reason`. `--bar 10` caps non-peak concerns at 9.
+`init` refuses a lower bar, or an unasked 10, without `--bar-reason`; named bars are checked per concern. `--bar 10` caps non-peak concerns at 9.

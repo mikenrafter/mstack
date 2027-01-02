@@ -9,7 +9,7 @@ next step, and prints the next reviewer brief.
                            --outside-consumers yes|no --formats reversible|costly
                            --lifespan short|long --throwaway]
                           [--stage prototype|beta|production] [--region NAME]
-                          [--bar N [--bar-reason ".."]] [--research DIR] [--out-of-scope ..]
+                          [--bar N | --bar concern=N .. | --bars FILE|JSON] [--bar-reason ".."] [--research DIR] [--out-of-scope ..]
                           [--checks ..] [--paths a b]      # --usage-model is an alias of --threat-model
   review-ledger -l L round --tier 1 --reviewer sol[+bundle] --author sonnet[,sol+build] --sha SHA --reply reply.txt
                           --requested-effort low|medium|high|xhigh --author-effort id=low|medium|high[,id2=..]
@@ -38,6 +38,12 @@ Reply format (the brief asks for it):
   S2 still open: reason
   COMMENT-FIXUPS:
   - <file>:<line> <what changed>
+
+Also read: an id of any letter (T1, F3); a finding in bold, as a list item, or as a heading such as
+`### S1 [major] needed for bar: yes - claim` with its location and `Smallest fix:` in the lines below;
+`R7-2: <file>:<line>: claim; needed for bar: yes|no`; Markdown links as locations; and `S1 closed.`.
+major counts as should; minor as should when needed for the bar, else nit. `round` exits 2, quotes the
+lines and records nothing when a line looks like a finding and has none of these forms.
 
 New ledgers use schema 2 and require --author on every round: a comma list of all code
 authors in the reviewed diff. Each id is a model or `model+bundle` (`sol+build`); a bare model leaves the
@@ -69,6 +75,8 @@ meets that concern's bar and nothing blocking is open; the highest bar is only t
 (`bar`). Residual evidence is printed, never applied. A --bar below the suggestion, or 10 when
 nothing asks for it, needs --bar-reason (exit 2); --bar sets every touched concern to N, except that 10 goes only
 to a concern at its peak or under an owner floor; the rest are capped at 9 with a warning (none: refused).
+--bar concern=N (repeatable) or --bars gives concerns their own bars. Each named bar is checked against that
+concern's suggestion in the same way. Without --category only the named concerns are touched.
 
 Threat model (A1): reach / untrusted / holds lines in the text decide the security bar. It is
 stored in residual's project data (residual/threat-model.md) when residual is set up inline, else
@@ -318,11 +326,40 @@ MAX_SUGGESTED = 9      # recurrence stops here; 10 is architecture at its peak o
 RECENT_LEDGERS = 3
 HOT_COUNT = 2
 
-FINDING_HEAD = re.compile(r"^\s*(?P<id>S\d+)\s+\[(?P<sev>blocker|should|nit)\](?P<tail>.*)$", re.I)
-FINDING_TAG = re.compile(r"^\s*\[(?:needed for bar:\s*(?P<needed>yes|no)|class:\s*(?P<cls>[^\]]+)"
+# A finding id is one letter and a number (S3, T1, F10) or round-number (R7-2). It may follow a list dash
+# or heading marks, and it or its whole line may be bold.
+FINDING_ID = r"(?:R\d+-\d+|[A-Z]\d+)"
+LINE_LEAD = r"^\s*(?:#{1,6}\s+|[-*\u2022]\s+)?(?P<bold>\*\*)?"
+FINDING_HEAD = re.compile(LINE_LEAD + rf"(?P<id>{FINDING_ID})(?:\*\*)?\s+\[(?P<sev>blocker|should|nit|major|minor)\]"
+                          r"(?P<tail>.*)$", re.I)
+ROUND_FINDING = re.compile(LINE_LEAD + r"(?P<id>R\d+-\d+)(?:\*\*)?:\s+(?P<text>.+?)[;,.]?\s*"
+                           r"\(?needed for bar:\s*(?P<needed>yes|no)\b\)?[.*]*\s*$", re.I)
+FINDING_TAG = re.compile(r"^\s*\[(?:needed for bar:\s*(?P<needed>yes|no)\b[^\]]*|class:\s*(?P<cls>[^\]]+)"
                          r"|concern:\s*(?P<concern>[^\]]+)|(?P<pre>pre-existing))\]", re.I)
-WHERE = re.compile(r"^(?P<where>[\w./-]+:\d+(?:\s*,\s*[\w./-]+:\d+)*)\s+(?P<claim>.*)$")
-RESOLUTION = re.compile(r"^\s*(?P<id>S\d+)\s+(?P<st>resolved|still open)\b:?\s*(?P<why>.*)$", re.I)
+BARE_NEEDED = re.compile(r"^\s*needed for bar:\s*(?P<needed>yes|no)\b(?=\s|$)", re.I)
+# One location: a Markdown link to path:line, or path:line with an optional range or ",line" list.
+# A bare ":line" repeats the path before it.
+LOCATION = re.compile(r"`?(?:\[[^\]]*\]\((?P<link>[^()\s:]+):(?P<link_line>\d+)\)"
+                      r"|(?P<path>[\w./-]*):(?P<lines>\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*))`?")
+LOCATION_END = re.compile(r"[:.]?(?:\s+|$)")
+LOCATION_LINE = re.compile(r"^\s*(?:Locations?:\s*|(?=`[\w./-]+:\d|\[[^\]]*\]\([^()\s:]+:\d+\)))", re.I)
+WORKTREE_ROOT = re.compile(r"^/.*?/(?:\.t3/worktrees/[^/]+/[^/]+|[^/]+\.worktrees/[^/]+)/")
+FIX_LINE = re.compile(r"(?:^\s*Fix|Smallest fix):\s*(?P<fix>.+)", re.I)
+RESOLUTION = re.compile(LINE_LEAD + rf"(?P<id>{FINDING_ID})(?:\*\*)?:?(?:\*\*)?\s+"
+                        r"(?P<st>resolved\b|still open\b|closed(?=\s*(?:[.:;(]|$)))[.:;]?\s*(?P<why>.*)$", re.I)
+# Lines that look like a finding although no form above reads them.
+UNREAD_HEAD = re.compile(
+    r"^\s*(?:#{1,6}\s+|[-*\u2022]\s+|\d+[.)]\s+)?(?:\*\*)?"
+    rf"(?:{FINDING_ID}(?:\*\*)?\s*[:.\u2014\u2013-]?\s*)?\[[^\]]*\b(?:blocker|should|nit|major|minor|critical|high|medium|low|P\d)\b[^\]]*\]"
+    r"|needed for bar:\s*(?:yes|no)\b(?!\s*\|)", re.I)
+# Weaker signs, which count only when a reply that does not approve gave no finding at all.
+FINDING_HINT = re.compile(
+    rf"^\s*(?:#{{1,6}}\s+|[-*\u2022]\s+|\d+[.)]\s+)?(?:\*\*)?(?:{FINDING_ID}\b(?:\*\*)?\s*[:.(\u2014\u2013-]"
+    r"|(?:blocker|should|nit|major|minor|critical)\b(?:\*\*)?\s*[:\u2014\u2013-])"
+    r"|^\s*(?:#{1,6}|[-*\u2022]|\d+[.)])\s.*[\w/-]\.\w+:\d+", re.I)
+ID_LED = re.compile(LINE_LEAD + rf"(?P<id>{FINDING_ID})\b")
+# major and minor are not in the brief's vocabulary. "should" is its word for a bug that must be fixed.
+SEVERITY_WORDS = {"major": "should", "minor": "nit"}
 SCORE = re.compile(r"SCORE:\s*(\d+(?:\.\d+)?)\s*/\s*10", re.I)
 SCORE_CONCERN = re.compile(r"SCORE\[\s*(?P<c>[^\]\s]+)\s*\]:\s*(?P<n>\d+(?:\.\d+)?)\s*/\s*10", re.I)
 VERDICT = re.compile(r"VERDICT:\s*(APPROVE|CHANGES)", re.I)
@@ -523,44 +560,119 @@ def parse_scores(text):
     return per, (float(m.group(1)) if m else None)
 
 
+def locations(match, path=""):
+    """(["path:line", ..], path) of one LOCATION match; a range keeps its first line."""
+    if match["link"]:
+        path, lines = WORKTREE_ROOT.sub("", match["link"]), [match["link_line"]]
+    else:
+        path, lines = match["path"] or path, match["lines"].split(",")
+    return ([f"{path}:{line.split('-')[0]}" for line in lines] if path else []), path
+
+
+def leading_locations(text):
+    """(locations at the start of a claim, the claim after them)."""
+    where, path, at = [], "", 0
+    while m := LOCATION.match(text, at):
+        found, path = locations(m, path)
+        if not found:
+            break
+        where += found
+        end = LOCATION_END.match(text, m.end())
+        if end:
+            return where, text[end.end():]
+        comma = re.compile(r"\s*,\s*").match(text, m.end())
+        if not comma:
+            break
+        at = comma.end()
+    return [], text
+
+
 def parse_finding(line):
     """A finding dict from one reply line, or None. Tags may come in any order."""
     f = FINDING_HEAD.match(line)
-    if not f:
+    short = None if f else ROUND_FINDING.match(line)
+    if not f and not short:
         return None
-    tags, tail = {}, f["tail"]
-    while True:
-        t = FINDING_TAG.match(tail)
-        if not t:
-            break
-        tags.update({k: v for k, v in t.groupdict().items() if v})
-        tail = tail[t.end():]
-    if not tail[:1].isspace() or not tail.strip():
-        return None
-    rest = tail.strip()
-    w = WHERE.match(rest)
-    where, claim = (w["where"], w["claim"]) if w else ("", rest)
+    if short:
+        tags, rest = {"needed": short["needed"]}, short["text"]
+        given = "should" if short["needed"].lower() == "yes" else "nit"
+    else:
+        tags, tail, given = {}, f["tail"], f["sev"].lower()
+        if f["bold"]:
+            tail = tail.replace("**", "", 1)
+        while t := FINDING_TAG.match(tail) or BARE_NEEDED.match(tail):
+            tags.update({k: v for k, v in t.groupdict().items() if v})
+            tail = tail[t.end():]
+        if not tail[:1].isspace() or not tail.strip():
+            return None
+        rest = re.sub(r"^[\u2014\u2013-]\s+", "", tail.strip())
+    where, claim = leading_locations(rest)
     claim, _, fix = claim.partition(" Fix:")
+    needed = (tags.get("needed") or "").lower() or None
+    severity = "should" if given == "minor" and needed == "yes" else SEVERITY_WORDS.get(given, given)
     cls = (tags.get("cls") or "").strip()
     slug = re.sub(r"\s+", "-", cls.lower())
-    extra = {}
+    extra = {"severity_given": given} if given in SEVERITY_WORDS else {}
     if cls:
         canonical = slug in CLASSES
         cls = slug if canonical else cls
-        extra = {"class_canonical": canonical} if not canonical else {}
+        if not canonical:
+            extra["class_canonical"] = False
     concern = re.sub(r"\s+", "-", (tags.get("concern") or "").strip().lower())
     if concern and concern not in CONCERNS:
         extra["concern_given"] = tags["concern"].strip()
         concern = ""
     return {**extra,
-        "id": f["id"].upper(), "severity": f["sev"].lower(),
-        "needed": (tags.get("needed") or "").lower() or None,
+        "id": (f or short)["id"].upper(), "severity": severity,
+        "needed": needed,
         "class": cls or None,
         "concern": concern or CLASS_CONCERN.get(cls),
         "pre_existing": bool(tags.get("pre")),
-        "where": [x.strip() for x in where.split(",") if x.strip()],
+        "where": where,
         "claim": claim.strip(), "fix": fix.strip(),
     }
+
+
+def add_detail(finding, body):
+    """Fill a missing location or fix from the lines under a finding."""
+    lines = [line for line in body if line.strip()]
+    if not finding["where"]:
+        for i, line in enumerate(lines):
+            lead = LOCATION_LINE.match(line)
+            if lead and (i == 0 or lead.group().strip()):
+                path = ""
+                for m in LOCATION.finditer(line, lead.end()):
+                    found, path = locations(m, path)
+                    finding["where"] += found
+                break
+    if not finding["fix"]:
+        finding["fix"] = next((m["fix"].strip() for m in map(FIX_LINE.search, lines) if m), "")
+
+
+def read_reply_lines(text):
+    """(findings, resolutions, lines outside the stashes that are neither)."""
+    findings, resolutions, rest, body = [], [], [], None
+    bodies = []
+    for line in split_stashes(text)[0]:
+        r = RESOLUTION.match(line)
+        f = None if r else parse_finding(line)
+        if r:
+            state = "still open" if r["st"].lower() == "still open" else "resolved"
+            resolutions.append((r["id"].upper(), state, r["why"].strip()))
+            body = None
+        elif f:
+            findings.append(f)
+            body = []
+            bodies.append(body)
+        else:
+            rest.append(line)
+            if re.match(r"\s*#{1,6}\s", line) or SCORE.search(line) or SCORE_CONCERN.search(line) or VERDICT.search(line):
+                body = None
+            elif body is not None:
+                body.append(line)
+    for finding, lines in zip(findings, bodies):
+        add_detail(finding, lines)
+    return findings, resolutions, rest
 
 
 def parse_reply(text):
@@ -570,16 +682,28 @@ def parse_reply(text):
     score = plain if plain is not None else (min(per.values()) if per else None)
     v = VERDICT.search(text)
     verdict = v.group(1).upper() if v else None
-    findings, resolutions = [], []
-    for line in split_stashes(text)[0]:
-        r = RESOLUTION.match(line)
-        if r:
-            resolutions.append((r["id"].upper(), r["st"].lower(), r["why"].strip()))
-            continue
-        f = parse_finding(line)
-        if f:
-            findings.append(f)
+    findings, resolutions, _ = read_reply_lines(text)
     return score, verdict, findings, resolutions
+
+
+def unread_findings(text):
+    """Reply lines that look like findings and were not read as one; `round` refuses a reply with any."""
+    _, verdict, findings, _ = parse_reply(text)
+    _, nits, hard, _ = split_sections(text)
+    rest = [line for line in read_reply_lines(text)[2]
+            if not (SCORE.search(line) or SCORE_CONCERN.search(line) or VERDICT.search(line))]
+    unread = [line for line in rest if UNREAD_HEAD.search(line)]
+    if not (unread or findings or nits or hard) and verdict != "APPROVE":
+        unread = [line for line in rest if FINDING_HINT.search(line)]
+    return [line.strip() for line in unread]
+
+
+def undecided_ids(text, known):
+    """Known finding ids that start a line of the reply without a readable answer."""
+    findings, resolutions, rest = read_reply_lines(text)
+    answered = {fid for fid, _, _ in resolutions} | {f["id"] for f in findings}
+    led_by = [m["id"].upper() for m in map(ID_LED.match, rest) if m]
+    return [fid for fid in dict.fromkeys(led_by) if fid in known and fid not in answered]
 
 
 def blocking(f):
@@ -695,18 +819,30 @@ def mark_large(led, fix, number):
                             "credited": fix["credited"], "allowance": fix["allowance"]}
 
 
-def round_meets_bar(led, r):
-    """Each touched concern's score meets that concern's own bar, and any other concern the reviewer
-    scored meets its table bar. Rounds or ledgers without per-concern data use the summary bar."""
+def below_bar(led, r):
+    """[(concern, score, bar)] that hold this round below the bar. Each touched concern is held to its
+    own bar, and any other concern the reviewer scored to its table bar. Rounds or ledgers without
+    per-concern data use the summary bar, under the name "overall"."""
     bars, scores = led.get("concerns") or {}, r.get("scores")
     if not bars or not scores:
-        return r["score"] is not None and r["score"] >= led["bar"]
-    if any(scores.get(c) is None or scores[c] < b for c, b in bars.items()):
-        return False
-    if pilot_phase(led):
-        return True  # Only the pilot's named concerns are scored [CLAIM(pilot-bars)].
-    table = led.get("bar_table") or {}
-    return all(v >= table.get(c, 0) for c, v in scores.items() if c not in bars)
+        return [] if r["score"] is not None and r["score"] >= led["bar"] else [("overall", r["score"], led["bar"])]
+    held = dict(bars)
+    if not pilot_phase(led):  # Only the pilot's named concerns are scored [CLAIM(pilot-bars)].
+        table = led.get("bar_table") or {}
+        held.update({c: table[c] for c in scores if c not in bars and c in table})
+    return [(c, scores.get(c), b) for c, b in held.items() if scores.get(c) is None or scores[c] < b]
+
+
+def round_meets_bar(led, r):
+    return not below_bar(led, r)
+
+
+def bar_summary(led):
+    """"bar 9", or every concern's bar when they differ."""
+    bars = led.get("concerns") or {}
+    if len(set(bars.values())) < 2:
+        return f"bar {led['bar']:g}"
+    return "bars " + ", ".join(f"{c} {b}" for c, b in bars.items())
 
 
 def authors_of(review_round):
@@ -814,13 +950,18 @@ def _next_step(led):
             if v2 and len(t1) >= fable_round(led):
                 if nit_items(led):
                     return "NIT-CULL", "keep at most 2 nits, discard the rest; run `brief`"
-                return "STOP-AGREED", f"tier 1 at {last['score']:g}/10, bar {led['bar']}, nothing blocking"
+                return "STOP-AGREED", f"tier 1 at {last['score']:g}/10, {bar_summary(led)}, nothing blocking"
             reviewer = "fable" if any(split_id(a)[0] == "opus" for r in led["rounds"] for a in authors_of(r)) else "opus"
             if v2:
                 return "ROUND", f"tier 2 round 1 (full diff, fresh {reviewer.title()}); reviewer: {reviewer}"
             return "ROUND", "tier 2 round 1 (full diff, fresh Opus)"
         if len(t1) >= tier1_total_cap(led):
-            return "STOP-STUCK", f"tier 1 hit its {tier1_total_cap(led)}-round cap below the bar"
+            held = [fid for fid, f in led["findings"].items() if blocking(f)]
+            low = ", ".join([f"{c} {score:g} < {bar:g}" for c, score, bar in below_bar(led, last) if score is not None]
+                            + ([f"{', '.join(held[:5])} open" + (f" and {len(held) - 5} more" if len(held) > 5 else "")]
+                               if held else []))
+            return "STOP-STUCK", (f"tier 1 hit its {tier1_total_cap(led)}-round cap below the bar"
+                                  + (f" ({low})" if low else ""))
         if len(t1_now) >= tier1_cap(led) or (pilot_phase(led) and len(t1) == 2 and len(t1_now) == 2):
             return "STEP-BACK", f"{len(t1_now)} rounds below the bar on this approach: ask for a step-back reply, then decide with the user"
         advice = ""
@@ -831,14 +972,14 @@ def _next_step(led):
         return "ROUND", f"tier 1 round {len(t1_now) + 1} (diff-only since {last['sha'][:10]})" + advice
     t2 = [r for r in rounds if r["tier"] == 2]
     if passed:
-        return "STOP-AGREED", f"tier 2 at {last['score']:g}/10, bar {led['bar']}, nothing blocking"
+        return "STOP-AGREED", f"tier 2 at {last['score']:g}/10, {bar_summary(led)}, nothing blocking"
     if len(t2) >= TIER2_CAP:
         return "STOP-STUCK", "tier 2 re-review used; show both sides to the user"
     return "ROUND", f"tier 2 re-review (diff-only since {last['sha'][:10]})" + (f"; reviewer: {last['reviewer']}" + (f"+{last['reviewer_bundle']}" if last.get("reviewer_bundle") else "") if v2 else "")
 
 
 def next_id(led):
-    n = [int(k[1:]) for k in led["findings"]]
+    n = [int(k[1:]) for k in led["findings"] if re.fullmatch(r"S\d+", k)]
     return f"S{max(n) + 1 if n else 1}"
 
 
@@ -1241,6 +1382,23 @@ def bar_arg(text):
     return n
 
 
+def read_concern_bars(value):
+    """[(concern, bar)] from --bars: a JSON object, or the path of a file holding one. Raises Refusal."""
+    try:
+        bars = json.loads(value if value.lstrip().startswith("{") else Path(value).read_text())
+    except (OSError, ValueError) as error:
+        raise Refusal(f"--bars needs a JSON object of concern bars, or a file holding one: {error}")
+    if not isinstance(bars, dict) or not bars:
+        raise Refusal("--bars needs a nonempty JSON object such as {\"legibility\": 7, \"security\": 9}")
+    unknown = [c for c in bars if c not in CONCERNS]
+    if unknown:
+        raise Refusal(f"--bars names unknown concern {unknown[0]!r}; use one of: " + ", ".join(CONCERNS))
+    for concern, bar in bars.items():
+        if not valid_bar(bar):
+            raise Refusal(f"--bars gives {concern} {bar!r}; a bar is an integer 6..10")
+    return list(bars.items())
+
+
 def owner_floors(research, changed):
     """[(bar, reason, glob)] for owner entries in <research>/review/bars.json matching a changed path."""
     f = Path(research) / "review" / "bars.json"
@@ -1290,12 +1448,15 @@ def residual_evidence(repo, changed):
     return out or ["residual: no component matches the changed paths"]
 
 
-def suggest_bar(a, ledger_path, table, shape, stage, research, why_security):
+def suggest_bar(a, ledger_path, table, shape, stage, research, why_security, named=()):
     """(suggested bar, reasons, owner floor, residual lines, {concern: bar} the diff touches).
-    Each touched concern keeps its own bar; the suggested bar is their highest, as a summary."""
+    Each touched concern keeps its own bar; the suggested bar is their highest, as a summary.
+    `named` concerns are touched too, and stand in for the default category when none is given."""
     cats = a.category or []
-    touched = {c: table[c] for c in touched_concerns(cats)}
-    reasons = [f"categories: {', '.join(cats)}" if cats else "no category given (logic)"]
+    names = touched_concerns(cats) if cats or not named else []
+    touched = {c: table[c] for c in dict.fromkeys([*names, *named])}
+    reasons = [f"categories: {', '.join(cats)}" if cats else
+               "no category given (concerns named at init)" if named else "no category given (logic)"]
     reasons += [f"{c}: {bar} ({why_security if c == 'security' else f'{shape}/{stage}'})" for c, bar in touched.items()]
     changed = changed_paths(a.repo, a.base, a.paths)
     floors, resid = [], residual_evidence(a.repo, changed or [])
@@ -1494,15 +1655,22 @@ def resolve_threat(a, research):
 
 
 def cmd_init(a):
-    bars = a.bar or []
+    try:
+        bars = (a.bar or []) + (read_concern_bars(a.bars) if a.bars is not None else [])
+    except Refusal as e:
+        sys.exit(_refuse(str(e)))
     named = [b for b in bars if isinstance(b, tuple)]
     if named:
-        if not a.pilot or len(named) != len(bars) or not (a.bars_agreed or "").strip():
-            sys.exit(_refuse("named --bar concern=N needs --pilot and --bars-agreed; do not mix with numeric --bar"))
+        if len(named) != len(bars):
+            sys.exit(_refuse("do not mix named bars (--bar concern=N, --bars) with a numeric --bar"))
+        if a.pilot and not (a.bars_agreed or "").strip():
+            sys.exit(_refuse("a pilot's named bars need --bars-agreed"))
         if len(dict(named)) != len(named):
-            sys.exit(_refuse("name each pilot bar concern once"))
-    elif len(bars) > 1 or (a.pilot and bars) or a.bars_agreed:
-        sys.exit(_refuse("pilots use named --bar concern=N with --bars-agreed; normal mode uses one numeric --bar"))
+            sys.exit(_refuse("name each concern's bar once"))
+    elif len(bars) > 1 or (a.pilot and bars):
+        sys.exit(_refuse("give one numeric --bar, or named bars (--bar concern=N, --bars); pilots take only named bars"))
+    if a.bars_agreed and not (a.pilot and named):
+        sys.exit(_refuse("--bars-agreed records the agreement to a pilot's named bars"))
     if a.touches_data and not a.pilot:
         sys.exit(_refuse("--touches-data is a pilot default selector"))
     a.bar = None if named or not bars else bars[0]
@@ -1539,7 +1707,8 @@ def cmd_init(a):
             reasons.append("For stored writes, schema/migrations, notifications or other outward messages, pass --touches-data.")
         st["notes"] = ["pilot: region shape/stage rules and bars.json are untouched"]
     else:
-        suggested, reasons, floor, resid, touched = suggest_bar(a, a.ledger, table, shape, stage, research, why)
+        suggested, reasons, floor, resid, touched = suggest_bar(
+            a, a.ledger, table, shape, stage, research, why, named=dict(named))
     reasons = st["notes"] + reasons
     bar, capped, granted = suggested, [], {c for c, b in touched.items() if b >= 10}  # B2: peak or owner floor, per concern
     if a.bar is not None:
@@ -1548,6 +1717,12 @@ def cmd_init(a):
             touched = {c: 10 if c in granted else 9 for c in touched}
         else:
             touched = {c: a.bar for c in touched}
+        bar = max(touched.values())
+    unreasoned = []
+    if named and not a.pilot:
+        unreasoned = ([f"{c} {n} < {touched[c]}" for c, n in named if n < touched[c]]
+                      + [f"{c} 10 has no peak or owner floor" for c, n in named if n >= 10 and c not in granted])
+        touched.update(named)
         bar = max(touched.values())
     print(f"Shape: {shape} ({st['shape_src']})")
     print(f"Stage: {stage} ({st['stage_src']})")
@@ -1560,6 +1735,10 @@ def cmd_init(a):
     print(f"Suggested bar: {suggested} (summary: the highest touched concern; each is judged against its own)")
     for r in reasons + resid:
         print(f"  {r}")
+    if named:
+        print("Concern bars: " + ", ".join(f"{c} {b}" for c, b in touched.items()))
+    if unreasoned and not a.bar_reason:
+        sys.exit(_bar_refusal("named bars differ from the suggestion: " + ", ".join(unreasoned)))
     if a.bar is not None and not a.bar_reason:
         if a.bar < suggested:
             sys.exit(_bar_refusal(f"--bar {a.bar:g} is below the suggested {suggested}"))
@@ -1576,6 +1755,8 @@ def cmd_init(a):
            "owner_floor": floor, "phase": 0,
            "paths": a.paths or [], "approach": 1, "checkpoint": False, "rounds": [], "findings": {},
            "nit_stash": [], "hardening_stash": [], "contracts": a.contract or []}
+    if named and not a.pilot:
+        led["bars_named"] = dict(named)
     if a.pilot:
         led.update(pilot=True, touches_data=touches_data)
         if named:
@@ -2016,6 +2197,13 @@ def cmd_round(a):
                                  + ("; " + fix_note(fix) if fix and fix["large"] else "")))
     text = Path(a.reply).read_text()
     score, verdict, findings, resolutions = parse_reply(text)
+    unread = unread_findings(text)
+    if unread:
+        sys.exit(_refuse(f"{len(unread)} line(s) of the reply look like findings but cannot be read; nothing was "
+                         "recorded:\n" + "\n".join("  > " + line for line in unread)
+                         + "\nPut each on one line as `S1 [blocker|should|nit] [needed for bar: yes|no] <file>:<line> "
+                           "<claim>` and record the round again"))
+    undecided = undecided_ids(text, led["findings"])
     _, nits, hard, fixups = split_sections(text)
     per, plain = parse_scores(text)
     if score is None:
@@ -2081,8 +2269,8 @@ def cmd_round(a):
     repeats = []
     for nf in findings:
         fid = nf["id"]
-        if fid in led["findings"]:
-            fid = next_id(led)  # reviewer reused an id: keep ids stable
+        if fid in led["findings"] or fid.startswith("N"):
+            fid = next_id(led)  # a reused id, or one that would name a nit stash item: keep ids stable
         # Re-raising something the author already declined or disputed is a repeat.
         # A new instance of a fixed class is a missed instance: keep it open.
         old = [f for f in led["findings"].values() if same_spot(nf, f)]
@@ -2119,6 +2307,9 @@ def cmd_round(a):
     print(f"round {n} (tier {a.tier}, {a.reviewer}): score {score:g}/10, {len(findings)} new, "
           f"{len(resolutions)} resolutions" + (f"; closed as repeats: {', '.join(repeats)}" if repeats else "")
           + (f"; stashed {len(nits)} nits, {len(hard)} hardening" if nits or hard else ""))
+    if undecided:
+        print("note: " + ", ".join(f"{fid} (stays {led['findings'][fid]['status']})" for fid in undecided)
+              + " discussed without an answer this tool reads; if settled, use `outcome <id> resolved`")
     if fix and fix["large"]:
         print("warning: " + fix_note(fix) + " (accepted: the budget is a soft cap, references/review.md)")
     if led.get("schema") == 2 and a.model and a.model.strip().lower() != executed_model:
@@ -2335,7 +2526,7 @@ def cmd_provenance(a):
                   else f"{r['score']:g}/10")
         lines.append(f"- Review round {r['n']}" + (" (tier 2)" if r["tier"] == 2 else "")
                      + f": {reviewed(r)} on `{r['sha'][:10]}`. Verdict {r.get('verdict') or 'not recorded'}; "
-                     + f"scores {scores} (bar {led['bar']:g}).")
+                     + f"scores {scores} ({bar_summary(led)}).")
     print("<details>\n<summary>Provenance</summary>\n\n<!-- Drafted by review-ledger provenance. Add the owner's "
           "decisions, what each round changed and the findings that apply here; check each fix round's "
           "models against the run records. -->\n\nRounds:\n\n" + "\n".join(lines) + "\n\n</details>")
@@ -2393,7 +2584,8 @@ def cmd_hardening(a):
     table = concern_bars(shape, phase, led.get("threat_facts"))
     names = list(led.get("concerns") or touched_concerns(led.get("categories")))
     floor = led.get("owner_floor", 0)
-    concerns = {c: max(table[c], floor) for c in names}
+    named = led.get("bars_named", {})
+    concerns = {c: max(table[c], floor, named.get(c, 0)) for c in names}
     bar = max(concerns.values())
     led.setdefault("phases", []).append({"phase": led.get("phase", 0), "bar": led["bar"],
                                          "checkpoint": led["checkpoint"], "approach": led["approach"]})
@@ -2441,7 +2633,8 @@ def main(argv=None):
     i = sub.add_parser("init")
     i.add_argument("--repo", required=True)
     i.add_argument("--base", required=True)
-    i.add_argument("--bar", type=bar_arg, action="append", help="normal: integer 6..10; pilot: repeat concern=N")
+    i.add_argument("--bar", type=bar_arg, action="append", help="integer 6..10 for every touched concern, or repeat concern=N (the only form a pilot takes)")
+    i.add_argument("--bars", help="each concern's own bar: a JSON object {\"legibility\": 7, ..} or a file holding one")
     i.add_argument("--pilot", action="store_true", help="pilot bars, round-2 Fable, owner-build gate; no region recording")
     i.add_argument("--bars-agreed", help="owner quote or note agreeing the pilot's named bars before it starts")
     i.add_argument("--touches-data", action="store_true", help="pilot writes stored data, changes schema or migrations, or sends notifications or other outward messages")
