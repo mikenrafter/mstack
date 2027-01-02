@@ -41,7 +41,8 @@ Reply format (the brief asks for it):
 
 Also read: an id of any letter (T1, F3); a finding in bold, as a list item, or as a heading such as
 `### S1 [major] needed for bar: yes - claim` with its location and `Smallest fix:` in the lines below;
-`R7-2: <file>:<line>: claim; needed for bar: yes|no`; Markdown links as locations; and a bare `S1 closed.`.
+`R7-2: <file>:<line>: claim; needed for bar: yes|no`; Markdown links as locations; and `S1 closed.`, which like
+`S1 resolved.` counts only when nothing else is in that sentence.
 major counts as should; minor as should when needed for the bar, else nit. `round` exits 2, quotes the
 lines and records nothing when a line looks like a finding and has none of these forms.
 
@@ -345,8 +346,11 @@ LOCATION_END = re.compile(r"[:.]?(?:\s+|$)")
 LOCATION_LINE = re.compile(r"^\s*(?:Locations?:\s*|(?=`[\w./-]+:\d|\[[^\]]*\]\([^()\s:]+:\d+\)))", re.I)
 WORKTREE_ROOT = re.compile(r"^/.*?/(?:\.t3/worktrees/[^/]+/[^/]+|[^/]+\.worktrees/[^/]+)/")
 FIX_LINE = re.compile(r"(?:^\s*Fix|Smallest fix):\s*(?P<fix>.+)", re.I)
+# "S1 closed." or "S1 resolved." settles a finding only as a whole sentence; later sentences are evidence.
 RESOLUTION = re.compile(LINE_LEAD + rf"(?P<id>{FINDING_ID})(?:\*\*)?:?(?:\*\*)?\s+"
-                        r"(?P<st>resolved\b|still open\b|closed(?=[.*]*\s*$))[.:;]?\s*(?P<why>.*)$", re.I)
+                        r"(?:(?P<st>still open)\b:?|(?P<settled>resolved|closed)(?:\*\*)?(?:\.(?:\*\*)?(?=\s|$)|(?=\s*$)))"
+                        r"\s*(?P<why>.*)$", re.I)
+EVIDENCE_HEADING = re.compile(r"^\s*#{1,6}\s.*\b(?:files read|evidence|validation)\b", re.I)
 # Lines that look like a finding although no form above reads them. Only what starts the line counts: a
 # sentence may mention a severity, a location or the "needed for bar" marker.
 ANY_LEAD = r"^\s*(?:#{1,6}\s+|[-*\u2022]\s+|\d+[.)]\s+)?(?:\*\*)?"
@@ -656,28 +660,28 @@ def add_detail(finding, body):
 def read_reply_lines(text):
     """(findings, resolutions, rest): rest holds (line, is_detail) for every other line outside the stashes.
     A detail line lies under a finding written as a heading, or gives the place (a location line or a list)
-    of a finding that names none itself."""
+    of a finding that names none itself, or is a list item under a heading such as Validation or Evidence."""
     findings, resolutions, rest, bodies = [], [], [], []
-    body, under_heading = None, False
+    body, under_heading, in_evidence = None, False, False
     for line in split_stashes(text)[0]:
         r = RESOLUTION.match(line)
         f = None if r else parse_finding(line)
         if r:
-            state = "still open" if r["st"].lower() == "still open" else "resolved"
-            resolutions.append((r["id"].upper(), state, r["why"].strip(" *.")))
+            resolutions.append((r["id"].upper(), "resolved" if r["settled"] else "still open", r["why"].strip()))
             body = None
         elif f:
             findings.append(f)
-            body, under_heading = [], line.lstrip().startswith("#")
+            body, under_heading, in_evidence = [], line.lstrip().startswith("#"), False
             bodies.append(body)
         elif SCORE.search(line) or SCORE_CONCERN.search(line) or VERDICT.search(line):
             body = None
         else:
             if re.match(r"\s*#{1,6}\s", line):
-                body = None
+                body, in_evidence = None, bool(EVIDENCE_HEADING.match(line))
             is_location = (body is not None and not findings[-1]["where"]
                            and bool(BULLET.match(line) or (LOCATION_LINE.match(line) and not any(map(str.strip, body)))))
-            rest.append((line, body is not None and (under_heading or is_location)))
+            rest.append((line, body is not None and (under_heading or is_location)
+                         or in_evidence and bool(BULLET.match(line))))
             if body is not None:
                 body.append(line)
     for finding, lines in zip(findings, bodies):
@@ -709,7 +713,7 @@ def unread_findings(text, known=()):
 
     lines = [line for line, is_detail in rest if unread(line, is_detail)]
     if not (lines or findings or nits or hard) and verdict != "APPROVE":
-        lines = [line for line, _ in rest if FINDING_HINT.search(line)]
+        lines = [line for line, is_detail in rest if not is_detail and FINDING_HINT.search(line)]
     return [line.strip() for line in lines]
 
 

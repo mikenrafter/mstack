@@ -129,8 +129,9 @@ HARDENING-STASH:
 **Later rounds.** Send the round-1 brief, the ledger, `git diff
 <last-reviewed-sha>`, and the open ids. Tell the reviewer: mark each open id
 `resolved` or `still open: <reason>`; raise new findings only on the new diff
-or with new evidence. A bare `S1 closed.` also resolves; with anything after it, it does
-not. `round` names such ids in a note, and you settle them with `outcome`.
+or with new evidence. `S1 resolved.` or `S1 closed.` settles a finding when nothing else is in
+that sentence; evidence goes in the next one. Anything more in the same sentence ("closed once the
+test runs", "resolved: in the code") leaves it open. `round` names such ids in a note, and you settle them with `outcome`.
 
 **Tier 2 brief.** The round-1 brief plus the full ledger with outcomes, and:
 "Tier 1 reached <score>. Do not re-raise ledger items. Look for what tier 1

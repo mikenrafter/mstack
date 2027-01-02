@@ -159,20 +159,37 @@ The second writer wins after a reset.
 class ReviewRoundOne(unittest.TestCase):
     """Sol's findings R1-1 to R1-4 on the first version of this parser."""
 
-    def test_only_a_bare_closed_resolves(self):
-        # why: exceeds budget for false closure (R1-1): "closed (pending device validation)" closed a blocking finding without a note.
-        # catches: reading any text after "closed" as an explanation, in brackets or in a second sentence
-        for answer, status in (("S1 closed.", "resolved"), ("- **S1** closed", "resolved"),
-                               ("S1 closed (pending device validation).", "open"),
-                               ("S1 closed. Pending device validation.", "open"),
-                               ("S1: Closed: in the code, unproved", "open")):
-            with self.subTest(answer):
-                L = ledger(self)
-                L.rnd_ok("s1", f"SCORE: 6/10\nVERDICT: CHANGES\n{BUG}")
-                code, out, err = L.rnd("s2", f"SCORE: 9/10\nVERDICT: APPROVE\n{answer}")
-                self.assertEqual(code, 0, err)
-                self.assertEqual(L.data()["findings"]["S1"]["status"], status)
-                self.assertEqual("note: S1 (stays open)" in out, status == "open")
+    def test_closed_and_resolved_settle_a_finding_only_as_a_whole_sentence(self):
+        # why: exceeds budget for false closure (R1-1): "closed (pending device validation)" closed a blocking
+        #      finding without a note. Later sentences are evidence; the same sentence may take the answer back.
+        # catches: one rule for "closed" and another for "resolved", a file name's dot read as the sentence end,
+        #      or a qualification missed because it is not on a list of words
+        for word in ("closed", "resolved", "Closed"):
+            for answer, status in ((f"S1 {word}", "resolved"), (f"S1 {word}.", "resolved"),
+                                   (f"- **S1:** {word}.", "resolved"), (f"**S1 {word}.**", "resolved"),
+                                   (f"- **S1** {word}. `MicSource.kt:60` reads again (pending a device run).", "resolved"),
+                                   (f"S1 {word} (pending device validation)", "open"),
+                                   (f"S1 {word} (pending device validation).", "open"),
+                                   (f"S1 {word} once the test runs.", "open"),
+                                   (f"S1 {word}, except for b.dart.", "open"),
+                                   (f"S1 {word}: in the code, unproved.", "open"),
+                                   (f"S1 partly {word}.", "open")):
+                with self.subTest(answer):
+                    L = ledger(self)
+                    L.rnd_ok("s1", f"SCORE: 6/10\nVERDICT: CHANGES\n{BUG}")
+                    code, out, err = L.rnd("s2", f"SCORE: 9/10\nVERDICT: APPROVE\n{answer}")
+                    self.assertEqual(code, 0, err)
+                    self.assertEqual(L.data()["findings"]["S1"]["status"], status)
+                    self.assertEqual("note: S1 (stays open)" in out, status == "open")
+
+    def test_files_listed_as_evidence_are_not_findings(self):
+        # why: exceeds budget for false refusals: layer 8d lists the files it read under "VALIDATION".
+        # catches: an evidence section that also hides a blocker, or that never ends at the next heading
+        listed = "- `b.py:4-90` and `c.py:7`;\n"
+        for heading in ("## VALIDATION", "### Files read", "## Validation and evidence"):
+            self.assertEqual(rl.unread_findings(f"VERDICT: CHANGES\n{heading}\n\n{listed}"), [])
+        self.assertEqual(rl.unread_findings(f"## Evidence\n{listed}- Blocker: b.py:4 loses data\n## Other\n{listed}"),
+                         ["- Blocker: b.py:4 loses data", listed.strip()])
 
     def test_unread_findings_are_told_from_prose_line_by_line(self):
         # why: exceeds budget for telling findings from prose: R1-2 lost a blocker beside a readable nit; R1-3 refused a sentence that quotes the marker.
