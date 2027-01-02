@@ -39,7 +39,10 @@ class WorkqCase(unittest.TestCase):
 
     def hook(self, prompt="Please build the queue " * 10, event="UserPromptSubmit", raw=None, **fields):
         payload = {"session_id": "pilot", "hook_event_name": event, "prompt": prompt, **fields}
-        result = subprocess.run([sys.executable, "-I", str(BIN / "workq-hook")], env=self.env,
+        runner = subprocess.run if self._testMethodName in {
+            "test_owner_capture_private_and_cli_parity", "test_fragile_input_fails_open",
+        } else run_cli
+        result = runner([sys.executable, "-I", str(BIN / "workq-hook")], env=self.env,
                                 input=json.dumps(payload) if raw is None else raw,
                                 text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)

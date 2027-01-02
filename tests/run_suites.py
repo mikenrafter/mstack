@@ -81,7 +81,7 @@ def main(directories):
     jobs.sort(key=lambda job: MODULE_SECONDS.get(job[1],
               (Path(job[0]) / job[1]).stat().st_size / 10_000)
               if "*" not in job[1] else 0, reverse=True)
-    workers = min(6, len(jobs)) or 1
+    workers = min(4, len(jobs)) or 1
     ids, failures = [], []
     timings = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
