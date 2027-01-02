@@ -4,6 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tests"))
+from cli_support import run_cli
+
 SCRIPT = Path(__file__).resolve().parents[1] / "ui-brief-check"
 
 GOOD = """# Brief
@@ -22,7 +25,8 @@ Screenshot pairs (mock-up | build) in shots/.
 def run(text):
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as f:
         f.write(text)
-    r = subprocess.run([sys.executable, "-I", str(SCRIPT), f.name], capture_output=True, text=True)
+    runner = subprocess.run if text == GOOD else run_cli
+    r = runner([sys.executable, "-I", str(SCRIPT), f.name], capture_output=True, text=True)
     return r.returncode, r.stdout
 
 

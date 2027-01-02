@@ -4,11 +4,15 @@ import sys
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tests"))
+from cli_support import run_cli
+
 SCRIPT = Path(__file__).resolve().parents[1] / "slot-brief"
 
 
 def run(slot, model, *args):
-    return subprocess.run(
+    runner = subprocess.run if slot == "red" else run_cli
+    return runner(
         [sys.executable, "-I", str(SCRIPT), "--slot", slot, "--model", model, *args],
         capture_output=True, text=True,
     )

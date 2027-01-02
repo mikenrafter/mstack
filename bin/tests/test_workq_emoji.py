@@ -12,6 +12,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests"))
+from cli_support import run_cli
+
 SCRIPT = Path(__file__).resolve().parents[1] / "workq"
 JAVASCRIPT = shutil.which("node") or shutil.which("bun")
 
@@ -24,7 +27,8 @@ class WorkqEmoji(unittest.TestCase):
         self.env.update(XDG_STATE_HOME=str(self.root), WORKQ_SESSION="emoji-test")
 
     def cli(self, *args, code=0):
-        result = subprocess.run([sys.executable, "-IS", str(SCRIPT), *args],
+        runner = subprocess.run if self._testMethodName == "test_absent_emoji_keeps_legacy_output_and_json" else run_cli
+        result = runner([sys.executable, "-IS", str(SCRIPT), *args],
                                 env=self.env, text=True, capture_output=True, timeout=5)
         self.assertEqual(result.returncode, code, result.stderr)
         return result

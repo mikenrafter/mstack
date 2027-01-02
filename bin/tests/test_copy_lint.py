@@ -9,6 +9,12 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests"))
+from cli_support import load_script, run_cli
+from vale_fixture import ValeFixture
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "bin" / "copy-lint"
@@ -67,7 +73,45 @@ def rhythm_sample(first_length, second_length):
 
 
 class CopyLint(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.vale = ValeFixture()
+        # Metric, Markdown and glossary cases do not assert on Vale findings.
+        # Reuse one real blank-draft engine fixture for those cases; the Vale
+        # routing and placement cases below still exercise their own inputs.
+        cls.metric_vale = ValeFixture(source=b"\n")
+
+    @classmethod
+    def tearDownClass(cls):
+        if os.environ.get("MSTACK_TEST_PROFILE"):
+            print(f"Vale source cache: {cls.vale.calls} calls, {cls.vale.hits} cache hits; "
+                  f"metric fixture: {cls.metric_vale.calls} calls, {cls.metric_vale.hits} cache hits")
+        super().tearDownClass()
+
     def setUp(self):
+        metric_tests = {
+            "test_sentence_bounds_include_five_and_forty_words",
+            "test_paragraph_bounds_include_twelve_and_two_hundred_words",
+            "test_punctuation_bounds_count_three_hyphens_and_any_semicolon",
+            "test_supplied_versioned_bounds_allow_both_exact_punctuation_edges",
+            "test_burstiness_uses_population_cv_and_inclusive_edges",
+            "test_markdown_nonprose_cannot_change_counts_or_sample_eligibility",
+            "test_context_depends_on_the_audience_and_records_first_use",
+            "test_figurative_spans_are_inventory_for_a_reader",
+            "test_report_identifies_source_and_routes_unicode_byte_spans",
+            "test_omitting_bounds_uses_the_shipped_untuned_defaults",
+            "test_fenced_code_inside_a_quote_or_list_item_is_not_prose",
+            "test_an_html_comment_masks_only_its_own_range",
+            "test_punctuation_after_a_bare_url_or_path_still_ends_the_sentence",
+            "test_a_period_before_a_lowercase_word_ends_a_sentence_unless_it_is_an_abbreviation",
+            "test_an_acronym_is_defined_by_the_words_that_spell_it_beside_it",
+            "test_an_acronym_cannot_borrow_words_from_an_earlier_sentence_or_paragraph",
+            "test_a_task_list_checkbox_is_not_prose_and_does_not_move_the_item_width",
+            "test_an_acronym_expansion_stays_inside_one_list_item_or_paragraph",
+        }
+        engine = self.metric_vale if self._testMethodName in metric_tests else self.vale
+        self.enterContext(mock.patch.object(load_script(ROOT / "bin/copy_lint.py"), "subprocess", engine))
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
@@ -84,7 +128,11 @@ class CopyLint(unittest.TestCase):
         if bounds is not None:
             command[1:1] = ["--bounds", str(bounds)]
         self.assertTrue(SCRIPT.is_file(), f"Expected copy-lint at {SCRIPT}")
-        return subprocess.run(
+        runner = subprocess.run if self._testMethodName in {
+            "test_vale_runs_and_routes_its_matches_to_each_skill",
+            "test_missing_explicit_bounds_fails_with_the_path_in_stderr",
+        } else run_cli
+        return runner(
             command, cwd=self.directory, env=env, capture_output=True,
             text=True, encoding="utf-8", timeout=15,
         )

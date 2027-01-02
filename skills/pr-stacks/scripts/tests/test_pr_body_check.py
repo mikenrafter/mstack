@@ -2,6 +2,10 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tests"))
+from cli_support import run_cli
 
 SCRIPT = Path(__file__).resolve().parents[1] / "pr-body-check"
 HINT = "<details><summary>Hint</summary>Read the parser.</details>"
@@ -58,7 +62,8 @@ class PrBodyCheckTests(unittest.TestCase):
                 project_file = root / name
                 project_file.parent.mkdir(parents=True, exist_ok=True)
                 project_file.write_text(content)
-            result = subprocess.run(
+            runner = subprocess.run if self._testMethodName == "test_complete_body" else run_cli
+            result = runner(
                 [str(SCRIPT), str(path), "--repo", directory, *flags],
                 capture_output=True, text=True, check=False,
             )

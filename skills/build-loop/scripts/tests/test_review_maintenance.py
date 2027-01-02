@@ -12,6 +12,9 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tests"))
+from cli_support import run_cli
+
 from test_review_dialogue import FOCUS
 
 SCRIPT = Path(__file__).resolve().parents[3] / "adaptive-hardening" / "scripts" / "review-maintenance"
@@ -32,7 +35,11 @@ class Maintenance(unittest.TestCase):
         self.env = dict(os.environ)
 
     def call(self, *args, now=START, project=None):
-        return subprocess.run([sys.executable, "-I", str(SCRIPT), "--state-dir", str(self.state),
+        runner = subprocess.run if self._testMethodName in {
+            "test_parallel_context_and_completions_preserve_each_update",
+            "test_corrupt_state_is_unavailable_instead_of_fresh_due",
+        } else run_cli
+        return runner([sys.executable, "-I", str(SCRIPT), "--state-dir", str(self.state),
             "--now", now, *args, "--project", str(project or self.project)],
             capture_output=True, text=True, env=self.env)
 

@@ -9,9 +9,14 @@ root=$(git rev-parse --show-toplevel)
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY \
   GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
 # The suites call these tools; without them they fail deep in a traceback (retro 2026-12-18, after 1bd6b44).
-for tool in checkset pattern-core; do
+for tool in checkset pattern-core node; do
   command -v "$tool" >/dev/null || {
-    echo "pre-push: $tool is not on PATH; run 'nix-scout switch checkset pattern-core'. Push blocked." >&2; exit 1; }
+    if [ "$tool" = node ]; then
+      echo "pre-push: node is not on PATH; install Node.js before pushing. Push blocked." >&2
+    else
+      echo "pre-push: $tool is not on PATH; run 'nix-scout switch checkset pattern-core'. Push blocked." >&2
+    fi
+    exit 1; }
 done
 # A skill points to each reference in one short sentence instead of summarizing it (owner Q-22,
 # 2026-12-19). Only blocks this push adds are checked; existing pointers are fixed as they are edited.
@@ -32,10 +37,6 @@ for m in json.load(sys.stdin)["matches"]:
     echo "pre-push: a broad error handler returns pass or fail; report inconclusive with the reason. Push blocked" >&2; exit 1; }
 fi
 dirs=${MSTACK_PREPUSH_TEST_DIRS:-"skills/build-loop/scripts/tests skills/pr-stacks/scripts/tests skills/capable-hosts/scripts/tests bin/tests"}
-for d in $dirs; do
-  if ! (cd "$root" && python3 -I -m unittest discover -s "$d" >/tmp/mstack-prepush.$$ 2>&1); then
-    tail -25 /tmp/mstack-prepush.$$ >&2; rm -f /tmp/mstack-prepush.$$
-    echo "pre-push: tests in $d failed; push blocked" >&2; exit 1
-  fi
-done
-rm -f /tmp/mstack-prepush.$$; echo "pre-push: mstack tests pass" >&2
+runner="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/tests/run_suites.py"
+(cd "$root" && python3 -I "$runner" $dirs) || exit 1
+echo "pre-push: mstack tests pass" >&2

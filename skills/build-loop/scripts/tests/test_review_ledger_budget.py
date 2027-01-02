@@ -8,6 +8,8 @@ Run: python3 -I -m unittest discover -s scripts/tests
 """
 import json
 import os
+import shutil
+import tempfile
 import subprocess
 import unittest
 from pathlib import Path
@@ -25,6 +27,27 @@ class NoPanel(unittest.TestCase):
 
 
 class Budget(NoPanel):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        temporary = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temporary.cleanup)
+        cls.seed = Path(temporary.name) / "repo"
+        cls.seed.mkdir()
+        def git_seed(*args):
+            return subprocess.run(["git", "-C", str(cls.seed), *args], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+        git_seed("init", "-q")
+        git_seed("config", "user.email", "t@example.invalid")
+        git_seed("config", "user.name", "t")
+        git_seed("config", "gc.auto", "0")
+        git_seed("config", "maintenance.auto", "false")
+        (cls.seed / "lib").mkdir()
+        (cls.seed / "lib/a.dart").write_text("final x = 1;\n" * 10)
+        git_seed("add", "-A")
+        git_seed("commit", "-qm", "grow 10")
+        cls.seed_sha = git_seed("rev-parse", "HEAD")
+
     def setUp(self):
         super().setUp()
         self.make()
@@ -33,14 +56,9 @@ class Budget(NoPanel):
         self.ledger = V2(self, bar=None, extra=("--pilot",)) if pilot else V2(self)
         self.ledger.focus()
         self.repo = Path(self.ledger.dir.name) / "repo"
-        self.repo.mkdir()
-        self.git("init", "-q")
-        self.git("config", "user.email", "t@example.invalid")
-        self.git("config", "user.name", "t")
-        self.git("config", "gc.auto", "0")
-        self.git("config", "maintenance.auto", "false")
-        self.lines = 0
-        self.sha1 = self.grow(10)
+        shutil.copytree(self.seed, self.repo)
+        self.lines = 10
+        self.sha1 = self.seed_sha
         data = self.ledger.data()
         data["repo"] = str(self.repo)
         Path(self.ledger.path).write_text(json.dumps(data, indent=1) + "\n")

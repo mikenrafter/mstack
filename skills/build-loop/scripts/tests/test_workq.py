@@ -9,6 +9,9 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tests"))
+from cli_support import run_cli
 from unittest.mock import patch
 
 BIN = Path(__file__).resolve().parents[4] / "bin"
@@ -26,7 +29,10 @@ class WorkqCase(unittest.TestCase):
         self.queue = self.home / "state/workq/pilot"
 
     def cli(self, *args, code=0, env=None):
-        result = subprocess.run([sys.executable, "-I", str(BIN / "workq"), *args],
+        runner = subprocess.run if self._testMethodName in {
+            "test_session_precedence_and_validation", "test_unreadable_state_exit_one",
+        } else run_cli
+        result = runner([sys.executable, "-I", str(BIN / "workq"), *args],
                                 env=env or self.env, text=True, capture_output=True)
         self.assertEqual(result.returncode, code, result.stderr)
         return result.stdout

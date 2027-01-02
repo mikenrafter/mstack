@@ -4,6 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tests"))
+from cli_support import run_cli
+
 SCRIPT = Path(__file__).resolve().parents[1] / "dequirk-check"
 REFERENCES = SCRIPT.parents[1] / "references"
 MAP = "mstack.research/unified-fields/sol-behaviour-map.md"
@@ -99,7 +102,8 @@ def run(brief, *options, model="sol", role="green", checklist=None, script=SCRIP
             checklist_path = Path(directory) / "run-dequirk.md"
             checklist_path.write_text(checklist, encoding="utf-8")
             command.extend(("--checklist", str(checklist_path)))
-        return subprocess.run([*command, *options], capture_output=True, text=True)
+        runner = subprocess.run if brief is None else run_cli
+        return runner([*command, *options], capture_output=True, text=True)
 
 
 class DequirkCheck(unittest.TestCase):

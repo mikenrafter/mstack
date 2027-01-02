@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 from unittest import mock
@@ -213,6 +214,20 @@ def git(repo, *args):
 
 
 class RepoCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        temporary = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temporary.cleanup)
+        cls.seed = Path(temporary.name) / "proj"
+        cls.seed.mkdir()
+        git(cls.seed, "init", "-q")
+        (cls.seed / "keep.txt").write_text("x")
+        git(cls.seed, "add", ".")
+        git(cls.seed, "commit", "-qm", "base")
+        cls.base = subprocess.run(["git", "-C", str(cls.seed), "rev-parse", "HEAD"],
+                                  capture_output=True, text=True).stdout.strip()
+
     """A temp git repo with a sibling research dir; init() drives `review-ledger init`."""
 
     def setUp(self):
@@ -220,13 +235,7 @@ class RepoCase(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.repo = self.root / "proj"
-        self.repo.mkdir()
-        git(self.repo, "init", "-q")
-        (self.repo / "keep.txt").write_text("x")
-        git(self.repo, "add", ".")
-        git(self.repo, "commit", "-qm", "base")
-        self.base = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "HEAD"],
-                                   capture_output=True, text=True).stdout.strip()
+        shutil.copytree(self.seed, self.repo)
         self.research = self.root / "proj.research"
         self.research.mkdir()
         self.n = 0

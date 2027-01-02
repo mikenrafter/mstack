@@ -1,0 +1,79 @@
+"""Run Python CLI logic without paying for a new interpreter for every assertion.
+
+Use subprocess.run for process isolation, concurrent calls, signals and launcher
+coverage. This driver deliberately supports only captured, synchronous calls.
+"""
+import contextlib
+import functools
+import importlib.machinery
+import importlib.util
+import io
+import os
+from pathlib import Path
+import subprocess
+import sys
+from unittest import mock
+
+
+@functools.lru_cache(maxsize=None)
+def load_script(path):
+    path = Path(path).resolve()
+    name = "_cli_test_" + path.name.replace("-", "_").replace(".", "_")
+    loader = importlib.machinery.SourceFileLoader(name, str(path))
+    spec = importlib.util.spec_from_loader(name, loader)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    loader.exec_module(module)
+    return module
+
+
+def run_cli(command, *, env=None, cwd=None, input=None, text=False,
+            encoding=None, capture_output=True, check=False, timeout=None):
+    """Capture main's streams and SystemExit using subprocess.CompletedProcess.
+
+    main() reads the patched sys.argv. The one older main taking the complete
+    argv vector is selected explicitly for ui-brief-check below.
+    Timeout-sensitive tests must use a real process, where a deadline is enforceable.
+    """
+    args = list(map(str, command))
+    if args[0] == sys.executable or Path(args[0]).name.startswith("python"):
+        script_index = 1
+        while args[script_index].startswith("-"):
+            script_index += 1
+    else:
+        script_index = 0
+    script = Path(args[script_index]).resolve()
+    argv = args[script_index:]
+    codec = encoding or "utf-8"
+    out_bytes, err_bytes = io.BytesIO(), io.BytesIO()
+    stdout = io.TextIOWrapper(out_bytes, encoding=codec, write_through=True)
+    stderr = io.TextIOWrapper(err_bytes, encoding=codec, write_through=True)
+    stdin = io.TextIOWrapper(io.BytesIO(
+        input.encode(codec) if isinstance(input, str) else input or b""), encoding=codec)
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(mock.patch.object(sys, "argv", argv))
+        stack.enter_context(mock.patch.object(sys, "stdin", stdin))
+        stack.enter_context(contextlib.redirect_stdout(stdout))
+        stack.enter_context(contextlib.redirect_stderr(stderr))
+        if env is not None:
+            stack.enter_context(mock.patch.dict(os.environ, env, clear=True))
+        if cwd is not None:
+            stack.enter_context(contextlib.chdir(cwd))
+        module = load_script(script.with_name("copy_lint.py") if script.name == "copy-lint" else script)
+        # A fresh CLI process emits its first sync warning on every invocation.
+        if hasattr(module, "_t3_warned"):
+            module._t3_warned = False
+        try:
+            code = module.main(argv) if script.name == "ui-brief-check" else module.main()
+        except SystemExit as error:
+            code = error.code
+            if code is not None and not isinstance(code, int):
+                print(code, file=sys.stderr)
+                code = 1
+    result = subprocess.CompletedProcess(command, code or 0, out_bytes.getvalue(), err_bytes.getvalue())
+    if text or encoding:
+        result.stdout = result.stdout.decode(codec)
+        result.stderr = result.stderr.decode(codec)
+    if check:
+        result.check_returncode()
+    return result
