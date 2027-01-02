@@ -13,6 +13,11 @@ import tempfile
 import subprocess
 import unittest
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tests"))
+from checkset_fixture import ChecksetFixture
+from test_review_ledger import rl
 from unittest import mock
 
 from test_review_ledger_v2 import BELOW, CHANGES, OTHER_SHOULD, V2
@@ -47,9 +52,12 @@ class Budget(NoPanel):
         git_seed("add", "-A")
         git_seed("commit", "-qm", "grow 10")
         cls.seed_sha = git_seed("rev-parse", "HEAD")
+        cls.checkset = ChecksetFixture()
 
     def setUp(self):
         super().setUp()
+        if self._testMethodName != "test_fix_budget_compares_exact_shas_with_head_elsewhere":
+            self.enterContext(mock.patch.object(rl, "subprocess", self.checkset))
         self.make()
 
     def make(self, pilot=False):

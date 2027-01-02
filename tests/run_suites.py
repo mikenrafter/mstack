@@ -10,6 +10,18 @@ import time
 import unittest
 
 RESULT = "MSTACK_TEST_RESULT "
+# Measured module seconds on the shared host, used only to order work. File
+# size is a fallback for new modules; no test selection depends on these costs.
+MODULE_SECONDS = {
+    "test_review_ledger_budget.py": 40.6,
+    "test_review_ledger_v2.py": 32.0,
+    "test_copy_lint.py": 26.6,
+    "test_review_ledger_panels.py": 22.7,
+    "test_review_ledger.py": 21.2,
+    "test_workq.py": 18.0,
+    "test_review_ledger_replies.py": 16.1,
+    "test_review_maintenance.py": 11.7,
+}
 
 
 class RecordingResult(unittest.TextTestResult):
@@ -32,9 +44,13 @@ def worker(directory, pattern):
 def run_module(job):
     directory, pattern = job
     start = time.monotonic()
+    environment = dict(os.environ)
+    # Nested hook fixtures must not overwrite the outer run's evidence files.
+    environment.pop("MSTACK_TEST_IDS_FILE", None)
+    environment.pop("MSTACK_TEST_TIMINGS_FILE", None)
     result = subprocess.run(
         [sys.executable, "-I", str(Path(__file__).resolve()), "--worker", directory, pattern],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=540,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=540, env=environment,
     )
     records = [line[len(RESULT):] for line in result.stdout.splitlines() if line.startswith(RESULT)]
     if not records:
@@ -62,9 +78,10 @@ def main(directories):
                         if path.is_file() and fnmatch.fnmatch(path.name, "test*.py"))
     # Large modules begin first, so a long suite cannot sit at the tail of the
     # queue while the other workers have already finished.
-    jobs.sort(key=lambda job: (Path(job[0]) / job[1]).stat().st_size
+    jobs.sort(key=lambda job: MODULE_SECONDS.get(job[1],
+              (Path(job[0]) / job[1]).stat().st_size / 10_000)
               if "*" not in job[1] else 0, reverse=True)
-    workers = min(4, len(jobs)) or 1
+    workers = min(6, len(jobs)) or 1
     ids, failures = [], []
     timings = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:

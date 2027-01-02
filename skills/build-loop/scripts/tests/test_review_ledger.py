@@ -13,6 +13,12 @@ from unittest import mock
 import unittest
 from collections import Counter
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tests"))
+from cli_support import cache_argparse_translations
+
+cache_argparse_translations()
 
 SCRIPT = Path(__file__).resolve().parents[1] / "review-ledger"
 _loader = importlib.machinery.SourceFileLoader("review_ledger", str(SCRIPT))

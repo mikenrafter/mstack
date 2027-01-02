@@ -26,6 +26,33 @@ def load_script(path):
     loader.exec_module(module)
     return module
 
+def cache_argparse_translations():
+    """Reuse actual gettext templates until the language environment changes.
+
+    argparse asks gettext to find the same locale catalog for every parser,
+    subparser and repeated option. A CLI suite creates thousands of parsers;
+    catalog discovery is unchanged within each language environment fixture.
+    """
+    import argparse
+    if getattr(argparse._, "_mstack_cached", False):
+        return
+    translate = argparse._
+
+    @functools.lru_cache(maxsize=None)
+    def cached(message, language):
+        return translate(message)
+
+    def template(message):
+        language = tuple(os.environ.get(name) for name in
+                         ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"))
+        return cached(message, language)
+
+    template._mstack_cached = True
+    argparse._ = template
+
+
+cache_argparse_translations()
+
 
 def run_cli(command, *, env=None, cwd=None, input=None, text=False,
             encoding=None, capture_output=True, check=False, timeout=None):
