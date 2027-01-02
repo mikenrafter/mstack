@@ -365,7 +365,7 @@ UNREAD_HEAD = re.compile(
 LOCATED = re.compile(ANY_LEAD + rf"(?:(?P<id>{FINDING_ID})(?:\*\*)?\s*[:.\u2014\u2013-]?(?:\*\*)?\s*)?{FILE_LINE}", re.I)
 # Weaker signs, which count only when a reply that does not approve gave no finding at all.
 FINDING_HINT = re.compile(ANY_LEAD + rf"{ID_PREFIX}|^\s*(?:#{{1,6}}|[-*\u2022]|\d+[.)])\s.*[\w/-]\.\w+:\d+", re.I)
-ID_LED = re.compile(LINE_LEAD + rf"(?P<id>{FINDING_ID})\b(?P<sep>(?:\*\*)?\s*[:.\u2014\u2013])?")
+ID_LED = re.compile(LINE_LEAD + rf"(?P<id>{FINDING_ID})\b(?P<sep>(?:\*\*)?\s*[:.\u2014\u2013])?", re.I)
 # major and minor are not in the brief's vocabulary. "should" is its word for a bug that must be fixed.
 SEVERITY_WORDS = {"major": "should", "minor": "nit"}
 SCORE = re.compile(r"SCORE:\s*(\d+(?:\.\d+)?)\s*/\s*10", re.I)
@@ -657,13 +657,32 @@ def add_detail(finding, body):
         finding["fix"] = next((m["fix"].strip() for m in map(FIX_LINE.search, lines) if m), "")
 
 
+def starts_item(line):
+    """Whether a line starts something of its own, so that it cannot continue the sentence before it."""
+    return (not line.strip() or bool(re.match(r"\s*(?:#{1,6}\s|```|[-*_=]{3,}\s*$|MISSING-EVIDENCE:)", line))
+            or any(p.match(line) for p in (BULLET, ID_LED, UNREAD_HEAD, LOCATED))
+            or any(p.search(line) for p in (SCORE, SCORE_CONCERN, VERDICT)))
+
+
+def join_closures(lines):
+    """The lines, with each answer to a finding ("S1 closed ..") joined to the lines that continue it."""
+    joined = []
+    for line in lines:
+        if joined and RESOLUTION.match(joined[-1]) and not starts_item(line):
+            joined[-1] += " " + line.strip()
+        else:
+            joined.append(line)
+    return joined
+
+
 def read_reply_lines(text):
     """(findings, resolutions, rest): rest holds (line, is_detail) for every other line outside the stashes.
     A detail line lies under a finding written as a heading, or gives the place (a location line or a list)
-    of a finding that names none itself, or is a list item under a heading such as Validation or Evidence."""
+    of a finding that names none itself, or is a list item under a heading such as Validation or Evidence.
+    A line that starts with a finding id is never detail."""
     findings, resolutions, rest, bodies = [], [], [], []
     body, under_heading, in_evidence = None, False, False
-    for line in split_stashes(text)[0]:
+    for line in join_closures(split_stashes(text)[0]):
         r = RESOLUTION.match(line)
         f = None if r else parse_finding(line)
         if r:
@@ -680,8 +699,9 @@ def read_reply_lines(text):
                 body, in_evidence = None, bool(EVIDENCE_HEADING.match(line))
             is_location = (body is not None and not findings[-1]["where"]
                            and bool(BULLET.match(line) or (LOCATION_LINE.match(line) and not any(map(str.strip, body)))))
-            rest.append((line, body is not None and (under_heading or is_location)
-                         or in_evidence and bool(BULLET.match(line))))
+            is_detail = (body is not None and (under_heading or is_location)
+                         or in_evidence and bool(BULLET.match(line)))
+            rest.append((line, is_detail and not ID_LED.match(line)))
             if body is not None:
                 body.append(line)
     for finding, lines in zip(findings, bodies):

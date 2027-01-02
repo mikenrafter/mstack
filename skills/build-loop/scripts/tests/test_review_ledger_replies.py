@@ -182,6 +182,43 @@ class ReviewRoundOne(unittest.TestCase):
                     self.assertEqual(L.data()["findings"]["S1"]["status"], status)
                     self.assertEqual("note: S1 (stays open)" in out, status == "open")
 
+    def test_a_wrapped_sentence_is_judged_whole(self):
+        # why: exceeds budget for line wrapping (R2-1): "S1 closed" with "(pending ...)" on the next line resolved.
+        # catches: joining only indented lines, only one line, or a line that starts something else
+        for word in ("closed", "resolved"):
+            for answer, status in ((f"S1 {word}\n  (pending device validation)", "open"),
+                                   (f"S1 {word}\n(pending device validation)", "open"),
+                                   (f"- **S1** {word}\n  once the\n  test runs.", "open"),
+                                   (f"S1 {word}.\n  The test passes (pending a device run).", "resolved"),
+                                   (f"S1 {word}\n\nThe rest reads well.", "resolved"),
+                                   (f"S1 {word}\nS9 still open: other", "resolved"),
+                                   (f"S1 {word}\n- The rest reads well.", "resolved"),
+                                   (f"S1 {word}\n## Validation", "resolved"),
+                                   (f"S1 {word}\nSCORE[testability]: 9/10", "resolved")):
+                with self.subTest(answer):
+                    L = ledger(self)
+                    L.rnd_ok("s1", f"SCORE: 6/10\nVERDICT: CHANGES\n{BUG}")
+                    code, out, err = L.rnd("s2", f"SCORE: 9/10\nVERDICT: APPROVE\n{answer}")
+                    self.assertEqual(code, 0, err)
+                    self.assertEqual(L.data()["findings"]["S1"]["status"], status)
+                    self.assertEqual("note: S1 (stays open)" in out, status == "open")
+        # A finding wrapped under a closure is still a finding.
+        self.assertEqual(rl.unread_findings("S1 closed.\n  b.py:4 still loses data"), ["b.py:4 still loses data"])
+
+    def test_a_finding_id_is_checked_under_any_heading(self):
+        # why: exceeds budget for evidence scoping (R2-2): "- S2 b.py:4 still loses data" vanished under Evidence.
+        # catches: an exemption that looks at the heading or the finding above before the id
+        for line in ("- S2 b.py:4 still loses data", "- S2: still loses data"):
+            for above in ("## Evidence", "## Other", "## Validation"):
+                with self.subTest(line, above=above):
+                    L = ledger(self)
+                    code, _, err = L.rnd("s1", f"SCORE: 6/10\nVERDICT: CHANGES\n{above}\n{line}\n")
+                    self.assertEqual(code, 2)
+                    self.assertIn(f"> {line}", err)
+                    self.assertEqual(L.data()["rounds"], [])
+        for finding in ("S1 [should] Dead leftovers.", "### S1 [major] needed for bar: yes - dead leftovers"):
+            self.assertEqual(rl.unread_findings(f"{finding}\n- S2 b.py:4 still loses data"), ["- S2 b.py:4 still loses data"])
+
     def test_files_listed_as_evidence_are_not_findings(self):
         # why: exceeds budget for false refusals: layer 8d lists the files it read under "VALIDATION".
         # catches: an evidence section that also hides a blocker, or that never ends at the next heading
