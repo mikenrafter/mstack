@@ -160,8 +160,7 @@ class ReviewRoundOne(unittest.TestCase):
     """Sol's findings R1-1 to R1-4 on the first version of this parser."""
 
     def test_only_a_bare_closed_resolves(self):
-        # why: R1-1: "closed (pending device validation)" closed a blocking finding without a note.
-        # Over the launch budget: it reproduces a review finding on this parser.
+        # why: exceeds budget for false closure (R1-1): "closed (pending device validation)" closed a blocking finding without a note.
         # catches: reading any text after "closed" as an explanation, in brackets or in a second sentence
         for answer, status in (("S1 closed.", "resolved"), ("- **S1** closed", "resolved"),
                                ("S1 closed (pending device validation).", "open"),
@@ -176,8 +175,7 @@ class ReviewRoundOne(unittest.TestCase):
                 self.assertEqual("note: S1 (stays open)" in out, status == "open")
 
     def test_unread_findings_are_told_from_prose_line_by_line(self):
-        # why: R1-2 lost a blocker beside a readable nit; R1-3 refused a sentence that quotes the marker.
-        # Over the launch budget: it reproduces a review finding on this parser.
+        # why: exceeds budget for telling findings from prose: R1-2 lost a blocker beside a readable nit; R1-3 refused a sentence that quotes the marker.
         # catches: a check that stops once something parsed, or one that matches the marker anywhere
         nit = "S1 [nit] [needed for bar: no] a.py:1 rename"
         cases = {  # line: refused
@@ -203,8 +201,7 @@ class ReviewRoundOne(unittest.TestCase):
                     self.assertEqual(len(L.data()["rounds"]), 0 if refused else 1)
 
     def test_places_listed_under_a_finding_are_its_detail(self):
-        # why: layer 11's F10 reads "Dead or misleading leftovers." with a list of places; it was refused.
-        # Over the launch budget: it reproduces a review finding on this parser.
+        # why: exceeds budget for false refusals: layer 11's F10 reads "Dead or misleading leftovers." with a list of places; it was refused.
         # catches: every location bullet taken for a new finding, or none of them
         places = "\n- `b.py:4` `judge()` has no caller.\n"
         self.assertEqual(rl.unread_findings("F10 [should] [needed for bar: yes] Dead leftovers." + places), [])
@@ -212,8 +209,7 @@ class ReviewRoundOne(unittest.TestCase):
                          ["- `b.py:4` `judge()` has no caller."])
 
     def test_a_full_mixed_reply(self):
-        # why: real replies mix prose, two finding forms, old ids and evidence; only the blocker is unreadable.
-        # Over the launch budget: it reproduces a review finding on this parser.
+        # why: exceeds budget for the whole reply, where the rules interact: real replies mix prose, two finding forms, old ids and evidence; only the blocker is unreadable.
         # catches: refusing or quoting any other line, or recording the reply without the blocker
         L = ledger(self)
         L.rnd_ok("s1", f"SCORE: 6/10\n{BUG}\nS2 [should] [needed for bar: yes] b.py:2 second")
@@ -228,8 +224,7 @@ class ReviewRoundOne(unittest.TestCase):
         self.assertEqual(L.data()["findings"]["S5"]["where"], ["lib/c.py:7"])
 
     def test_an_unknown_id_that_is_only_discussed_is_named(self):
-        # why: "F3: ..." may be another reviewer's stashed finding or a new one without a severity.
-        # Over the launch budget: it reproduces a review finding on this parser.
+        # why: exceeds budget for ids the ledger lacks: "F3: ..." may be another reviewer's stashed finding or a new one without a severity.
         # catches: dropping it in silence because no ledger finding has that id
         L = ledger(self)
         code, out, err = L.rnd("s1", f"SCORE: 6/10\nVERDICT: CHANGES\n{BUG}\n- **F3:** the notice is redrawn too late")
@@ -237,8 +232,7 @@ class ReviewRoundOne(unittest.TestCase):
         self.assertIn("F3 (not in the ledger)", out)
 
     def test_tier_two_stuck_names_the_concern(self):
-        # why: R1-4: the tier-two stop gave only the generic message.
-        # Over the launch budget: it reproduces a review finding on this parser.
+        # why: exceeds budget for the separate tier-two stop (R1-4): the tier-two stop gave only the generic message.
         # catches: the list added to the tier-one cap alone
         L = V2(self, schema=None)
         L.rnd_ok("s1", "SCORE: 8/10", author=None)
