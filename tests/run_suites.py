@@ -196,7 +196,9 @@ def main(directories):
         if aborted:
             for job in jobs:
                 if job["index"] not in received:
-                    print(f"  no result: {job['directory']}/{job['pattern']}::{job['class']}",
+                    classes = ", ".join(sorted({test.__class__.__qualname__
+                                                for test in SUITES[job["index"]]}))
+                    print(f"  no result: {job['directory']}/{job['pattern']}::{classes}",
                           file=sys.stderr)
             print("pre-push: push blocked", file=sys.stderr)
             stop_workers(pool)

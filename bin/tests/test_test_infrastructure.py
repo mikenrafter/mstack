@@ -56,10 +56,11 @@ class B(unittest.TestCase):
         self.assertIn("2 tests", result.stderr)
 
     def test_dead_worker_names_unfinished_classes_and_blocks(self):
-        result = self.runner({"test_dead.py": "import os,unittest\nclass Dead(unittest.TestCase):\n def test_die(self): os._exit(17)\nclass Pending(unittest.TestCase):\n def test_wait(self): import time; time.sleep(.3)\n"})
+        result = self.runner({"test_dead.py": "import os,unittest\ndef setUpModule(): pass\nclass Dead(unittest.TestCase):\n def test_die(self): os._exit(17)\nclass Pending(unittest.TestCase):\n def test_wait(self): import time; time.sleep(.3)\n"})
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("inconclusive: a test worker died", result.stderr)
         self.assertIn("Dead", result.stderr)
+        self.assertIn("Pending", result.stderr)
         self.assertIn("push blocked", result.stderr)
 
     def test_summary_reports_skip_count_and_reasons(self):
