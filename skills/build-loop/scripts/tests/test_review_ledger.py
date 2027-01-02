@@ -240,6 +240,8 @@ def git(repo, *args):
 
 
 class RepoCase(unittest.TestCase):
+    """A temp git repo with a sibling research dir; init() drives `review-ledger init`."""
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -253,8 +255,6 @@ class RepoCase(unittest.TestCase):
         git(cls.seed, "commit", "-qm", "base")
         cls.base = subprocess.run(["git", "-C", str(cls.seed), "rev-parse", "HEAD"],
                                   capture_output=True, text=True).stdout.strip()
-
-    """A temp git repo with a sibling research dir; init() drives `review-ledger init`."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

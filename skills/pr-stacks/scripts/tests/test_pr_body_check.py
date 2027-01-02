@@ -62,7 +62,7 @@ class PrBodyCheckTests(unittest.TestCase):
                 project_file = root / name
                 project_file.parent.mkdir(parents=True, exist_ok=True)
                 project_file.write_text(content)
-            runner = subprocess.run if self._testMethodName == "test_complete_body" else run_cli
+            runner = subprocess.run if self._testMethodName in {"test_complete_body", "test_draft_reason"} else run_cli
             result = runner(
                 [str(SCRIPT), str(path), "--repo", directory, *flags],
                 capture_output=True, text=True, check=False,

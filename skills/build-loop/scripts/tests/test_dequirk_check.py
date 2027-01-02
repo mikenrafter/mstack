@@ -86,7 +86,7 @@ CHECKLIST = """# Run checklist
 EFFORT = "Effort: high"
 
 
-def run(brief, *options, model="sol", role="green", checklist=None, script=SCRIPT, effort=EFFORT):
+def run(brief, *options, model="sol", role="green", checklist=None, script=SCRIPT, effort=EFFORT, process=False):
     """Every brief states its effort (B6); effort=None leaves the line out."""
     with tempfile.TemporaryDirectory() as directory:
         command = [sys.executable, "-I", str(script)]
@@ -102,7 +102,7 @@ def run(brief, *options, model="sol", role="green", checklist=None, script=SCRIP
             checklist_path = Path(directory) / "run-dequirk.md"
             checklist_path.write_text(checklist, encoding="utf-8")
             command.extend(("--checklist", str(checklist_path)))
-        runner = subprocess.run if brief is None else run_cli
+        runner = subprocess.run if brief is None or process else run_cli
         return runner([*command, *options], capture_output=True, text=True)
 
 
@@ -141,7 +141,7 @@ class DequirkCheck(unittest.TestCase):
         # catches: matching only the text before the first or after the last placeholder.
         self.assertEqual(run(GREEN, "--format").returncode, 0)
         wrong = WITH_REFERENCES.replace("and every visible property of", "as well as")
-        result = run(GREEN.replace(WITH_REFERENCES, wrong), "--format")
+        result = run(GREEN.replace(WITH_REFERENCES, wrong), "--format", process=True)
         self.assertEqual(
             (result.returncode, result.stdout),
             (1, f"ignores-written-format-and-look-references: {FORMAT} ({REFERENCES / 'quirks-sol.md'}:59)\n"),

@@ -12,6 +12,9 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import signal
+import threading
+import time
 from unittest import mock
 
 
@@ -54,13 +57,40 @@ def cache_argparse_translations():
 cache_argparse_translations()
 
 
+@contextlib.contextmanager
+def deadline(command, timeout):
+    if timeout is None:
+        yield
+        return
+    if threading.current_thread() is not threading.main_thread():
+        raise RuntimeError("in-process CLI deadlines require the worker's main thread")
+    previous_handler = signal.getsignal(signal.SIGALRM)
+    previous_timer = signal.getitimer(signal.ITIMER_REAL)
+    started = time.monotonic()
+
+    def expired(signum, frame):
+        raise subprocess.TimeoutExpired(command, timeout)
+
+    signal.signal(signal.SIGALRM, expired)
+    delay = min(timeout, previous_timer[0]) if previous_timer[0] else timeout
+    signal.setitimer(signal.ITIMER_REAL, max(delay, 0.000001))
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous_handler)
+        if previous_timer[0]:
+            remaining = max(0.000001, previous_timer[0] - (time.monotonic() - started))
+            signal.setitimer(signal.ITIMER_REAL, remaining, previous_timer[1])
+
+
 def run_cli(command, *, env=None, cwd=None, input=None, text=False,
             encoding=None, capture_output=True, check=False, timeout=None):
     """Capture main's streams and SystemExit using subprocess.CompletedProcess.
 
     main() reads the patched sys.argv. The one older main taking the complete
     argv vector is selected explicitly for ui-brief-check below.
-    Timeout-sensitive tests must use a real process, where a deadline is enforceable.
+    Deadlines interrupt the worker's main thread and restore its previous timer.
     """
     args = list(map(str, command))
     if args[0] == sys.executable or Path(args[0]).name.startswith("python"):
@@ -78,6 +108,7 @@ def run_cli(command, *, env=None, cwd=None, input=None, text=False,
     stdin = io.TextIOWrapper(io.BytesIO(
         input.encode(codec) if isinstance(input, str) else input or b""), encoding=codec)
     with contextlib.ExitStack() as stack:
+        stack.enter_context(deadline(command, timeout))
         stack.enter_context(mock.patch.object(sys, "argv", argv))
         stack.enter_context(mock.patch.object(sys, "stdin", stdin))
         stack.enter_context(contextlib.redirect_stdout(stdout))

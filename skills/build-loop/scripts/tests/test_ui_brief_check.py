@@ -25,7 +25,7 @@ Screenshot pairs (mock-up | build) in shots/.
 def run(text):
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as f:
         f.write(text)
-    runner = subprocess.run if text == GOOD else run_cli
+    runner = subprocess.run if (text == GOOD or text.startswith("# Brief\nMatch ")) else run_cli
     r = runner([sys.executable, "-I", str(SCRIPT), f.name], capture_output=True, text=True)
     return r.returncode, r.stdout
 
