@@ -1,0 +1,26 @@
+# Layer 10, final narrow review — Sol
+
+Reviewed detached `1b719285`, exactly `git diff 918b1aec 1b719285`, for S20–S22 and S40–S42 and regressions ...
+
+No S50-or-later finding is needed for a bar. All six prior findings are closed within this review's scope.
+
+- S20: `FrameTimes.learn` treats observations at least one second old as absent, allowing the clock-only ...
+- S21: every `TrackForeground.left` advances `gone`; only the latest delayed callback may lower an unused ...
+- S22: a drained read cannot infer a clock-only overflow; an empty frontier also removes retained boundaries ...
+- S40: the debug-only switch makes the adapter answer ERROR_DEAD_OBJECT once per new property value, ...
+- S41: the slab-opening count that falsely claimed to count source openings is removed.
+- S42: the comment and `corrected` expression now describe their actual two directions. The rewrite is ...
+
+The tone judge's changed limits match the stated allowance: successive observed shifts may differ by at most ...
+
+Validation was local only: the [adapted standalone ...
+
+VERDICT: APPROVE
+SCORE[legibility]: 8/10 (document timer thread confinement at its callback seam).
+SCORE[error-paths]: 8/10 (exercise refusal and autonomous recovery on the remaining supported Android versions).
+SCORE[concurrency]: 8/10 (retain the process gate and exercise cross-service lifecycle with the real codec).
+SCORE[durability]: 8/10 (corroborate the retained-buffer timestamp histories on physical hardware).
+SCORE[architecture]: 9/10 (retain the capture/input/codec boundaries through real-service integration coverage).
+SCORE[security]: 9/10 (validate grant/refusal behaviour on the remaining Android versions within the confirmed threat model).
+SCORE[testability]: 8/10 (add device evidence for the debug failure and timestamp adapters).
+SCORE[structure]: 8/10 (keep retry ownership and timestamp corrections in these small seams).
