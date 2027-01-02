@@ -1,15 +1,16 @@
 """Run the hook's unittest modules in bounded, separate Python processes."""
 import concurrent.futures
-import fnmatch
+import contextlib
+import multiprocessing
+import resource
+import tempfile
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 import time
 import unittest
 
-RESULT = "MSTACK_TEST_RESULT "
 # Measured module seconds on the shared host, used only to order work. File
 # size is a fallback for new modules; no test selection depends on these costs.
 MODULE_SECONDS = {
@@ -34,73 +35,113 @@ class RecordingResult(unittest.TextTestResult):
         super().startTest(test)
 
 
-def worker(directory, pattern):
-    suite = unittest.TestLoader().discover(directory, pattern=pattern)
-    result = unittest.TextTestRunner(resultclass=RecordingResult).run(suite)
-    print(RESULT + json.dumps({"ids": result.ids, "count": result.testsRun}))
-    return 0 if result.wasSuccessful() else 1
+SUITES = []
+STARTED = 0.0
 
 
-def run_module(job):
-    directory, pattern = job
+def class_suites(suite):
+    children = list(suite)
+    if children and all(isinstance(test, unittest.TestCase) for test in children):
+        yield suite
+    else:
+        for child in children:
+            yield from class_suites(child)
+
+
+def prepare(directories):
+    SUITES.clear()
+    jobs = []
+    for directory in directories:
+        suite = unittest.TestLoader().discover(directory)
+        groups = list(class_suites(suite))
+        totals = {}
+        for group in groups:
+            test = next(iter(group))
+            module = test.__class__.__module__
+            totals[module] = totals.get(module, 0) + group.countTestCases()
+        for group in groups:
+            test = next(iter(group))
+            module = test.__class__.__module__
+            pattern = Path(sys.modules[module].__file__).name
+            count = group.countTestCases()
+            # Classes retain their complete unittest fixtures and all cases.
+            # A module with module fixtures stays together as one job.
+            module_object = sys.modules[module]
+            whole_module = any(hasattr(module_object, name)
+                               for name in ("setUpModule", "tearDownModule"))
+            previous = next((job for job in jobs if whole_module
+                             and job["directory"] == directory
+                             and job["module"] == module), None)
+            if previous is not None:
+                SUITES[previous["index"]].addTests(group)
+                previous["count"] += count
+                continue
+            index = len(SUITES)
+            SUITES.append(group)
+            jobs.append({"index": index, "directory": directory, "module": module,
+                         "pattern": pattern, "class": test.__class__.__qualname__,
+                         "count": count,
+                         "cost": MODULE_SECONDS.get(pattern, 1) * count / totals[module]})
+    return sorted(jobs, key=lambda job: job["cost"], reverse=True)
+
+
+def initialize_worker():
+    # Nested hook fixtures must not overwrite the outer run's evidence.
+    os.environ.pop("MSTACK_TEST_IDS_FILE", None)
+    os.environ.pop("MSTACK_TEST_TIMINGS_FILE", None)
+
+
+def run_class(index):
     start = time.monotonic()
-    environment = dict(os.environ)
-    # Nested hook fixtures must not overwrite the outer run's evidence files.
-    environment.pop("MSTACK_TEST_IDS_FILE", None)
-    environment.pop("MSTACK_TEST_TIMINGS_FILE", None)
-    result = subprocess.run(
-        [sys.executable, "-I", str(Path(__file__).resolve()), "--worker", directory, pattern],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=540, env=environment,
-    )
-    records = [line[len(RESULT):] for line in result.stdout.splitlines() if line.startswith(RESULT)]
-    if not records:
-        return job, 1, result.stdout, [], time.monotonic() - start
-    record = json.loads(records[-1])
-    output = "\n".join(line for line in result.stdout.splitlines() if not line.startswith(RESULT))
-    return job, result.returncode, output, record["ids"], time.monotonic() - start
+    load = os.getloadavg()
+    before_self = resource.getrusage(resource.RUSAGE_SELF)
+    before_children = resource.getrusage(resource.RUSAGE_CHILDREN)
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as output:
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            result = unittest.TextTestRunner(stream=output, resultclass=RecordingResult).run(SUITES[index])
+        output.seek(0)
+        text = output.read()
+    after_self = resource.getrusage(resource.RUSAGE_SELF)
+    after_children = resource.getrusage(resource.RUSAGE_CHILDREN)
+    cpu = sum(after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime
+              for before, after in ((before_self, after_self), (before_children, after_children)))
+    return (index, 0 if result.wasSuccessful() else 1, text, result.ids,
+            time.monotonic() - start, start - STARTED, load, os.getloadavg(), cpu)
 
 
 def main(directories):
-    jobs = []
-    for directory in directories:
-        root = Path(directory)
-        if not root.is_dir():
-            print(f"pre-push: test directory {directory} does not exist", file=sys.stderr)
-            return 1
-        # The current suites are flat. Let unittest handle package discovery as
-        # one job if a suite later gains packages or a custom discovery loader.
-        if (root / "__init__.py").exists() or any(
-            child.is_dir() and (child / "__init__.py").exists() for child in root.iterdir()
+    global STARTED
+    STARTED = time.monotonic()
+    jobs = prepare(directories)
+    workers = min(int(os.environ.get("MSTACK_PREPUSH_WORKERS", "6")), len(jobs)) or 1
+    lookup = {job["index"]: job for job in jobs}
+    ids, failures, timings = [], [], []
+    # Discover/import once before forking. Every worker runs complete class
+    # fixtures; tests that launch real CLIs or concurrent processes still do so.
+    with concurrent.futures.ProcessPoolExecutor(
+        max_workers=workers, mp_context=multiprocessing.get_context("fork"),
+        initializer=initialize_worker,
+    ) as pool:
+        for index, code, output, ran_ids, elapsed, offset, load, end_load, cpu in pool.map(
+            run_class, [job["index"] for job in jobs]
         ):
-            jobs.append((directory, "test*.py"))
-        else:
-            jobs.extend((directory, path.name) for path in root.iterdir()
-                        if path.is_file() and fnmatch.fnmatch(path.name, "test*.py"))
-    # Large modules begin first, so a long suite cannot sit at the tail of the
-    # queue while the other workers have already finished.
-    jobs.sort(key=lambda job: MODULE_SECONDS.get(job[1],
-              (Path(job[0]) / job[1]).stat().st_size / 10_000)
-              if "*" not in job[1] else 0, reverse=True)
-    workers = min(4, len(jobs)) or 1
-    ids, failures = [], []
-    timings = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        for job, code, output, ran_ids, elapsed in pool.map(run_module, jobs):
-            ids.extend(f"{job[0]}:{test_id}" for test_id in ran_ids)
-            timings.append({"directory": job[0], "pattern": job[1], "wall_s": elapsed})
+            job = lookup[index]
+            ids.extend(f"{job['directory']}:{test_id}" for test_id in ran_ids)
+            timings.append({**job, "wall_s": elapsed, "start_s": offset,
+                            "end_s": offset + elapsed,
+                            "load_start": load, "load_end": end_load, "cpu_s": cpu})
             if code:
-                failures.append(job)
+                failures.append(index)
                 print("\n".join(output.splitlines()[-25:]), file=sys.stderr)
-                print(f"pre-push: tests in {job[0]}/{job[1]} failed; push blocked", file=sys.stderr)
+                print(f"pre-push: tests in {job['directory']}/{job['pattern']}"
+                      f"::{job['class']} failed; push blocked", file=sys.stderr)
     if os.environ.get("MSTACK_TEST_IDS_FILE"):
         Path(os.environ["MSTACK_TEST_IDS_FILE"]).write_text("".join(i + "\n" for i in sorted(ids)))
     if os.environ.get("MSTACK_TEST_TIMINGS_FILE"):
         Path(os.environ["MSTACK_TEST_TIMINGS_FILE"]).write_text(json.dumps(timings, indent=2) + "\n")
-    print(f"pre-push: {len(ids)} tests in {len(jobs)} modules ({workers} workers)", file=sys.stderr)
+    print(f"pre-push: {len(ids)} tests in {len(jobs)} class groups ({workers} workers)", file=sys.stderr)
     return 1 if failures else 0
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["--worker"]:
-        raise SystemExit(worker(*sys.argv[2:]))
     raise SystemExit(main(sys.argv[1:]))

@@ -449,6 +449,9 @@ class CopyLint(unittest.TestCase):
     def vale_rows(self, source):
         return [(row["text"], row["span"]) for row in findings_of(self.report(source), "vale")]
 
+    def prime_vale(self, sources):
+        self.vale.prime(sources, ROOT / "bin/copy-lint-data/vale/.vale.ini")
+
     def ordered_spans(self, source, fragments):
         """Each fragment's literal (text, span), searching forward so repeats stay distinct."""
         cursor, expected = 0, []
@@ -472,6 +475,7 @@ class CopyLint(unittest.TestCase):
             "processing instruction": "<?example `?>\n" + body,
             "inline comment": body.replace("the `", "<!-- mention the ` key --> `"),
         }
+        self.prime_vale(source + "\n" for source in cases.values())
         for label, source in cases.items():
             with self.subTest(label=label):
                 start = source.index(phrase)
@@ -810,6 +814,7 @@ class CopyLint(unittest.TestCase):
             "attribute, then plain prose": f'<a title="{plain}">link</a> then act {plain} save.',
             "attribute, then formatted prose": f'<a title="{plain}">link</a> then act {formatted} save.',
         }
+        self.prime_vale(source + "\n" for source in cases.values())
         for label, source in cases.items():
             with self.subTest(label):
                 row, = findings_of(self.report(source + "\n"), "vale")
@@ -852,6 +857,7 @@ class CopyLint(unittest.TestCase):
                 '\n\n' + r'[label \] in order to]: guide.md' + '\n'
             ),
         }
+        self.prime_vale(cases.values())
         for label, source in cases.items():
             with self.subTest(label=label):
                 row, = findings_of(self.report(source), "vale")
@@ -871,6 +877,8 @@ class CopyLint(unittest.TestCase):
             "setext heading": ("The ` key\n---------\n", 3, 10),
             "list item": ("- Explain the ` character.\n- ", 2, 12),
         }
+        self.prime_vale(source for prefix, _, _ in cases.values()
+                        for source in (prefix + example, prefix + "Retry in order to finish.\n"))
         for label, (prefix, line, column) in cases.items():
             with self.subTest(label=label):
                 rows = findings_of(self.report(prefix + example), "vale")
@@ -949,6 +957,7 @@ class CopyLint(unittest.TestCase):
             "parentheses in title": 'Use in [order](guide.md "Configuration guide (optional)") to save.',
             "parentheses in destination": 'Use in [order](guide(v2).md "Configuration guide") to save.',
         }
+        self.prime_vale(source + "\n" for source in cases.values())
         for label, source in cases.items():
             with self.subTest(label):
                 rows = findings_of(self.report(source + "\n"), "vale")

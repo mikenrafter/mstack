@@ -68,7 +68,7 @@ class ProjectionTest(unittest.TestCase):
                     self.reply(200, owner.panel)
 
         self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-        self.worker = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.worker = threading.Thread(target=lambda: self.server.serve_forever(poll_interval=0.01), daemon=True)
         self.worker.start()
         self.addCleanup(self.stop)
         self.env = patch.dict(os.environ, T3_PANEL_URL=f'http://127.0.0.1:{self.server.server_port}',
