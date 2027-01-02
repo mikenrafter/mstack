@@ -95,9 +95,50 @@ def prepare(directories):
     return sorted(jobs, key=lambda job: job["cost"], reverse=True)
 
 
-def initialize_worker(start_queue):
+def protect_worker_parent(parent_pid):
+    if sys.platform != "linux":
+        return
+    import ctypes
+    try:
+        prctl = ctypes.CDLL(None, use_errno=True).prctl
+    except (AttributeError, OSError):
+        return
+    # Workers are forked by main's submitting thread, which lives through shutdown.
+    if prctl(1, signal.SIGKILL, 0, 0, 0) != 0:
+        return
+    # Close the race where the parent died before the death signal was installed.
+    if os.getppid() != parent_pid:
+        os.kill(os.getpid(), signal.SIGKILL)
+
+
+def descendant_groups(processes):
+    groups = {process.pid for process in processes}
+    if sys.platform != "linux":
+        return groups
+    children = {}
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            fields = (entry / "stat").read_text().rpartition(")")[2].split()
+            children.setdefault(int(fields[1]), []).append((int(entry.name), int(fields[2])))
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+    pending = [process.pid for process in processes]
+    while pending:
+        for pid, group in children.get(pending.pop(), []):
+            pending.append(pid)
+            if group != os.getpgrp():
+                groups.add(group)
+    return groups
+
+def initialize_worker(start_queue, parent_pid):
     global START_QUEUE
     START_QUEUE = start_queue
+    for signum in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, signal.SIG_DFL)
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    protect_worker_parent(parent_pid)
     # The parent receives terminal interrupts and stops every worker group.
     os.setsid()
     # Nested hook fixtures must not overwrite the outer run's evidence.
@@ -126,24 +167,29 @@ def run_class(index):
 
 
 def stop_workers(pool):
-    # Keep handles even when a dead worker has left children holding hook pipes.
+    # Snapshot nested sessions before their parents exit and lose their ancestry.
     processes = list((pool._processes or {}).values())
+    groups = descendant_groups(processes)
 
-    def signal_group(process, signum):
-        try:
-            os.killpg(process.pid, signum)
-        except ProcessLookupError:
+    def signal_groups(signum):
+        for group in groups:
+            try:
+                os.killpg(group, signum)
+            except ProcessLookupError:
+                pass
+        for process in processes:
             # An interrupt can arrive before initialize_worker creates the group.
             if process.is_alive():
-                os.kill(process.pid, signum)
+                try:
+                    os.kill(process.pid, signum)
+                except ProcessLookupError:
+                    pass
 
-    for process in processes:
-        signal_group(process, signal.SIGTERM)
+    signal_groups(signal.SIGTERM)
     for process in processes:
         process.join(timeout=1)
-    # Children can ignore SIGTERM, including after their worker has exited.
+    signal_groups(signal.SIGKILL)
     for process in processes:
-        signal_group(process, signal.SIGKILL)
         process.join(timeout=1)
     pool.shutdown(wait=True, cancel_futures=True)
 
@@ -166,9 +212,22 @@ def main(directories):
     received, running = set(), {}
     pool = concurrent.futures.ProcessPoolExecutor(
         max_workers=workers, mp_context=context,
-        initializer=initialize_worker, initargs=(starts,))
+        initializer=initialize_worker, initargs=(starts, os.getpid()))
     pending = {}
     aborted = False
+    abort_signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    original_handlers = {signum: signal.getsignal(signum) for signum in abort_signals}
+
+    def ignore_abort_signals():
+        for signum in abort_signals:
+            signal.signal(signum, signal.SIG_IGN)
+
+    def interrupt(signum, frame):
+        ignore_abort_signals()
+        raise KeyboardInterrupt
+
+    for signum in abort_signals:
+        signal.signal(signum, interrupt)
 
     def collect_result(future):
         job = pending[future]
@@ -215,6 +274,7 @@ def main(directories):
         aborted = True
     finally:
         if aborted:
+            ignore_abort_signals()
             # A broken future may be visited before an already completed failure.
             for future in list(pending):
                 if (future.done() and not future.cancelled()
@@ -232,6 +292,8 @@ def main(directories):
             pool.shutdown(wait=True)
         starts.close()
         starts.join_thread()
+        for signum, handler in original_handlers.items():
+            signal.signal(signum, handler)
     if os.environ.get("MSTACK_TEST_IDS_FILE"):
         Path(os.environ["MSTACK_TEST_IDS_FILE"]).write_text("".join(i + "\n" for i in sorted(ids)))
     if os.environ.get("MSTACK_TEST_TIMINGS_FILE"):

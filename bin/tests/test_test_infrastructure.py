@@ -109,10 +109,11 @@ class Slow(unittest.TestCase):
         import time
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            source = """import os,subprocess,sys,time,unittest
+            source = """import os,subprocess,sys,time,unittest,signal
 from pathlib import Path
 def wait(name):
- child = subprocess.Popen([sys.executable, '-c', 'import signal,time; signal.signal(signal.SIGINT, signal.SIG_IGN); time.sleep(12.5)'])
+ signal.signal(signal.SIGTERM, signal.SIG_IGN)
+ child = subprocess.Popen([sys.executable, '-c', 'import signal,time; signal.signal(signal.SIGINT, signal.SIG_IGN); signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(12.5)'])
  Path(__file__).with_name(name).write_text(f'{os.getpid()} {child.pid}')
  time.sleep(12.5)
 class First(unittest.TestCase):
@@ -149,6 +150,89 @@ class Second(unittest.TestCase):
                     except ProcessLookupError:
                         pass
                 process.communicate(timeout=2)
+
+    def test_termination_signals_stop_workers_and_children(self):
+        import signal
+        for signum in (signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(signal=signum), mock.patch.object(signal, "SIGINT", signum):
+                self.test_interrupt_stops_workers_and_their_children()
+
+    def test_repeated_interrupt_does_not_interrupt_cleanup(self):
+        import signal
+        import time
+        original = os.killpg
+        def twice(pid, signum):
+            original(pid, signum)
+            time.sleep(.002)
+            original(pid, signum)
+        with mock.patch.object(os, "killpg", side_effect=twice):
+            self.test_interrupt_stops_workers_and_their_children()
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux parent-death protection")
+    def test_outer_deadline_stops_nested_workers_and_children(self):
+        import signal
+        import time
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            inner = root / "inner"
+            outer = root / "outer"
+            inner.mkdir()
+            outer.mkdir()
+            pid_file = root / "nested.pid"
+            (inner / "test_inner.py").write_text(f"""import os,subprocess,sys,time,unittest
+from pathlib import Path
+class Inner(unittest.TestCase):
+ def test_child(self):
+  child=subprocess.Popen([sys.executable,'-c','import signal,time; signal.signal(signal.SIGTERM,signal.SIG_IGN); time.sleep(30)'])
+  Path({str(pid_file)!r}).write_text(f'{{os.getpid()}} {{child.pid}}')
+  time.sleep(30)
+""")
+            (outer / "test_outer.py").write_text(f"""import subprocess,sys,unittest
+class Outer(unittest.TestCase):
+ def test_nested(self):
+  subprocess.run([sys.executable,'-I',{str(ROOT / 'tests/run_suites.py')!r},{str(inner)!r}],check=True)
+""")
+            process = subprocess.Popen([sys.executable, "-I", str(ROOT / "tests/run_suites.py"), str(outer)],
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                       env={**os.environ, "MSTACK_PREPUSH_CLASS_TIMEOUT": "2"})
+            pids = []
+            try:
+                deadline = time.monotonic() + 5
+                while not pid_file.exists() or not pid_file.read_text():
+                    if time.monotonic() > deadline:
+                        self.fail("nested worker did not start")
+                    time.sleep(.01)
+                pids = [int(pid) for pid in pid_file.read_text().split()]
+                _, stderr = process.communicate(timeout=8)
+                self.assertNotEqual(process.returncode, 0)
+                self.assertIn("class deadline", stderr)
+                for pid in pids:
+                    state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)],
+                                           capture_output=True, text=True, timeout=2).stdout.strip()
+                    self.assertTrue(not state or state.startswith("Z"), (pid, state))
+            finally:
+                for pid in [process.pid, *pids]:
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                process.communicate(timeout=2)
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux parent-death protection")
+    def test_parent_death_protection_keeps_normal_workers_alive(self):
+        source = """import ctypes,signal,time,unittest
+class Alive(unittest.TestCase):
+ def test_alive(self):
+  signum=ctypes.c_int()
+  self.assertEqual(ctypes.CDLL(None).prctl(2,ctypes.byref(signum),0,0,0),0)
+  self.assertEqual(signum.value,signal.SIGKILL)
+  time.sleep(.1)
+class Next(Alive): pass
+"""
+        with mock.patch.dict(os.environ, {"MSTACK_PREPUSH_WORKERS": "1"}):
+            result = self.runner({"test_alive.py": source})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("2 tests", result.stderr)
 
     def test_dead_worker_preserves_completed_failure_output(self):
         import concurrent.futures
